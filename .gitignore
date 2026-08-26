@@ -4,6 +4,6 @@ __pycache__/
 .superpowers/
 results/embeddings/
 results/figures/
-data/*.csv
+data/raw/
 .ruff_cache/
 .pytest_cache/
