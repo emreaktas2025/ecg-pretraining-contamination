@@ -79,3 +79,67 @@ def test_sequence_output_is_mean_pooled_over_time():
     assert out.dtype == np.float32
     # arange(4).mean() == 1.5, identical across every batch row and dim.
     assert np.allclose(out, 1.5, atol=1e-5)
+
+
+def test_flatten_is_lead_major_not_time_major():
+    """Mutation-testing finding (Critical): `to_model_input` must flatten
+    (12, t) into (12*t,) LEAD-MAJOR -- all t samples of lead 0, then all t
+    samples of lead 1, etc. -- not time-major. A transpose regression
+    (`x.transpose(1, 2).reshape(...)`) produces the exact right shape and
+    dtype with no exception anywhere, so every order-agnostic stub above
+    (mean/sum-based, or ignoring the input) is blind to it. This stub returns
+    raw, un-pooled elements of the flattened input, so it is sensitive to
+    their ORDER, not just their multiset.
+    """
+    class PositionalStub(torch.nn.Module):
+        """Returns the first `dim` raw elements of the flattened (b, 12*t)
+        input verbatim -- observes element order directly."""
+        def __init__(self, dim=8):
+            super().__init__()
+            self.dim = dim
+        def forward(self, x):           # x: (b, 12*t), flattened by to_model_input
+            return x[:, :self.dim]
+
+    flat_spec = ModelSpec(name="stub_flat", checkpoint="stub", native_fs=100,
+                          seconds=10, embed_dim=8, flatten_leads=True)
+    dim, t = 8, 1000   # dim << t, so "first `dim` samples" stays inside lead 0
+    sig = np.zeros((2, 12, t), dtype=np.float32)
+    for lead in range(12):
+        sig[:, lead, :] = lead        # lead k is the constant value k, always
+
+    out = extract_embeddings(PositionalStub(dim=dim), flat_spec, sig,
+                             batch_size=2, device="cpu")
+
+    # Lead-major: the first `dim` (< t) flattened elements are ALL lead 0,
+    # whose constant value is 0. Time-major would instead interleave leads
+    # 0..dim-1 at time step 0, giving [0, 1, 2, ..., dim-1] -- not all zero.
+    assert out.shape == (2, dim)
+    assert np.allclose(out, 0.0), out
+
+
+def test_eval_mode_is_enforced_even_if_caller_left_model_in_train_mode():
+    """Mutation-testing finding (Important): `extract_embeddings` must call
+    `.eval()` on the model itself -- even if the caller forgot and handed it
+    a model still in `.train()` mode -- so dropout/batchnorm are
+    deterministic. No stub above uses either, so train-vs-eval mode was
+    unobservable; `nn.Dropout(p=1.0)` makes it directly observable: it zeros
+    everything in train mode and is the identity in eval mode.
+    """
+    class DropoutStub(torch.nn.Module):
+        def __init__(self, dim=8):
+            super().__init__()
+            self.proj = torch.nn.Linear(12, dim)
+            self.drop = torch.nn.Dropout(p=1.0)
+        def forward(self, x):                      # x: (b, 12, t)
+            return self.drop(self.proj(x.mean(dim=-1)))
+
+    model = DropoutStub(dim=8)
+    model.train()   # caller forgot to switch to eval mode before calling us
+    sig = np.random.randn(3, 12, 1000).astype(np.float32)
+
+    out = extract_embeddings(model, SPEC, sig, batch_size=3, device="cpu")
+
+    # p=1.0 dropout zeros everything in TRAIN mode; only EVAL mode (identity)
+    # can produce a non-zero output here, so this proves extract_embeddings
+    # forces eval mode itself rather than trusting the caller.
+    assert not np.allclose(out, 0.0)
