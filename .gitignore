@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.superpowers/
+results/embeddings/
+results/figures/
+data/*.csv
+.ruff_cache/
+.pytest_cache/
