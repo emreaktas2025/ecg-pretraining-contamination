@@ -11,9 +11,21 @@ CODE15_COLUMNS = {"1dAVb": "1dAVb", "RBBB": "RBBB", "LBBB": "LBBB",
 
 def load_code15(spec: DatasetSpec, fs_out: int, seconds: int,
                 limit: int | None = None) -> Batch:
+    """Load CODE-15%.
+
+    `limit` truncates by exams.csv row order (unlike load_challenge, which
+    truncates by sorted record-filename order) -- both are deterministic, just
+    ordered by different keys native to each dataset's format.
+    """
     exams = pd.read_csv(spec.root / "exams.csv")
     if limit is not None:
         exams = exams.iloc[:limit]
+
+    dup_mask = exams["exam_id"].duplicated()
+    if dup_mask.any():
+        dupes = sorted(set(int(e) for e in exams.loc[dup_mask, "exam_id"]))
+        raise ValueError(f"duplicate exam_id(s) in exams.csv: {dupes}")
+
     labels = (exams[[CODE15_COLUMNS[c] for c in CLASSES]].to_numpy(dtype=np.float32)
               if len(exams) else np.zeros((0, 6), np.float32))
 
