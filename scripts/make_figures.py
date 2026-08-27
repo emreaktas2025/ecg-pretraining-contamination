@@ -1,0 +1,56 @@
+"""Figure 1: advantage over baseline, in-corpus vs held-out.
+   Figure 2: dataset-identity AUROC vs diagnosis AUROC, same embeddings.
+
+Both figures target ML4H's 4-page limit at one-column width and must stay
+legible in grayscale (reviewers may print or read on e-ink) -- in-corpus vs.
+held-out is distinguished by marker shape (circle vs. triangle), not colour
+alone, and figures are kept small (~5.5 x 3.2 in).
+"""
+import json
+import pathlib
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+OUT = pathlib.Path("results/figures")
+OUT.mkdir(parents=True, exist_ok=True)
+
+
+def figure1() -> None:
+    data = json.loads(pathlib.Path("results/e2/probes.json").read_text())
+    fig, ax = plt.subplots(figsize=(5.5, 3.2))
+    for i, (model, r) in enumerate(data["models"].items()):
+        ax.scatter([i - 0.1] * len(r["in_corpus"]), list(r["in_corpus"].values()),
+                   marker="o", color="black", facecolors="none",
+                   label="in-corpus" if i == 0 else None)
+        ax.scatter([i + 0.1] * len(r["held_out"]), list(r["held_out"].values()),
+                   marker="^", color="black",
+                   label="held-out" if i == 0 else None)
+    ax.axhline(0, lw=0.8, color="k")
+    ax.set_xticks(range(len(data["models"])), list(data["models"]))
+    ax.set_ylabel("macro-AUROC advantage over baseline")
+    ax.legend(frameon=False)
+    fig.tight_layout()
+    fig.savefig(OUT / "figure1.pdf")
+    plt.close(fig)
+
+
+def figure2() -> None:
+    rows = json.loads(pathlib.Path("results/e3/identity.json").read_text())
+    ident = [r["identity_auroc"] for r in rows if "identity_auroc" in r]
+    diag = [r["diagnosis_auroc"] for r in rows if "diagnosis_auroc" in r]
+    fig, ax = plt.subplots(figsize=(5.5, 3.2))
+    ax.boxplot([ident, diag], tick_labels=["dataset identity", "diagnosis"])
+    ax.axhline(0.5, ls="--", lw=0.8, color="k")
+    ax.set_ylabel("AUROC (same frozen embeddings)")
+    fig.tight_layout()
+    fig.savefig(OUT / "figure2.pdf")
+    plt.close(fig)
+
+
+if __name__ == "__main__":
+    figure1()
+    figure2()
+    print(f"wrote figures to {OUT}")
