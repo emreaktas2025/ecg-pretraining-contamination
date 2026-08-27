@@ -85,18 +85,63 @@ mkdir -p "$DEST_ROOT"
 BASE_URL="https://physionet.org/files/challenge-2021/1.0.3/training"
 FORCE="${FORCE_RESTAGE:-0}"
 
-# Challenge directory name -> this project's registry key (measured facts,
-# see the staging report). `ptb` and `st_petersburg_incart` are deliberately
-# NOT in this list -- do not add them without updating
+# Challenge directory name -> this project's registry key. The canonical
+# list lives in challenge_source_pairs() (lib_challenge2021.sh) -- the SAME
+# function submit_stage_challenge2021.sh queries to size its --array, so
+# this script's default (sequential, all-six) loop and the parallel array
+# submitter can never silently desynchronise. `ptb` and
+# `st_petersburg_incart` are deliberately NOT in that list (measured facts,
+# see the staging report): do not add them without updating
 # ecgcontam.datasets.registry.DATASETS and ecgcontam.corpora first.
-SOURCES=(
-    "chapman_shaoxing:chapman"
-    "cpsc_2018:cpsc"
-    "cpsc_2018_extra:cpsc_extra"
-    "georgia:georgia"
-    "ningbo:ningbo"
-    "ptb-xl:ptbxl"
-)
+SOURCES=()
+while IFS= read -r pair; do
+    SOURCES+=("$pair")
+done < <(challenge_source_pairs)
+
+# Parallel staging via a SLURM job array. Per-source completion markers
+# ($dest_dir/.staging_complete) mean parallel tasks touch entirely disjoint
+# destination directories and cannot race one another. Two ways into this
+# script select a SUBSET of SOURCES instead of all six:
+#
+#   - SLURM_ARRAY_TASK_ID, set automatically by
+#     submit_stage_challenge2021.sh (sbatch --array=0-5): each array task
+#     stages exactly the ONE source at that index in
+#     challenge_source_pairs()'s order.
+#   - ECGCONTAM_CHALLENGE_SOURCES, set by hand for an ad-hoc partial rerun
+#     without an array job (e.g. "cpsc georgia" or "cpsc,georgia") --
+#     space- and/or comma-separated registry keys from: chapman cpsc
+#     cpsc_extra georgia ningbo ptbxl.
+#
+# Leave both unset and every source is staged, sequentially, exactly as
+# before -- required so a plain `sbatch stage_challenge2021.sh` (no array,
+# no filter) keeps working unchanged.
+SOURCE_FILTER="${ECGCONTAM_CHALLENGE_SOURCES:-}"
+if [ -n "${SLURM_ARRAY_TASK_ID:-}" ]; then
+    if [ -n "$SOURCE_FILTER" ]; then
+        echo "error: both SLURM_ARRAY_TASK_ID ($SLURM_ARRAY_TASK_ID) and" \
+             "ECGCONTAM_CHALLENGE_SOURCES ($SOURCE_FILTER) are set --" \
+             "ambiguous which source(s) this task should stage; unset" \
+             "one of the two" >&2
+        exit 1
+    fi
+    if ! SOURCE_FILTER=$(source_key_for_index "$SLURM_ARRAY_TASK_ID" "${SOURCES[@]}"); then
+        exit 1
+    fi
+fi
+
+if ! SELECTED_TEXT=$(filter_sources "$SOURCE_FILTER" "${SOURCES[@]}"); then
+    exit 1
+fi
+SELECTED_SOURCES=()
+while IFS= read -r pair; do
+    [ -n "$pair" ] && SELECTED_SOURCES+=("$pair")
+done <<< "$SELECTED_TEXT"
+
+if [ "${#SELECTED_SOURCES[@]}" -eq 0 ]; then
+    echo "error: no sources selected to stage -- this should be" \
+         "unreachable (filter_sources already validated the filter)" >&2
+    exit 1
+fi
 
 # PTB-XL's native ptbxl_database.csv is NOT part of the Challenge
 # redistribution -- extract_embeddings.py needs it (patient_id +
@@ -106,10 +151,10 @@ SOURCES=(
 # another project's staging.
 PTBXL_NATIVE_CSV="${PTBXL_NATIVE_CSV:-/scratch/maktas2/ecgtds/data/ptbxl/ptbxl_database.csv}"
 
-echo "== Challenge 2021 v1.0.3 staging: ${#SOURCES[@]} sources -> $DEST_ROOT =="
+echo "== Challenge 2021 v1.0.3 staging: ${#SELECTED_SOURCES[@]}/${#SOURCES[@]} sources -> $DEST_ROOT =="
 
 SUMMARY=()
-for pair in "${SOURCES[@]}"; do
+for pair in "${SELECTED_SOURCES[@]}"; do
     src="${pair%%:*}"
     dst="${pair##*:}"
     dest_dir="$DEST_ROOT/$dst"

@@ -19,11 +19,17 @@ import pytest
 SLURM_DIR = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "slurm"
 CHALLENGE_SH = SLURM_DIR / "stage_challenge2021.sh"
 CODE15_SH = SLURM_DIR / "stage_code15.sh"
+LIB_CHALLENGE_SH = SLURM_DIR / "lib_challenge2021.sh"
 
 
 @pytest.fixture(scope="module")
 def challenge_text():
     return CHALLENGE_SH.read_text()
+
+
+@pytest.fixture(scope="module")
+def lib_challenge_text():
+    return LIB_CHALLENGE_SH.read_text()
 
 
 @pytest.fixture(scope="module")
@@ -90,30 +96,47 @@ def test_wget_calls_disable_hsts_to_keep_home_clean(text_fixture, request):
     assert "--no-hsts" in text
 
 
-def test_challenge_script_maps_challenge_dir_names_to_registry_keys(challenge_text):
+def test_challenge_script_maps_challenge_dir_names_to_registry_keys(lib_challenge_text):
+    """The chapman_shaoxing:chapman-style mapping now lives in
+    lib_challenge2021.sh's challenge_source_pairs() -- the single source of
+    truth stage_challenge2021.sh's default SOURCES loop AND
+    submit_stage_challenge2021.sh's --array sizing both read (parallel
+    staging via a SLURM job array), so the two can never silently
+    desynchronise. This checks the registry directly rather than
+    stage_challenge2021.sh's own text, which now only sources it."""
     for pair in ["chapman_shaoxing:chapman", "cpsc_2018:cpsc",
                 "cpsc_2018_extra:cpsc_extra", "georgia:georgia",
                 "ningbo:ningbo", "ptb-xl:ptbxl"]:
-        assert pair in challenge_text
+        assert pair in lib_challenge_text
+
+
+def test_challenge_script_sources_the_shared_registry(challenge_text):
+    """SMOKE CHECK: confirms stage_challenge2021.sh actually wires up to
+    challenge_source_pairs() instead of, say, reverting to its own inline
+    literal list that could drift from what submit_stage_challenge2021.sh
+    queries for --array sizing."""
+    assert "challenge_source_pairs" in challenge_text
 
 
 def _sources_array(text: str) -> str:
-    """The literal SOURCES=(...) block, not the surrounding comments that
-    explain (and therefore legitimately name) the two excluded sources."""
-    start = text.index("SOURCES=(")
-    end = text.index(")", start)
+    """The literal challenge_source_pairs() heredoc body in
+    lib_challenge2021.sh -- the SOURCES registry itself -- not the
+    surrounding comments that explain (and therefore legitimately name) the
+    two excluded sources."""
+    start = text.index("challenge_source_pairs() {")
+    end = text.index("EOF", start)
     return text[start:end]
 
 
-def test_challenge_script_excludes_the_two_out_of_scope_sources(challenge_text):
+def test_challenge_script_excludes_the_two_out_of_scope_sources(lib_challenge_text):
     """ptb and st_petersburg_incart are not among this study's six in-corpus
     datasets and must never actually be fetched -- they may still be named
-    in comments explaining the exclusion, so check the SOURCES array
-    specifically rather than the whole file text."""
-    sources = _sources_array(challenge_text)
+    in comments explaining the exclusion, so check the registry heredoc
+    body specifically rather than the whole file text."""
+    sources = _sources_array(lib_challenge_text)
     assert "st_petersburg_incart" not in sources
-    # "ptb-xl"/"ptbxl" legitimately appear; a bare "ptb" source entry must not.
-    assert '"ptb:' not in sources
+    # "ptb-xl"/"ptbxl" legitimately appear; a bare "ptb:" source entry must not.
+    assert "\nptb:" not in sources and not sources.strip().startswith("ptb:")
 
 
 def test_challenge_script_is_not_on_the_s3_mirror_so_uses_wget(challenge_text):
