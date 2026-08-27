@@ -1,8 +1,13 @@
-"""Appendix table: real vs. permuted labels, pretrained vs. random-init encoder."""
+"""Appendix table: real vs. permuted labels, pretrained vs. random-init encoder.
+
+All aggregation logic lives in ``ecgcontam.probes.controls.run_all_controls``
+(importable and unit-tested against synthetic arrays). This script only owns
+the filesystem I/O: it supplies the loader that reads
+``results/embeddings/<tag>/<dataset>/*.npy`` and writes the resulting table.
+"""
 import pathlib, json, numpy as np
 from ecgcontam.models.registry import MODELS
-from ecgcontam.probes.linear import probe_auroc
-from ecgcontam.probes.controls import permutation_control
+from ecgcontam.probes.controls import run_all_controls
 
 ROOT = pathlib.Path("results/embeddings")
 DATASETS = ["ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia", "code15"]
@@ -15,20 +20,10 @@ def _load(tag: str, dataset: str):
 
 
 def main() -> None:
-    rows = []
-    for model in MODELS:
-        for ds in DATASETS:
-            X, y, g = _load(model, ds)
-            Xr, _, _ = _load(f"{model}_randinit", ds)
-            rows.append({
-                "model": model, "dataset": ds,
-                "real": probe_auroc(X, y, g)["macro"],
-                "permuted": permutation_control(X, y, g)["macro"],
-                "random_init": probe_auroc(Xr, y, g)["macro"],
-            })
+    result = run_all_controls(models=list(MODELS), datasets=DATASETS, loader=_load)
     out = pathlib.Path("results/e4"); out.mkdir(parents=True, exist_ok=True)
-    (out / "controls.json").write_text(json.dumps(rows, indent=2))
-    for r in rows:
+    (out / "controls.json").write_text(json.dumps(result, indent=2))
+    for r in result["rows"]:
         print(f"{r['model']}/{r['dataset']}: real {r['real']:.3f} "
               f"perm {r['permuted']:.3f} randinit {r['random_init']:.3f}")
 

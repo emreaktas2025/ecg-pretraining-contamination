@@ -1,5 +1,5 @@
 import numpy as np
-from ecgcontam.probes.controls import permutation_control
+from ecgcontam.probes.controls import permutation_control, run_all_controls
 
 
 def test_permuted_labels_collapse_to_chance_even_on_separable_data():
@@ -82,3 +82,37 @@ def test_permutation_is_a_real_shuffle_not_a_noop(monkeypatch):
     assert not np.array_equal(captured["y"], y), (
         "shuffled labels are identical to the originals -- permutation is a no-op"
     )
+
+
+def test_run_all_controls_assembles_the_appendix_table():
+    """run_all_controls must be a real, importable, dict-returning function --
+    not logic inlined in the driver script -- and must work on small
+    synthetic arrays via an injectable loader, with no embeddings on disk.
+    """
+    groups = np.repeat(np.arange(20), 4)                # 20 patients, 4 records each
+    y = np.zeros((80, 6), np.float32)
+    y[groups < 10, 0] = 1.0
+
+    def fake_loader(tag: str, dataset: str):
+        # Deterministic per-(tag, dataset) arrays; pretrained tags (no
+        # "_randinit" suffix) carry an injected signal, random-init tags don't.
+        seed = abs(hash((tag, dataset))) % (2**31)
+        rng = np.random.default_rng(seed)
+        X = rng.normal(size=(80, 16)).astype(np.float32)
+        if not tag.endswith("_randinit"):
+            X[groups < 10, 0] += 5.0
+        return X, y, groups
+
+    out = run_all_controls(models=["modelA"], datasets=["dsX", "dsY"], loader=fake_loader)
+
+    assert isinstance(out, dict)
+    assert set(out) == {"rows"}
+    assert len(out["rows"]) == 2                        # one row per (model, dataset)
+    seen_datasets = set()
+    for row in out["rows"]:
+        assert set(row) == {"model", "dataset", "real", "permuted", "random_init"}
+        assert row["model"] == "modelA"
+        seen_datasets.add(row["dataset"])
+        for key in ("real", "permuted", "random_init"):
+            assert 0.0 <= row[key] <= 1.0
+    assert seen_datasets == {"dsX", "dsY"}
