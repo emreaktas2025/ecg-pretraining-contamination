@@ -1,4 +1,5 @@
-"""Appendix table: real vs. permuted labels, pretrained vs. random-init encoder.
+"""Appendix table: real vs. permuted labels, pretrained vs. random-init
+encoder, and record-level vs. patient-level aggregation (spec E4).
 
 All aggregation logic lives in ``ecgcontam.probes.controls.run_all_controls``
 (importable and unit-tested against synthetic arrays). This script only owns
@@ -31,7 +32,8 @@ def main() -> None:
     write_json(out / "controls.json", result, null_for_nan=True)
     for r in result["rows"]:
         print(f"{r['model']}/{r['dataset']}: real {r['real']:.3f} "
-              f"perm {r['permuted']:.3f} randinit {r['random_init']:.3f}")
+              f"perm {r['permuted']:.3f} randinit {r['random_init']:.3f} "
+              f"patient-level {r['patient_level']:.3f}")
 
 
 if __name__ == "__main__":

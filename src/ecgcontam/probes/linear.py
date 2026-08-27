@@ -48,9 +48,10 @@ def _fit_predict_fold(X, target, train, test, seed, n_components):
 
 
 def _probe(X: np.ndarray, y: np.ndarray, groups: np.ndarray,
-           n_splits: int, seed: int, n_components: int | None) -> dict[str, float]:
+           n_splits: int, seed: int, n_components: int | None):
     n_splits = min(n_splits, len(np.unique(groups)))
     scores: dict[str, float] = {}
+    all_oof = np.full((len(y), len(CLASSES)), np.nan)
     for j, name in enumerate(CLASSES):
         target = y[:, j]
         if len(np.unique(target)) < 2:
@@ -61,28 +62,40 @@ def _probe(X: np.ndarray, y: np.ndarray, groups: np.ndarray,
             if len(np.unique(target[train])) < 2:
                 continue
             oof[test] = _fit_predict_fold(X, target, train, test, seed, n_components)
+        all_oof[:, j] = oof
         mask = ~np.isnan(oof)
         scores[name] = (roc_auc_score(target[mask], oof[mask])
                         if mask.any() and len(np.unique(target[mask])) == 2
                         else float("nan"))
     finite = [v for v in scores.values() if not np.isnan(v)]
     scores["macro"] = float(np.mean(finite)) if finite else float("nan")
-    return scores
+    return scores, all_oof
 
 
 def probe_auroc(X: np.ndarray, y: np.ndarray, groups: np.ndarray,
-                n_splits: int = 5, seed: int = 0) -> dict[str, float]:
+                n_splits: int = 5, seed: int = 0, return_oof: bool = False):
     """Patient-grouped CV linear probe. Returns per-class and macro AUROC.
 
     No PCA -- see this module's docstring. E2's estimand depends on this exact
     behaviour; use ``probe_auroc_pca`` for the E3/Figure-2 comparison.
+
+    ``return_oof=True`` additionally returns the raw out-of-fold predictions as
+    ``(scores, oof)``, where ``oof`` is ``(n_records, n_classes)`` with NaN
+    wherever no prediction exists (a degenerate class column, or a fold whose
+    training split was single-valued). This is opt-in and does NOT change the
+    default return shape, which reviewed callers depend on. Two consumers need
+    it: the patient-level aggregation control (spec E4) and the patient-level
+    bootstrap CI, both of which re-score cached predictions rather than
+    refitting.
     """
-    return _probe(X, y, groups, n_splits=n_splits, seed=seed, n_components=None)
+    scores, oof = _probe(X, y, groups, n_splits=n_splits, seed=seed,
+                         n_components=None)
+    return (scores, oof) if return_oof else scores
 
 
 def probe_auroc_pca(X: np.ndarray, y: np.ndarray, groups: np.ndarray,
                     n_components: int = 50, n_splits: int = 5,
-                    seed: int = 0) -> dict[str, float]:
+                    seed: int = 0, return_oof: bool = False):
     """``probe_auroc`` under ``identity_auroc``'s pipeline: PCA to
     ``n_components`` (clipped to what each fold allows) before the logistic
     regression.
@@ -93,6 +106,9 @@ def probe_auroc_pca(X: np.ndarray, y: np.ndarray, groups: np.ndarray,
     paper's headline comparison by 5.4 points (0.5947 without PCA vs. 0.5408
     with) on the reviewer's data -- a difference in preprocessing masquerading
     as a difference in decodability.
+
+    ``return_oof`` behaves exactly as in ``probe_auroc``.
     """
-    return _probe(X, y, groups, n_splits=n_splits, seed=seed,
-                  n_components=n_components)
+    scores, oof = _probe(X, y, groups, n_splits=n_splits, seed=seed,
+                         n_components=n_components)
+    return (scores, oof) if return_oof else scores
