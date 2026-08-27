@@ -1,7 +1,23 @@
+import importlib.util
 import json
 import pathlib
 import subprocess
 import sys
+
+import pytest
+
+_SCRIPT_PATH = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "make_figures.py"
+
+
+def _load_make_figures(tmp_path, monkeypatch):
+    """Import make_figures.py fresh, after chdir-ing into ``tmp_path`` (its
+    module-level ``OUT = results_root() / "figures"`` is resolved at import
+    time, relative to cwd -- see ``ecgcontam.paths``)."""
+    monkeypatch.chdir(tmp_path)
+    spec = importlib.util.spec_from_file_location("make_figures", _SCRIPT_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def test_figures_render_from_result_json(tmp_path, monkeypatch):
@@ -25,3 +41,78 @@ def test_figures_render_from_result_json(tmp_path, monkeypatch):
     # the file but silently fails to draw anything into it.
     assert fig1.stat().st_size > 500
     assert fig2.stat().st_size > 500
+
+
+# --- R20: figure2 must not crash on a legitimately null diagnosis cell ------
+
+def test_figure2_renders_with_a_null_diagnosis_cell(tmp_path, monkeypatch):
+    """``run_identity.py`` deliberately writes a ``null`` diagnosis cell (via
+    ``serialize.nullify_non_finite``) for a dataset/class combination no arm
+    could score -- that is a legitimate outcome, not a broken result. Figure
+    2 must not crash on it (the reported bug: ``TypeError: unsupported
+    operand type(s) for +: 'NoneType' and 'float'``); it must drop the null
+    cell and keep going."""
+    (tmp_path / "results/e3").mkdir(parents=True)
+    (tmp_path / "results/e3/identity.json").write_text(json.dumps([
+        {"model": "ecg_fm", "pair": "ptbxl|code15", "identity_auroc": 0.9},
+        {"model": "ecg_fm", "dataset": "ptbxl", "diagnosis_auroc": 0.8},
+        {"model": "ecg_fm", "dataset": "cpsc", "diagnosis_auroc": 0.7},
+        {"model": "ecg_fm", "dataset": "code15", "diagnosis_auroc": None},
+    ]))
+    module = _load_make_figures(tmp_path, monkeypatch)
+
+    module.figure2()
+
+    fig2 = tmp_path / "results/figures/figure2.pdf"
+    assert fig2.exists()
+    assert fig2.stat().st_size > 500
+
+
+def test_figure2_raises_when_the_diagnosis_arm_is_entirely_null(tmp_path, monkeypatch):
+    """If every diagnosis cell is null, there is nothing to plot for that arm.
+    That must raise loudly, not render an empty box -- an empty arm is not a
+    figure."""
+    (tmp_path / "results/e3").mkdir(parents=True)
+    (tmp_path / "results/e3/identity.json").write_text(json.dumps([
+        {"model": "ecg_fm", "pair": "ptbxl|code15", "identity_auroc": 0.9},
+        {"model": "ecg_fm", "dataset": "ptbxl", "diagnosis_auroc": None},
+        {"model": "ecg_fm", "dataset": "code15", "diagnosis_auroc": None},
+    ]))
+    module = _load_make_figures(tmp_path, monkeypatch)
+
+    with pytest.raises(ValueError, match="diagnosis_auroc"):
+        module.figure2()
+
+    assert not (tmp_path / "results/figures/figure2.pdf").exists()
+
+
+def test_figure2_raises_when_the_identity_arm_is_entirely_null(tmp_path, monkeypatch):
+    """Same guard, the other arm -- the check must not be diagnosis-only."""
+    (tmp_path / "results/e3").mkdir(parents=True)
+    (tmp_path / "results/e3/identity.json").write_text(json.dumps([
+        {"model": "ecg_fm", "pair": "ptbxl|code15", "identity_auroc": None},
+        {"model": "ecg_fm", "dataset": "ptbxl", "diagnosis_auroc": 0.8},
+    ]))
+    module = _load_make_figures(tmp_path, monkeypatch)
+
+    with pytest.raises(ValueError, match="identity_auroc"):
+        module.figure2()
+
+
+def test_finite_cells_drops_null_and_counts_them(tmp_path, monkeypatch):
+    module = _load_make_figures(tmp_path, monkeypatch)
+    rows = [{"diagnosis_auroc": 0.8}, {"diagnosis_auroc": None},
+            {"diagnosis_auroc": 0.6}, {"other_key": 1.0}]
+
+    values, excluded = module._finite_cells(rows, "diagnosis_auroc")
+
+    assert values == [0.8, 0.6]
+    assert excluded == 1                       # the null cell, not the missing key
+
+
+def test_ylabel_reports_excluded_cells_honestly(tmp_path, monkeypatch):
+    module = _load_make_figures(tmp_path, monkeypatch)
+
+    assert "excluded" not in module._ylabel(0)
+    assert "1 non-finite cell excluded" in module._ylabel(1)
+    assert "3 non-finite cells excluded" in module._ylabel(3)
