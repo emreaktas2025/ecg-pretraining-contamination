@@ -72,3 +72,35 @@ def test_unstated_is_reported_not_assumed_absent():
 def test_unknown_model_raises_rather_than_defaulting():
     with pytest.raises(KeyError):
         is_in_corpus("not_a_model", "ptbxl")
+
+
+def test_partition_side_maps_pretrained_and_both_to_in_corpus():
+    from ecgcontam.corpora import HELD_OUT, IN_CORPUS, partition_side
+    assert partition_side("ecg_fm", "ptbxl") == IN_CORPUS      # PRETRAINED
+    assert partition_side("ecg_fm", "mimic_iv_ecg") == IN_CORPUS   # BOTH
+    assert partition_side("ecg_fm", "code15") == HELD_OUT      # NEITHER
+
+
+def test_partition_side_refuses_unstated():
+    """"We could not verify" is never "not in corpus". Every hubert_ecg cell is
+    UNSTATED by Controller Ruling R10, so this is a real row, not a fixture."""
+    from ecgcontam.corpora import partition_side
+    with pytest.raises(ValueError, match="UNSTATED"):
+        partition_side("hubert_ecg", "code15")
+
+
+def test_partition_side_refuses_evaluated_only():
+    from ecgcontam.corpora import Overlap, partition_side
+    import ecgcontam.corpora as corpora_module
+    corpora_module.CORPORA["_tmp_eval_only"] = {"ptbxl": Overlap.EVALUATED}
+    try:
+        with pytest.raises(ValueError, match="EVALUATED"):
+            partition_side("_tmp_eval_only", "ptbxl")
+    finally:
+        del corpora_module.CORPORA["_tmp_eval_only"]
+
+
+def test_is_in_corpus_is_false_for_unstated_which_is_why_partition_side_exists():
+    """Pins the trap: `not is_in_corpus(...)` is not `held out`."""
+    from ecgcontam.corpora import is_in_corpus
+    assert not is_in_corpus("hubert_ecg", "code15")     # UNSTATED, not NEITHER

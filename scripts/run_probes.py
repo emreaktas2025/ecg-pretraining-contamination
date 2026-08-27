@@ -30,7 +30,7 @@ import pathlib
 
 import numpy as np
 
-from ecgcontam.corpora import CORPORA, is_e2_eligible, is_in_corpus
+from ecgcontam.corpora import CORPORA, IN_CORPUS, is_e2_eligible, partition_side
 from ecgcontam.labels import CLASSES
 from ecgcontam.models.baseline import train_baseline
 from ecgcontam.paths import embeddings_root, prepared_root, results_root
@@ -132,8 +132,14 @@ def assemble_model_result(model: str, datasets: list[str],
                           fm_scores: dict[str, dict[str, float]],
                           baselines: dict[str, dict[str, float]]) -> dict:
     """Partition per-dataset (foundation-model - baseline) advantage into
-    in-corpus vs. held-out using the E1 map (``is_in_corpus``), then compute
+    in-corpus vs. held-out using the E1 map (``partition_side``), then compute
     the pre-registered primary estimand (``contamination_gap``).
+
+    ``partition_side`` requires each dataset be explicitly PRETRAINED/BOTH or
+    NEITHER and raises on UNSTATED. The obvious ``is_in_corpus(...) else
+    held_out`` reading would sweep an UNSTATED dataset into the held-out arm,
+    inverting this project's central rule that "we could not verify" is never
+    "not in corpus".
 
     ``fm_scores[ds]`` and ``baselines[ds]`` are PER-CLASS AUROC dicts (the
     shape ``probe_auroc`` and ``train_baseline`` both return), not scalars: the
@@ -151,7 +157,7 @@ def assemble_model_result(model: str, datasets: list[str],
     adv_out: dict[str, float] = {}
     for ds in datasets:
         advantage = like_for_like_advantage(fm_scores[ds], baselines[ds])
-        partition = adv_in if is_in_corpus(model, ds) else adv_out
+        partition = adv_in if partition_side(model, ds) == IN_CORPUS else adv_out
         partition[ds] = advantage
     return {
         "in_corpus": adv_in,

@@ -69,8 +69,53 @@ CORPORA: dict[str, dict[str, Overlap]] = {
 _IN_CORPUS = {Overlap.PRETRAINED, Overlap.BOTH}
 
 
+IN_CORPUS = "in_corpus"
+HELD_OUT = "held_out"
+
+
 def is_in_corpus(model: str, dataset: str) -> bool:
+    """True iff the cell is PRETRAINED or BOTH.
+
+    NOTE: ``not is_in_corpus(...)`` is NOT "held out" -- it is also True for
+    UNSTATED and EVALUATED. Use ``partition_side`` for the E2 partition; this
+    predicate is for descriptive lookups only.
+    """
     return CORPORA[model][dataset] in _IN_CORPUS
+
+
+def partition_side(model: str, dataset: str) -> str:
+    """Which arm of the primary estimand this (model, dataset) cell belongs to.
+
+    Returns ``"in_corpus"`` for PRETRAINED/BOTH and ``"held_out"`` for NEITHER.
+    Raises for anything else.
+
+    This exists because ``not is_in_corpus(...)`` silently sweeps UNSTATED into
+    the held-out arm, inverting this project's own central rule: "we could not
+    verify" must never be treated as "not in corpus" (see the hubert_ecg row's
+    comment and spec section 5, E1 -- "'Unstated' is a finding, not a gap").
+    An UNSTATED dataset in the held-out arm would let an unverified
+    non-contamination claim set the paper's headline number.
+
+    EVALUATED is refused for the same reason: it records that a model was
+    benchmarked on a dataset, and says nothing either way about that dataset
+    being in the pretraining corpus.
+    """
+    overlap = CORPORA[model][dataset]
+    if overlap in _IN_CORPUS:
+        return IN_CORPUS
+    if overlap is Overlap.NEITHER:
+        return HELD_OUT
+    raise ValueError(
+        f"cannot partition {model!r}/{dataset!r}: the E1 map records it as "
+        f"{overlap.value.upper()}, and only PRETRAINED/BOTH (in-corpus) or "
+        "NEITHER (held-out) define a side of the estimand. "
+        + ("An UNSTATED cell means we could not verify the corpus from a "
+           "primary source -- treating that as held-out would assert a "
+           "non-contamination we cannot support. "
+           if overlap is Overlap.UNSTATED else "")
+        + f"Either verify the cell and set it in ecgcontam.corpora, or drop "
+          f"{dataset!r} from this model's dataset list."
+    )
 
 
 def held_out_datasets(model: str) -> list[str]:

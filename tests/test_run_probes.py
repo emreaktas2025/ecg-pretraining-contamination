@@ -267,3 +267,55 @@ def test_labels_and_patient_ids_may_still_come_from_any_model_directory(tmp_path
     a = np.load(embeddings_root() / "aaa_model" / "ptbxl" / "labels.npy")
     b = np.load(embeddings_root() / "zzz_model" / "ptbxl" / "labels.npy")
     assert np.array_equal(a, b)
+
+
+# --- UNSTATED must never join the held-out arm ------------------------------
+
+def test_unstated_dataset_raises_instead_of_joining_the_held_out_arm(monkeypatch):
+    """The project's central rule, enforced at the partition.
+
+    ``is_in_corpus`` returns False for UNSTATED as well as NEITHER, so the old
+    ``adv_in if is_in_corpus(...) else adv_out`` put an unverified dataset in
+    the held-out arm -- i.e. treated "we could not verify" as "not in corpus",
+    the exact inversion this project exists to prevent. Latent today because
+    the only E2-eligible model (ecg_fm) is fully stated; live the moment a
+    third model is added.
+    """
+    from ecgcontam import corpora
+
+    row = dict(corpora.CORPORA["ecg_fm"])
+    row["code15"] = corpora.Overlap.NEITHER
+    row["mimic_iv_ecg"] = corpora.Overlap.UNSTATED     # partially-unstated row
+    monkeypatch.setitem(corpora.CORPORA, "partly_unstated", row)
+
+    fm = scores(AF=0.90)
+    baseline = scores(AF=0.80)
+    datasets = ["ptbxl", "mimic_iv_ecg", "code15"]
+
+    with pytest.raises(ValueError, match="UNSTATED"):
+        assemble_model_result("partly_unstated", datasets,
+                              dict.fromkeys(datasets, fm),
+                              dict.fromkeys(datasets, baseline))
+
+
+def test_unstated_error_names_the_model_and_dataset(monkeypatch):
+    from ecgcontam import corpora
+
+    row = dict(corpora.CORPORA["ecg_fm"])
+    row["mimic_iv_ecg"] = corpora.Overlap.UNSTATED
+    monkeypatch.setitem(corpora.CORPORA, "partly_unstated", row)
+
+    with pytest.raises(ValueError, match=r"'partly_unstated'/'mimic_iv_ecg'"):
+        assemble_model_result("partly_unstated", ["mimic_iv_ecg"],
+                              {"mimic_iv_ecg": scores(AF=0.9)},
+                              {"mimic_iv_ecg": scores(AF=0.8)})
+
+
+def test_a_fully_stated_row_still_partitions_normally(monkeypatch):
+    """The guard must not break the model the paper actually reports."""
+    result = assemble_model_result(
+        "ecg_fm", ["ptbxl", "code15"],
+        {"ptbxl": scores(AF=0.90), "code15": scores(AF=0.70)},
+        {"ptbxl": scores(AF=0.80), "code15": scores(AF=0.75)})
+    assert set(result["in_corpus"]) == {"ptbxl"}
+    assert set(result["held_out"]) == {"code15"}
