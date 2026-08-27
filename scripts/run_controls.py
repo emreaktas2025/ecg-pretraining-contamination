@@ -12,7 +12,7 @@ import numpy as np
 from ecgcontam.models.registry import MODELS
 from ecgcontam.paths import embeddings_root, results_root
 from ecgcontam.probes.controls import run_all_controls
-from ecgcontam.serialize import write_json
+from ecgcontam.serialize import nullify_non_finite, write_json
 
 DATASETS = ["ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia", "code15"]
 
@@ -26,10 +26,11 @@ def _load(tag: str, dataset: str):
 def main() -> None:
     result = run_all_controls(models=list(MODELS), datasets=DATASETS, loader=_load)
     out = results_root() / "e4"; out.mkdir(parents=True, exist_ok=True)
-    # null_for_nan: an all-negative dataset makes a control cell unscorable.
-    # That is a legitimate appendix outcome, so write JSON `null` -- valid JSON
-    # that says "not scorable" -- rather than a bare `NaN` token or a crash.
-    write_json(out / "controls.json", result, null_for_nan=True)
+    # An all-negative dataset makes a control cell unscorable. That is a
+    # legitimate appendix outcome, so it is written as JSON `null` -- valid
+    # JSON that says "not scorable" -- rather than a bare `NaN` token or a
+    # crashed table. write_json itself stays strict.
+    write_json(out / "controls.json", nullify_non_finite(result))
     for r in result["rows"]:
         print(f"{r['model']}/{r['dataset']}: real {r['real']:.3f} "
               f"perm {r['permuted']:.3f} randinit {r['random_init']:.3f} "

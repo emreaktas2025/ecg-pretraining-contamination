@@ -10,9 +10,8 @@ rests on them and so does ours.
 from typing import Callable
 
 import numpy as np
-from sklearn.metrics import roc_auc_score
 
-from ..labels import CLASSES
+from ..scoring import per_class_auroc
 from .linear import probe_auroc
 
 
@@ -68,21 +67,6 @@ def aggregate_by_patient(y: np.ndarray, groups: np.ndarray,
             sums = np.nansum(block, axis=0)
             pred_patient[i] = np.where(counts > 0, sums / np.maximum(counts, 1), np.nan)
     return y_patient, pred_patient
-
-
-def per_class_auroc(y: np.ndarray, pred: np.ndarray) -> dict[str, float]:
-    """Per-class + macro AUROC over rows where a prediction exists. Same dict
-    shape as ``probe_auroc``/``train_baseline``, so the E4 table is uniform."""
-    scores: dict[str, float] = {}
-    for j, name in enumerate(CLASSES):
-        mask = ~np.isnan(pred[:, j])
-        col = y[mask, j]
-        scores[name] = (float(roc_auc_score(col, pred[mask, j]))
-                        if mask.any() and len(np.unique(col)) == 2
-                        else float("nan"))
-    finite = [v for v in scores.values() if not np.isnan(v)]
-    scores["macro"] = float(np.mean(finite)) if finite else float("nan")
-    return scores
 
 
 def patient_level_control(X: np.ndarray, y: np.ndarray, groups: np.ndarray,

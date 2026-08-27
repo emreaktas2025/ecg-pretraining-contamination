@@ -15,7 +15,14 @@ import sys
 
 import pytest
 
-from ecgcontam.serialize import NonFiniteValueError, dumps, loads, read_json, write_json
+from ecgcontam.serialize import (
+    NonFiniteValueError,
+    dumps,
+    loads,
+    nullify_non_finite,
+    read_json,
+    write_json,
+)
 from ecgcontam.stats.estimand import contamination_gap
 
 
@@ -56,15 +63,33 @@ def test_write_json_refuses_and_writes_nothing_readable(tmp_path):
     assert not path.exists()
 
 
-def test_null_for_nan_writes_valid_json_null_not_a_nan_token(tmp_path):
+def test_nullify_non_finite_writes_valid_json_null_not_a_nan_token(tmp_path):
     """The E4 appendix path: an unscorable control cell is a legitimate
-    outcome, so it becomes JSON ``null`` -- valid JSON -- never ``NaN``."""
+    outcome, so the CALLER nullifies it and it becomes JSON ``null`` -- valid
+    JSON -- never ``NaN``. The writer itself stays strict."""
     path = tmp_path / "controls.json"
-    write_json(path, {"rows": [{"real": float("nan"), "permuted": 0.5}]},
-               null_for_nan=True)
+    write_json(path, nullify_non_finite(
+        {"rows": [{"real": float("nan"), "permuted": 0.5}]}))
     text = path.read_text()
     assert "NaN" not in text
     assert json.loads(text)["rows"][0]["real"] is None
+
+
+def test_nullify_non_finite_leaves_finite_values_untouched():
+    assert nullify_non_finite({"a": [0.5, float("inf")], "b": {"c": 1}}) == \
+           {"a": [0.5, None], "b": {"c": 1}}
+
+
+def test_the_writer_has_no_flag_that_could_hide_a_nan_headline():
+    """Nullifying is a call-site decision, never something write_json can be
+    asked to do wholesale -- otherwise one flag would silently turn a broken
+    headline into a plausible-looking `null`."""
+    import inspect
+
+    from ecgcontam import serialize
+
+    assert "null_for_nan" not in inspect.signature(serialize.write_json).parameters
+    assert "null_for_nan" not in inspect.signature(serialize.dumps).parameters
 
 
 def test_read_json_rejects_a_legacy_file_containing_nan(tmp_path):

@@ -25,10 +25,24 @@ class SmallResNet1d(nn.Module):
 
 
 def train_baseline(signals, labels, groups, seed: int = 0, epochs: int = 30,
-                   device: str = "cuda") -> dict[str, float]:
+                   device: str = "cuda", return_oof: bool = False):
     """Patient-disjoint held-out AUROC for a small, untuned 1D CNN. Returns the
     same per-class + macro AUROC dict shape as ``probes.linear.probe_auroc`` so
-    the two can be subtracted elementwise."""
+    the two can be compared class by class.
+
+    ``return_oof=True`` additionally returns the raw held-out predictions as
+    ``(scores, oof)``, where ``oof`` is ``(n_records, n_classes)`` -- the same
+    shape ``probe_auroc(..., return_oof=True)`` returns -- filled with NaN for
+    every record outside this seed's 20% holdout. Opt-in: the default return
+    shape is unchanged, because reviewed callers depend on it.
+
+    The predictions are the model's raw logits, not probabilities. AUROC is
+    invariant to any monotone transform, so this is equivalent to scoring
+    sigmoid(logits) and avoids an unnecessary transform.
+
+    The patient-level bootstrap of the primary estimand resamples patients over
+    these cached predictions and re-scores them; it never refits this CNN.
+    """
     torch.manual_seed(seed)
     train_idx, test_idx = next(GroupShuffleSplit(
         n_splits=1, test_size=0.2, random_state=seed).split(signals, labels, groups))
@@ -59,4 +73,9 @@ def train_baseline(signals, labels, groups, seed: int = 0, epochs: int = 30,
                         if len(np.unique(col)) == 2 else float("nan"))
     finite = [v for v in scores.values() if not np.isnan(v)]
     scores["macro"] = float(np.mean(finite)) if finite else float("nan")
-    return scores
+
+    if not return_oof:
+        return scores
+    oof = np.full((len(labels), len(CLASSES)), np.nan)
+    oof[test_idx] = logits
+    return scores, oof

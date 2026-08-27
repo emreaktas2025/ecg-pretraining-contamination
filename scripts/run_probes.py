@@ -20,6 +20,12 @@ controller ruling:
   script's docstring). This driver reads from exactly that layout, discovered
   the same way as labels above, instead of a ``/scratch`` path nothing writes.
 
+Both arms are fit ONCE per dataset and their per-record predictions cached
+(``load_dataset_predictions``). The per-class AUROCs, the like-for-like
+advantage, the gap and its 2,000-replicate patient-level bootstrap CI are all
+computed by re-scoring those cached arrays, so the interval is an interval on
+exactly the number the paper reports -- and nothing is refitted 2,000 times.
+
 Models are also filtered by ``is_e2_eligible`` (ruling: E2 eligibility) --
 only models with both an in-corpus dataset and a held-out dataset have a
 defined estimand; ineligible models are skipped with a logged reason rather
@@ -31,11 +37,12 @@ import pathlib
 import numpy as np
 
 from ecgcontam.corpora import CORPORA, IN_CORPUS, is_e2_eligible, partition_side
-from ecgcontam.labels import CLASSES
 from ecgcontam.models.baseline import train_baseline
 from ecgcontam.paths import embeddings_root, prepared_root, results_root
 from ecgcontam.probes.linear import probe_auroc
-from ecgcontam.serialize import write_json
+from ecgcontam.scoring import per_class_auroc
+from ecgcontam.serialize import nullify_non_finite, write_json
+from ecgcontam.stats.bootstrap import DatasetPredictions, contamination_gap_ci
 from ecgcontam.stats.estimand import contamination_gap, like_for_like_advantage
 
 DATASETS = ["ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia", "code15"]
@@ -89,43 +96,70 @@ def prepared_signals_path(model: str, dataset: str) -> pathlib.Path:
     return path
 
 
-def compute_baselines(model: str,
-                      datasets: list[str] = DATASETS) -> dict[str, dict[str, float]]:
-    """Per-dataset supervised baseline AUROC, PER CLASS, averaged over seeds 0-4,
-    trained on ``model``'s own prepared signals.
+def pool_over_seeds(per_seed: list[np.ndarray]) -> np.ndarray:
+    """Pool several seeds' held-out prediction matrices into one.
 
-    Returns the full per-class dict (not just ``macro``) because the advantage
-    is computed per class over the classes scorable in both arms -- see
-    ``ecgcontam.stats.estimand.like_for_like_advantage``. A class that is
-    degenerate in every seed's holdout stays NaN and is excluded there.
+    Each ``train_baseline`` seed scores a different 20% ``GroupShuffleSplit``
+    holdout and leaves the other 80% NaN. A record predicted by more than one
+    seed is averaged over those seeds; a record no seed held out stays NaN.
+    Over five seeds about 67% of records get at least one prediction.
 
-    Signals are per model (``prepared_signals_path``); labels and patient ids
-    genuinely are model-independent and use ``_first_available``. The baseline
-    is therefore a fair comparator for THIS model's probe: both see the same
-    records at the same sampling rate.
+    This replaces averaging five macro-AUROCs. Pooling the PREDICTIONS instead
+    gives one well-defined prediction set per dataset, which is what makes the
+    point estimate and the patient-level bootstrap CI computable from exactly
+    the same numbers -- an interval around a differently-computed point
+    estimate would not be an interval on the reported quantity at all.
     """
-    baselines = {}
+    stacked = np.stack(per_seed)
+    counts = np.sum(~np.isnan(stacked), axis=0)
+    sums = np.nansum(stacked, axis=0)
+    return np.where(counts > 0, sums / np.maximum(counts, 1), np.nan)
+
+
+def compute_baseline_predictions(model: str, dataset: str, y: np.ndarray,
+                                 groups: np.ndarray,
+                                 seeds: int = 5) -> np.ndarray:
+    """Pooled held-out baseline predictions for one dataset, trained on
+    ``model``'s own prepared signals over seeds 0..seeds-1.
+
+    Signals are per model (``prepared_signals_path``) -- unlike labels and
+    patient ids they are NOT model-independent. The baseline is therefore a
+    fair comparator for THIS model's probe: both see the same records at the
+    same sampling rate.
+    """
+    sig = np.load(prepared_signals_path(model, dataset))
+    per_seed = [train_baseline(sig, y, groups, seed=s, return_oof=True)[1]
+                for s in range(seeds)]
+    return pool_over_seeds(per_seed)
+
+
+def load_dataset_predictions(model: str,
+                             datasets: list[str] = DATASETS
+                             ) -> dict[str, DatasetPredictions]:
+    """Fit each arm ONCE per dataset and cache its per-record predictions.
+
+    Everything downstream -- the per-class AUROCs, the advantage, the primary
+    estimand and its 2,000-replicate patient-level bootstrap -- is computed by
+    re-scoring these arrays. Nothing refits.
+    """
+    cached = {}
     for ds in datasets:
-        sig = np.load(prepared_signals_path(model, ds))
         y = np.load(_first_available(embeddings_root(), ds, "labels.npy"))
         g = np.load(_first_available(embeddings_root(), ds, "patient_ids.npy"),
                     allow_pickle=True)
-        baselines[ds] = average_over_seeds(
-            [train_baseline(sig, y, g, seed=s) for s in range(5)])
-    return baselines
+        d = embeddings_root() / model / ds
+        _, fm_oof = probe_auroc(np.load(d / "embeddings.npy"), y, g,
+                                return_oof=True)
+        cached[ds] = DatasetPredictions(
+            y=y, groups=np.asarray(g), fm=fm_oof,
+            baseline=compute_baseline_predictions(model, ds, y, g))
+    return cached
 
 
-def average_over_seeds(runs: list[dict[str, float]]) -> dict[str, float]:
-    """Mean per-class AUROC across seeds, ignoring seeds where a class was
-    degenerate. All-NaN stays NaN; ``macro`` is recomputed from the averaged
-    per-class values so it stays consistent with them."""
-    out: dict[str, float] = {}
-    for name in CLASSES:
-        vals = [r[name] for r in runs if np.isfinite(r.get(name, np.nan))]
-        out[name] = float(np.mean(vals)) if vals else float("nan")
-    finite = [v for v in out.values() if np.isfinite(v)]
-    out["macro"] = float(np.mean(finite)) if finite else float("nan")
-    return out
+def scores_from_predictions(cached: dict[str, DatasetPredictions],
+                            arm: str) -> dict[str, dict[str, float]]:
+    """Per-class + macro AUROC per dataset for one arm ("fm" or "baseline")."""
+    return {ds: per_class_auroc(dp.y, getattr(dp, arm)) for ds, dp in cached.items()}
 
 
 def assemble_model_result(model: str, datasets: list[str],
@@ -166,6 +200,24 @@ def assemble_model_result(model: str, datasets: list[str],
     }
 
 
+def estimand_ci(model: str, cached: dict[str, DatasetPredictions],
+                b: int = 2000, seed: int = 0) -> dict:
+    """Patient-level bootstrap CI on this model's contamination gap.
+
+    The plan's publication-variables section requires the primary estimand be
+    reported with a patient-level bootstrap CI at b = 2,000, and section 6
+    pre-commits the null rule: if the CI covers zero, the paper reports that as
+    the finding. Splitting the cached predictions by the same
+    ``partition_side`` the point estimate uses keeps the two in lockstep --
+    including its refusal to sweep an UNSTATED dataset into the held-out arm.
+    """
+    sides = {ds: partition_side(model, ds) for ds in cached}
+    return contamination_gap_ci(
+        {ds: dp for ds, dp in cached.items() if sides[ds] == IN_CORPUS},
+        {ds: dp for ds, dp in cached.items() if sides[ds] != IN_CORPUS},
+        b=b, seed=seed)
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
@@ -178,28 +230,33 @@ def main() -> None:
                 "partition; see corpora.is_e2_eligible)", model)
             continue
 
-        # Per model: the baseline trains on THIS model's prepared signals, so
-        # the two arms of the advantage see identical inputs at identical fs.
-        baselines[model] = compute_baselines(model)
-
-        fm_scores = {}
-        for ds in DATASETS:
-            d = embeddings_root() / model / ds
-            fm_scores[ds] = probe_auroc(
-                np.load(d / "embeddings.npy"),
-                np.load(d / "labels.npy"),
-                np.load(d / "patient_ids.npy", allow_pickle=True),
-            )
+        # One probe fit and one baseline fit per dataset, cached. The baseline
+        # trains on THIS model's prepared signals, so both arms of the
+        # advantage see identical inputs at identical fs.
+        cached = load_dataset_predictions(model)
+        fm_scores = scores_from_predictions(cached, "fm")
+        baselines[model] = scores_from_predictions(cached, "baseline")
 
         results[model] = assemble_model_result(
             model, DATASETS, fm_scores, baselines[model])
-        print(f"{model}: contamination gap = {results[model]['gap']:+.4f}")
+        results[model]["ci"] = estimand_ci(model, cached)
+
+        ci = results[model]["ci"]
+        print(f"{model}: contamination gap = {results[model]['gap']:+.4f} "
+              f"[95% CI {ci['lo']:+.4f}, {ci['hi']:+.4f}]"
+              + ("  -- CI covers zero: pre-registered null (spec section 6)"
+                 if ci["covers_zero"] else ""))
 
     out = results_root() / "e2"
     out.mkdir(parents=True, exist_ok=True)
-    # write_json refuses non-finite values: a NaN that survived the guard in
-    # contamination_gap must never become a bare `NaN` token on disk.
-    write_json(out / "probes.json", {"baselines": baselines, "models": results})
+    # `baselines` is a descriptive per-class table: a class that no arm could
+    # score is honestly `null` there, and the like-for-like advantage already
+    # excluded it. `models` -- the partitioned advantages, the gap and its CI --
+    # is NOT nullified: contamination_gap already refused a non-finite gap, and
+    # write_json stays a hard backstop, so a NaN reaching it is a bug, not a
+    # result.
+    write_json(out / "probes.json", {"baselines": nullify_non_finite(baselines),
+                                     "models": results})
 
 
 if __name__ == "__main__":

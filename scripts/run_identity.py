@@ -25,7 +25,7 @@ from ecgcontam.models.registry import MODELS
 from ecgcontam.paths import embeddings_root, results_root
 from ecgcontam.probes.identity import identity_auroc
 from ecgcontam.probes.linear import probe_auroc_pca
-from ecgcontam.serialize import write_json
+from ecgcontam.serialize import nullify_non_finite, write_json
 
 DATASETS = ["ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia", "code15"]
 
@@ -52,7 +52,9 @@ def main() -> None:
                          "pipeline": "pca50",
                          "diagnosis_auroc": probe_auroc_pca(e, y, g)["macro"]})
     out = results_root() / "e3"; out.mkdir(parents=True, exist_ok=True)
-    write_json(out / "identity.json", rows, null_for_nan=True)
+    # A dataset with no scorable class yields a null diagnosis cell rather
+    # than sinking the whole E3 table; see run_controls for the same rule.
+    write_json(out / "identity.json", nullify_non_finite(rows))
     print(f"wrote {len(rows)} rows")
 
 

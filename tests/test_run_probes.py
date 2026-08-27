@@ -169,19 +169,19 @@ def test_empty_class_intersection_is_an_error_not_a_zero():
                               {"ptbxl": baseline, "code15": baseline})
 
 
-def test_average_over_seeds_drops_degenerate_seeds_per_class():
-    """A class degenerate in SOME seeds' holdouts must average over the seeds
-    that could score it, not collapse the whole class to NaN."""
-    runs = [scores(**{"1dAVb": 0.80, "RBBB": 0.60}),
-            scores(**{"1dAVb": 0.90}),                 # RBBB degenerate this seed
-            scores(**{"1dAVb": 0.70, "RBBB": 0.80})]
+def test_pool_over_seeds_averages_the_seeds_that_predicted_each_record():
+    """Each baseline seed scores a different 20% holdout and leaves the rest
+    NaN. Pooling averages a record over the seeds that held it out, and leaves
+    a record no seed held out as NaN -- rather than treating a missing
+    prediction as a value."""
+    a = np.array([[0.2, np.nan], [np.nan, np.nan]])
+    b = np.array([[0.8, 0.4], [np.nan, np.nan]])
 
-    out = run_probes.average_over_seeds(runs)
+    pooled = run_probes.pool_over_seeds([a, b])
 
-    assert out["1dAVb"] == pytest.approx(0.80)
-    assert out["RBBB"] == pytest.approx(0.70)
-    assert np.isnan(out["LBBB"])
-    assert out["macro"] == pytest.approx(0.75)
+    assert pooled[0, 0] == pytest.approx(0.5)          # mean(0.2, 0.8)
+    assert pooled[0, 1] == pytest.approx(0.4)          # only seed b predicted it
+    assert np.isnan(pooled[1, 0])                      # no seed held this record out
 
 
 # --- prepared signals are per-model, never "first available" -----------------
@@ -226,13 +226,18 @@ def test_baseline_uses_the_models_own_prepared_signals(tmp_path, monkeypatch):
 
     seen = []
 
-    def spy_train_baseline(signals, labels, groups, seed=0, **kwargs):
+    def spy_train_baseline(signals, labels, groups, seed=0, return_oof=False, **kwargs):
         seen.append(np.asarray(signals))
-        return {**{c: 0.8 for c in CLASSES}, "macro": 0.8}
+        scores_ = {**{c: 0.8 for c in CLASSES}, "macro": 0.8}
+        oof = np.full((len(labels), len(CLASSES)), 0.5)
+        return (scores_, oof) if return_oof else scores_
 
     monkeypatch.setattr(run_probes, "train_baseline", spy_train_baseline)
 
-    run_probes.compute_baselines("zzz_model", ["ptbxl"])
+    n = 8
+    y = np.zeros((n, len(CLASSES)), np.float32)
+    y[: n // 2, 0] = 1.0
+    run_probes.compute_baseline_predictions("zzz_model", "ptbxl", y, np.arange(n))
 
     assert seen, "train_baseline was never called"
     for sig in seen:

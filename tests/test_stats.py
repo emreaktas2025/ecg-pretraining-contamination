@@ -1,7 +1,17 @@
+import pathlib
+
 import numpy as np
 import pytest
-from ecgcontam.stats.bootstrap import bootstrap_ci
-from ecgcontam.stats.estimand import contamination_gap
+
+from ecgcontam.labels import CLASSES
+from ecgcontam.scoring import per_class_auroc
+from ecgcontam.stats.bootstrap import (
+    DatasetPredictions,
+    bootstrap_ci,
+    contamination_gap_ci,
+    gap_from_predictions,
+)
+from ecgcontam.stats.estimand import contamination_gap, like_for_like_advantage
 
 def test_ci_brackets_the_point_estimate():
     rng = np.random.default_rng(0)
@@ -95,3 +105,220 @@ def test_gap_raises_on_empty_in_corpus():
 def test_gap_raises_on_empty_held_out():
     with pytest.raises(ValueError):
         contamination_gap({"ptbxl": 0.10}, {})
+
+
+# --- estimand-level patient bootstrap (the plan's publication variable) ------
+
+def _predictions(n_patients=30, records_per_patient=2, advantage=0.0, seed=0,
+                 n_classes=len(CLASSES)):
+    """A DatasetPredictions whose probe arm beats its baseline arm by roughly
+    `advantage` in AUROC.
+
+    The prediction noise is drawn PER PATIENT and shared by that patient's
+    records (plus negligible jitter), which is what real records-per-patient
+    looks like: extra records from the same patient carry almost no extra
+    information. A record-level bootstrap treats them as independent anyway --
+    the error this design makes visible.
+    """
+    rng = np.random.default_rng(seed)
+    groups = np.repeat(np.arange(n_patients), records_per_patient)
+    n = len(groups)
+    y = np.zeros((n, n_classes), np.float32)
+    y[groups < n_patients // 2, 0] = 1.0
+    signal = y[:, 0]
+    per_patient_noise = rng.normal(scale=1.0, size=(2, n_patients))
+    jitter = rng.normal(scale=1e-3, size=(2, n))
+    baseline = signal * 1.0 + per_patient_noise[0][groups] + jitter[0]
+    fm = signal * (1.0 + 6.0 * advantage) + per_patient_noise[1][groups] + jitter[1]
+
+    def to_matrix(v):
+        return np.column_stack([v] + [np.full(n, np.nan)] * (n_classes - 1))
+
+    return DatasetPredictions(y=y, groups=groups,
+                              fm=to_matrix(fm), baseline=to_matrix(baseline))
+
+
+def test_gap_ci_brackets_the_point_estimate():
+    in_corpus = {"ptbxl": _predictions(advantage=0.15, seed=1)}
+    held_out = {"code15": _predictions(advantage=0.0, seed=2)}
+
+    out = contamination_gap_ci(in_corpus, held_out, b=200, seed=0)
+
+    assert out["lo"] < out["point"] < out["hi"]
+    assert out["point"] == pytest.approx(
+        gap_from_predictions(in_corpus, held_out))
+
+
+def test_gap_ci_point_equals_the_reported_gap_exactly():
+    """The interval must be an interval on the number the paper reports, not on
+    a differently-computed quantity."""
+    in_corpus = {"ptbxl": _predictions(advantage=0.2, seed=3)}
+    held_out = {"code15": _predictions(advantage=0.0, seed=4)}
+
+    fm = {ds: per_class_auroc(dp.y, dp.fm) for ds, dp in
+          {**in_corpus, **held_out}.items()}
+    base = {ds: per_class_auroc(dp.y, dp.baseline) for ds, dp in
+            {**in_corpus, **held_out}.items()}
+    expected = contamination_gap(
+        {"ptbxl": like_for_like_advantage(fm["ptbxl"], base["ptbxl"])},
+        {"code15": like_for_like_advantage(fm["code15"], base["code15"])})
+
+    out = contamination_gap_ci(in_corpus, held_out, b=50, seed=0)
+    assert out["point"] == pytest.approx(expected)
+
+
+def test_gap_ci_resamples_patients_not_records():
+    """Ten patients x 20 near-identical records must give a WIDER interval than
+    200 one-record patients carrying the same information. A record-level
+    bootstrap would give the narrow one in both cases, understating the width
+    by pretending correlated records are independent.
+    """
+    clustered_in = _predictions(n_patients=10, records_per_patient=20,
+                                advantage=0.15, seed=5)
+    clustered_out = _predictions(n_patients=10, records_per_patient=20,
+                                 advantage=0.0, seed=6)
+    # Same records, but every record is now its own patient.
+    def unclustered(dp):
+        return DatasetPredictions(y=dp.y, groups=np.arange(len(dp.y)),
+                                  fm=dp.fm, baseline=dp.baseline)
+
+    wide = contamination_gap_ci({"a": clustered_in}, {"b": clustered_out},
+                                b=300, seed=0)
+    narrow = contamination_gap_ci({"a": unclustered(clustered_in)},
+                                  {"b": unclustered(clustered_out)},
+                                  b=300, seed=0)
+
+    assert (wide["hi"] - wide["lo"]) > (narrow["hi"] - narrow["lo"])
+
+
+def test_gap_ci_draws_whole_patients(monkeypatch):
+    """Mutation guard: every draw must come from the unique patient ids, at the
+    patient count -- not from record indices."""
+    import ecgcontam.stats.bootstrap as bootstrap_module
+
+    calls = []
+    real_default_rng = np.random.default_rng
+
+    class SpyGenerator:
+        def __init__(self, seed):
+            self._inner = real_default_rng(seed)
+
+        def choice(self, a, size=None, replace=True):
+            calls.append((np.asarray(a).copy(), size))
+            return self._inner.choice(a, size=size, replace=replace)
+
+        def __getattr__(self, item):
+            return getattr(self._inner, item)
+
+    monkeypatch.setattr(bootstrap_module.np.random, "default_rng",
+                        lambda seed=None: SpyGenerator(seed))
+
+    dp_in = _predictions(n_patients=12, records_per_patient=4, advantage=0.2, seed=7)
+    dp_out = _predictions(n_patients=12, records_per_patient=4, advantage=0.0, seed=8)
+    contamination_gap_ci({"a": dp_in}, {"b": dp_out}, b=5, seed=0)
+
+    assert calls, "rng.choice was never called"
+    for drawn_from, size in calls:
+        assert set(drawn_from.tolist()) == set(range(12)), (
+            "resampled from something other than the unique patient ids")
+        assert size == 12, "draw size is not the patient count -- record-level resampling"
+
+
+def test_gap_ci_resamples_each_dataset_independently():
+    """Datasets are separate populations; one pooled draw across them would be
+    wrong. With different patient counts per dataset, each draw must match its
+    own dataset's count."""
+    import ecgcontam.stats.bootstrap as bootstrap_module
+
+    sizes = []
+    real_default_rng = np.random.default_rng
+
+    class SpyGenerator:
+        def __init__(self, seed):
+            self._inner = real_default_rng(seed)
+
+        def choice(self, a, size=None, replace=True):
+            sizes.append(size)
+            return self._inner.choice(a, size=size, replace=replace)
+
+        def __getattr__(self, item):
+            return getattr(self._inner, item)
+
+    import pytest as _pytest
+    monkeypatch = _pytest.MonkeyPatch()
+    monkeypatch.setattr(bootstrap_module.np.random, "default_rng",
+                        lambda seed=None: SpyGenerator(seed))
+    try:
+        contamination_gap_ci(
+            {"a": _predictions(n_patients=10, advantage=0.2, seed=9)},
+            {"b": _predictions(n_patients=16, advantage=0.0, seed=10)},
+            b=3, seed=0)
+    finally:
+        monkeypatch.undo()
+
+    assert sorted(set(sizes)) == [10, 16], sizes
+
+
+def test_gap_ci_reports_the_pre_registered_null_rule():
+    """Spec section 6: if the CI covers zero, the paper reports the null."""
+    same = {"a": _predictions(advantage=0.0, seed=11)}
+    other = {"b": _predictions(advantage=0.0, seed=12)}
+
+    out = contamination_gap_ci(same, other, b=300, seed=0)
+
+    assert out["covers_zero"] is (out["lo"] <= 0.0 <= out["hi"])
+    assert out["covers_zero"], "two equivalent arms should not exclude zero"
+
+
+def test_gap_ci_reports_b_and_the_replicate_count():
+    out = contamination_gap_ci({"a": _predictions(advantage=0.1, seed=13)},
+                               {"b": _predictions(advantage=0.0, seed=14)},
+                               b=100, seed=0)
+    assert out["b"] == 100
+    assert out["valid_replicates"] <= 100
+    assert out["level"] == 0.95
+
+
+def test_gap_ci_is_reproducible_under_a_fixed_seed():
+    args = ({"a": _predictions(advantage=0.1, seed=15)},
+            {"b": _predictions(advantage=0.0, seed=16)})
+    assert contamination_gap_ci(*args, b=50, seed=3) == \
+           contamination_gap_ci(*args, b=50, seed=3)
+
+
+def test_gap_ci_raises_rather_than_report_a_mostly_undefined_interval():
+    """A dataset so small that most resamples leave no class scorable in both
+    arms cannot support an honest interval."""
+    tiny = _predictions(n_patients=4, records_per_patient=1, advantage=0.0, seed=17)
+    with pytest.raises(ValueError, match="replicates"):
+        contamination_gap_ci({"a": tiny}, {"b": tiny}, b=50, seed=0,
+                             min_valid_fraction=1.01)
+
+
+def test_gap_ci_refuses_an_empty_partition():
+    with pytest.raises(ValueError, match="non-empty"):
+        contamination_gap_ci({}, {"b": _predictions(seed=18)}, b=10)
+
+
+def test_dataset_predictions_rejects_misaligned_arrays():
+    dp = _predictions(n_patients=5, records_per_patient=2, seed=19)
+    with pytest.raises(ValueError, match="aligned"):
+        DatasetPredictions(y=dp.y, groups=dp.groups[:-1], fm=dp.fm,
+                           baseline=dp.baseline)
+
+
+def test_bootstrap_module_imports_no_estimator():
+    """The controller ruling's whole point: resample cached predictions, never
+    refit. 2,000 replicates x 7 datasets x 2 arms of refitting would be
+    unaffordable, so the bootstrap path must not be able to fit anything --
+    checked on its import lines, which is what would have to change first."""
+    import ecgcontam.stats.bootstrap as bootstrap_module
+    imports = [line for line in pathlib.Path(bootstrap_module.__file__)
+               .read_text().splitlines()
+               if line.startswith(("import ", "from "))]
+    joined = "\n".join(imports)
+    for forbidden in ("train_baseline", "probe_auroc", "sklearn.linear_model",
+                      "torch"):
+        assert forbidden not in joined, (
+            f"the bootstrap module imports {forbidden} -- replicates must "
+            f"re-score cached predictions, not refit.\n{joined}")
