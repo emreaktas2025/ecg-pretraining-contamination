@@ -22,12 +22,15 @@ def identity_auroc(emb_a: np.ndarray, groups_a: np.ndarray,
     y = np.concatenate([np.zeros(len(emb_a)), np.ones(len(emb_b))])
     groups = np.concatenate([np.asarray(groups_a, dtype=object),
                              np.asarray(groups_b, dtype=object)])
-    k = min(n_components, X.shape[1], X.shape[0] - 1)
 
     oof = np.full(len(y), np.nan)
     for train, test in GroupKFold(n_splits=min(5, len(np.unique(groups)))).split(X, y, groups):
         if len(np.unique(y[train])) < 2:
             continue
+        # Clipped against THIS fold's training-set size, not the full dataset:
+        # PCA is fit on X[train], which is smaller than X, so a component count
+        # that fits the whole dataset can still exceed what one fold allows.
+        k = min(n_components, X.shape[1], len(train) - 1)
         clf = make_pipeline(
             StandardScaler(), PCA(n_components=k, random_state=seed),
             LogisticRegression(max_iter=2000, random_state=seed),

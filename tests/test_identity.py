@@ -21,6 +21,24 @@ def test_n_components_is_clipped_to_available_dimensions():
     assert identity_auroc(a, np.arange(20), b, np.arange(20, 40), n_components=50) > 0.8
 
 
+def test_survives_few_samples_many_features_under_cv():
+    """Regression test for a crash the reviewer found: with 12 total samples
+    (6+6 patients, one record each) and 50 features, the OLD code computed
+    k = min(n_components, n_features, n_total_samples - 1) = min(50, 50, 11) = 11
+    ONCE against the full dataset, then fit PCA(n_components=11) on each
+    GroupKFold TRAIN fold -- which has only ~9 rows, fewer than 11. sklearn's
+    PCA then raises ValueError. The fix must clip against the actual training
+    fold's row count, computed per-fold, not once against the full dataset.
+    """
+    rng = np.random.default_rng(6)
+    a = rng.normal(size=(6, 50)).astype(np.float32)
+    b = rng.normal(size=(6, 50)).astype(np.float32) + 3.0
+    ga = np.arange(6)
+    gb = np.arange(6, 12)
+    auc = identity_auroc(a, ga, b, gb)          # default n_components=50
+    assert 0.0 <= auc <= 1.0
+
+
 def test_pca_step_is_present_with_clipped_n_components(monkeypatch):
     """Mutation guard: catches the PCA step being dropped, or n_components being
     ignored/hardcoded instead of clipped to min(n_components, n_features, n_samples-1).
