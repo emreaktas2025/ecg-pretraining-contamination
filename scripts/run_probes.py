@@ -11,7 +11,7 @@ controller ruling:
   cluster-side fairseq_signals build, out of scope here) and is therefore
   never hardcoded as a model name. Labels and patient ids are
   model-independent by construction, so they are read from whichever model
-  directory under ``results/embeddings`` happens to exist for a given
+  directory under ``<results>/embeddings`` happens to exist for a given
   dataset, discovered at runtime.
 
 * Ruling R3 -- the supervised baseline needs raw ``(n, 12, t)`` signals. Those
@@ -32,12 +32,12 @@ import pathlib
 import numpy as np
 
 from ecgcontam.corpora import CORPORA, is_e2_eligible, is_in_corpus
+from ecgcontam.labels import CLASSES
 from ecgcontam.models.baseline import train_baseline
+from ecgcontam.paths import embeddings_root, prepared_root, results_root
 from ecgcontam.probes.linear import probe_auroc
-from ecgcontam.stats.estimand import contamination_gap
+from ecgcontam.stats.estimand import contamination_gap, like_for_like_advantage
 
-ROOT = pathlib.Path("results/embeddings")
-PREPARED_ROOT = pathlib.Path("results/prepared")
 DATASETS = ["ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia", "code15"]
 
 logger = logging.getLogger(__name__)
@@ -65,28 +65,52 @@ def _first_available(root: pathlib.Path, dataset: str, filename: str) -> pathlib
     )
 
 
-def compute_baselines(datasets: list[str] = DATASETS) -> dict[str, float]:
-    """Per-dataset supervised baseline macro-AUROC, averaged over seeds 0-4.
+def compute_baselines(datasets: list[str] = DATASETS) -> dict[str, dict[str, float]]:
+    """Per-dataset supervised baseline AUROC, PER CLASS, averaged over seeds 0-4.
+
+    Returns the full per-class dict (not just ``macro``) because the advantage
+    is computed per class over the classes scorable in both arms -- see
+    ``ecgcontam.stats.estimand.like_for_like_advantage``. A class that is
+    degenerate in every seed's holdout stays NaN and is excluded there.
 
     Model-independent: reads raw signals/labels/groups from whichever model
     directory happens to have them (see ``_first_available``).
     """
     baselines = {}
     for ds in datasets:
-        sig = np.load(_first_available(PREPARED_ROOT, ds, "signals.npy"))
-        y = np.load(_first_available(ROOT, ds, "labels.npy"))
-        g = np.load(_first_available(ROOT, ds, "patient_ids.npy"), allow_pickle=True)
-        baselines[ds] = float(np.mean(
-            [train_baseline(sig, y, g, seed=s)["macro"] for s in range(5)]))
+        sig = np.load(_first_available(prepared_root(), ds, "signals.npy"))
+        y = np.load(_first_available(embeddings_root(), ds, "labels.npy"))
+        g = np.load(_first_available(embeddings_root(), ds, "patient_ids.npy"), allow_pickle=True)
+        baselines[ds] = average_over_seeds(
+            [train_baseline(sig, y, g, seed=s) for s in range(5)])
     return baselines
 
 
+def average_over_seeds(runs: list[dict[str, float]]) -> dict[str, float]:
+    """Mean per-class AUROC across seeds, ignoring seeds where a class was
+    degenerate. All-NaN stays NaN; ``macro`` is recomputed from the averaged
+    per-class values so it stays consistent with them."""
+    out: dict[str, float] = {}
+    for name in CLASSES:
+        vals = [r[name] for r in runs if np.isfinite(r.get(name, np.nan))]
+        out[name] = float(np.mean(vals)) if vals else float("nan")
+    finite = [v for v in out.values() if np.isfinite(v)]
+    out["macro"] = float(np.mean(finite)) if finite else float("nan")
+    return out
+
+
 def assemble_model_result(model: str, datasets: list[str],
-                          fm_scores: dict[str, float],
-                          baselines: dict[str, float]) -> dict:
+                          fm_scores: dict[str, dict[str, float]],
+                          baselines: dict[str, dict[str, float]]) -> dict:
     """Partition per-dataset (foundation-model - baseline) advantage into
     in-corpus vs. held-out using the E1 map (``is_in_corpus``), then compute
     the pre-registered primary estimand (``contamination_gap``).
+
+    ``fm_scores[ds]`` and ``baselines[ds]`` are PER-CLASS AUROC dicts (the
+    shape ``probe_auroc`` and ``train_baseline`` both return), not scalars: the
+    advantage is a per-class difference averaged over the classes scorable in
+    both arms, never a difference of two macros built from different class
+    sets. See ``ecgcontam.stats.estimand.like_for_like_advantage``.
 
     Pure function, no I/O -- this is deliberately the whole estimand-assembly
     logic in one importable place, so the in-corpus/held-out partition (the
@@ -97,7 +121,7 @@ def assemble_model_result(model: str, datasets: list[str],
     adv_in: dict[str, float] = {}
     adv_out: dict[str, float] = {}
     for ds in datasets:
-        advantage = fm_scores[ds] - baselines[ds]
+        advantage = like_for_like_advantage(fm_scores[ds], baselines[ds])
         partition = adv_in if is_in_corpus(model, ds) else adv_out
         partition[ds] = advantage
     return {
@@ -122,17 +146,17 @@ def main() -> None:
 
         fm_scores = {}
         for ds in DATASETS:
-            d = ROOT / model / ds
+            d = embeddings_root() / model / ds
             fm_scores[ds] = probe_auroc(
                 np.load(d / "embeddings.npy"),
                 np.load(d / "labels.npy"),
                 np.load(d / "patient_ids.npy", allow_pickle=True),
-            )["macro"]
+            )
 
         results[model] = assemble_model_result(model, DATASETS, fm_scores, baselines)
         print(f"{model}: contamination gap = {results[model]['gap']:+.4f}")
 
-    out = pathlib.Path("results/e2")
+    out = results_root() / "e2"
     out.mkdir(parents=True, exist_ok=True)
     (out / "probes.json").write_text(
         json.dumps({"baselines": baselines, "models": results}, indent=2))

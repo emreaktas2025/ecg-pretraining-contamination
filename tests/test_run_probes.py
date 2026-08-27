@@ -17,6 +17,7 @@ import numpy as np
 import pytest
 
 from ecgcontam.corpora import CORPORA
+from ecgcontam.labels import CLASSES
 
 # scripts/ is not an importable package (no __init__.py, and pyproject.toml
 # is out of scope to touch to add a pythonpath entry for it), so load
@@ -29,11 +30,23 @@ _spec.loader.exec_module(run_probes)
 _first_available = run_probes._first_available
 assemble_model_result = run_probes.assemble_model_result
 
+NAN = float("nan")
+
+
+def scores(**per_class: float) -> dict[str, float]:
+    """A per-class AUROC dict of the shape probe_auroc/train_baseline return:
+    every class present, unnamed classes NaN (degenerate/unscorable), plus the
+    macro over whatever IS finite -- exactly how both arms build theirs."""
+    out = {c: float(per_class.get(c, NAN)) for c in CLASSES}
+    finite = [v for v in out.values() if np.isfinite(v)]
+    out["macro"] = float(np.mean(finite)) if finite else NAN
+    return out
+
 
 def test_partition_puts_each_dataset_on_the_correct_side_for_ecg_fm():
     # ecg_fm (from corpora.CORPORA) pretrains on ptbxl and holds out code15.
-    fm_scores = {"ptbxl": 0.90, "code15": 0.70}
-    baselines = {"ptbxl": 0.80, "code15": 0.75}
+    fm_scores = {"ptbxl": scores(AF=0.90), "code15": scores(AF=0.70)}
+    baselines = {"ptbxl": scores(AF=0.80), "code15": scores(AF=0.75)}
 
     result = assemble_model_result("ecg_fm", ["ptbxl", "code15"], fm_scores, baselines)
 
@@ -49,8 +62,8 @@ def test_gap_is_mean_in_corpus_minus_mean_held_out_not_the_reverse():
     which dict receives which value), this would compute
     mean(held_out) - mean(in_corpus) == -0.15 instead of +0.15 -- an exact
     assertion here, not just a sign check, so the mutant fails visibly."""
-    fm_scores = {"ptbxl": 0.90, "code15": 0.70}
-    baselines = {"ptbxl": 0.80, "code15": 0.75}
+    fm_scores = {"ptbxl": scores(AF=0.90), "code15": scores(AF=0.70)}
+    baselines = {"ptbxl": scores(AF=0.80), "code15": scores(AF=0.75)}
 
     result = assemble_model_result("ecg_fm", ["ptbxl", "code15"], fm_scores, baselines)
 
@@ -59,8 +72,9 @@ def test_gap_is_mean_in_corpus_minus_mean_held_out_not_the_reverse():
 
 def test_partition_covers_multiple_in_corpus_and_held_out_datasets():
     datasets = ["ptbxl", "cpsc", "chapman", "code15"]
-    fm_scores = {ds: 0.8 for ds in datasets}
-    baselines = {"ptbxl": 0.7, "cpsc": 0.75, "chapman": 0.6, "code15": 0.79}
+    fm_scores = {ds: scores(AF=0.8) for ds in datasets}
+    baselines = {ds: scores(AF=v) for ds, v in
+                 {"ptbxl": 0.7, "cpsc": 0.75, "chapman": 0.6, "code15": 0.79}.items()}
 
     result = assemble_model_result("ecg_fm", datasets, fm_scores, baselines)
 
@@ -97,3 +111,74 @@ def test_first_available_finds_file_under_any_model_directory(tmp_path):
     found = _first_available(root, "ptbxl", "labels.npy")
 
     assert found == model_dir / "labels.npy"
+
+
+def test_advantage_ignores_classes_only_one_arm_can_score():
+    """The reviewer's scenario, exactly.
+
+    1dAVb and RBBB score 0.80 in both arms. LBBB scores 0.60 in the probe's
+    5-fold OOF predictions but is degenerate in the baseline's single 20%
+    GroupShuffleSplit holdout, so the baseline reports NaN for it. The two arms
+    are genuinely equivalent on every class both can score, so the advantage is
+    exactly 0.
+
+    Comparing macros instead gives mean(.80,.80,.60) - mean(.80,.80)
+    = 0.7333 - 0.8000 = -0.0667, a deficit conjured entirely out of the two
+    macros being built from different class sets. That value is asserted below
+    so this test fails loudly if the macro-difference ever comes back.
+    """
+    fm = scores(**{"1dAVb": 0.80, "RBBB": 0.80, "LBBB": 0.60})
+    baseline = scores(**{"1dAVb": 0.80, "RBBB": 0.80})
+
+    # The bug being fixed, pinned so its magnitude is not lost:
+    assert fm["macro"] - baseline["macro"] == pytest.approx(-0.0667, abs=1e-4)
+
+    result = assemble_model_result(
+        "ecg_fm", ["ptbxl", "code15"],
+        {"ptbxl": fm, "code15": fm},
+        {"ptbxl": baseline, "code15": baseline},
+    )
+    assert result["in_corpus"]["ptbxl"] == pytest.approx(0.0)
+    assert result["held_out"]["code15"] == pytest.approx(0.0)
+    assert result["gap"] == pytest.approx(0.0)
+
+
+def test_advantage_is_the_mean_of_the_shared_classes_not_of_all_of_them():
+    """Two shared classes with different advantages; a class the baseline
+    cannot score must not dilute the mean."""
+    fm = scores(**{"1dAVb": 0.90, "RBBB": 0.70, "LBBB": 0.99})
+    baseline = scores(**{"1dAVb": 0.80, "RBBB": 0.80})
+
+    result = assemble_model_result(
+        "ecg_fm", ["ptbxl", "code15"],
+        {"ptbxl": fm, "code15": fm}, {"ptbxl": baseline, "code15": baseline})
+
+    # mean(+0.10, -0.10) == 0.0, with LBBB's 0.99 excluded entirely.
+    assert result["in_corpus"]["ptbxl"] == pytest.approx(0.0)
+
+
+def test_empty_class_intersection_is_an_error_not_a_zero():
+    """No class scorable in both arms means the estimand is undefined for that
+    dataset. Silently returning 0.0 would report 'no contamination'."""
+    fm = scores(**{"1dAVb": 0.80})
+    baseline = scores(**{"RBBB": 0.80})
+
+    with pytest.raises(ValueError, match="scorable in both"):
+        assemble_model_result("ecg_fm", ["ptbxl", "code15"],
+                              {"ptbxl": fm, "code15": fm},
+                              {"ptbxl": baseline, "code15": baseline})
+
+
+def test_average_over_seeds_drops_degenerate_seeds_per_class():
+    """A class degenerate in SOME seeds' holdouts must average over the seeds
+    that could score it, not collapse the whole class to NaN."""
+    runs = [scores(**{"1dAVb": 0.80, "RBBB": 0.60}),
+            scores(**{"1dAVb": 0.90}),                 # RBBB degenerate this seed
+            scores(**{"1dAVb": 0.70, "RBBB": 0.80})]
+
+    out = run_probes.average_over_seeds(runs)
+
+    assert out["1dAVb"] == pytest.approx(0.80)
+    assert out["RBBB"] == pytest.approx(0.70)
+    assert np.isnan(out["LBBB"])
+    assert out["macro"] == pytest.approx(0.75)
