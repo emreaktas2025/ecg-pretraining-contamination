@@ -23,9 +23,14 @@
 #   - `unzip -t` verifies shard-zip integrity BEFORE extraction ever
 #     touches the destination.
 #   - `verify_and_mark_shard`/`verify_and_mark_exams_csv` run the real
-#     content check (h5py open+shape / pandas columns+rows+shard coverage)
-#     and touch the completion marker ONLY if that check exits 0 --
-#     verify-then-mark as one function, not two separately-mutable steps.
+#     content check -- for a shard: h5py open, exam_id/tracings length
+#     agreement, no duplicate exam_id, and every exams.csv-referenced
+#     exam_id present (NOT an exact HDF5 count match -- the real shards
+#     ship a few exam_id entries exams.csv never references, which is
+#     harmless; see scripts/verify_code15_shard.py's docstring); for
+#     exams.csv: pandas columns/rows/shard coverage -- and touch the
+#     completion marker ONLY if that check exits 0 -- verify-then-mark as
+#     one function, not two separately-mutable steps.
 #   - `exams.csv` is filtered down to just the staged shards' rows (a
 #     separate step below, after the full file is verified+marked); the
 #     filtered row count is checked against code15_shards.py's exact
@@ -179,8 +184,8 @@ for i in "${!HDF5_NAMES[@]}"; do
         exit 1
     fi
 
-    echo "[$hdf5] verifying the extracted file opens and has the expected shape..."
-    if ! verify_and_mark_shard "$hdf5_path" "$expected" "$marker"; then
+    echo "[$hdf5] verifying every exams.csv-referenced exam_id is present..."
+    if ! verify_and_mark_shard "$hdf5_path" "$FULL_CSV" "$hdf5" "$marker"; then
         echo "error: verification failed for $hdf5_path -- rerun this" \
              "script, wget -c will resume the zip download if needed" >&2
         exit 1

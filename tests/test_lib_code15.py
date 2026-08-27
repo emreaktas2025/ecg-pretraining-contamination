@@ -81,7 +81,24 @@ def test_needs_fetch_true_for_a_nonempty_truncated_file_with_no_marker(tmp_path)
     )
 
 
-# --- verify_and_mark_shard: real h5py check, real marker write -------------
+# --- verify_and_mark_shard: real h5py+pandas check, real marker write ------
+#
+# The invariant is subset-coverage (every exam_id exams.csv references for a
+# shard must be present in that shard's HDF5), NOT exact count equality.
+# Live staging (job 1778038) showed the real shards ship a handful of
+# exam_id entries exams.csv never references -- e.g. exams_part0.hdf5 has
+# 20,001 exam_id entries against exams.csv's 20,000 referencing rows, with
+# ZERO CSV ids missing from the HDF5. That is harmless (load_code15 only
+# ever looks up ids it finds in exams.csv) and must NOT fail verification.
+# See scripts/verify_code15_shard.py's module docstring for the full story.
+
+SHARD_NAME = "exams_part0.hdf5"
+
+
+def _write_shard_csv(path: Path, exam_ids: list[int], shard_name: str = SHARD_NAME) -> None:
+    pd.DataFrame({"exam_id": exam_ids, "trace_file": [shard_name] * len(exam_ids)}).to_csv(
+        path, index=False)
+
 
 @pytest.fixture
 def good_shard(tmp_path):
@@ -93,11 +110,44 @@ def good_shard(tmp_path):
 
 
 @pytest.fixture
-def wrong_count_shard(tmp_path):
-    path = tmp_path / "exams_part1.hdf5"
+def superset_shard(tmp_path):
+    """11 exam_id entries in the HDF5 for only 10 that exams.csv will
+    reference -- job 1778038's real shape, scaled down. This is the
+    regression fixture for the live failure: it must verify successfully
+    and get its marker, and must FAIL if equality is ever reinstated."""
+    path = tmp_path / "exams_part0_superset.hdf5"
     with h5py.File(path, "w") as fh:
-        fh.create_dataset("exam_id", data=np.array([1, 2]))   # 2, not the 3 we'll ask for
+        fh.create_dataset("exam_id", data=np.array(list(range(11))))
+        fh.create_dataset("tracings", data=np.random.randn(11, 4096, 12).astype("f4"))
+    return path
+
+
+@pytest.fixture
+def missing_id_shard(tmp_path):
+    """Only 2 exam_id entries in the HDF5 while exams.csv will reference 3
+    -- a genuine coverage gap that must fail verification."""
+    path = tmp_path / "exams_part0_missing.hdf5"
+    with h5py.File(path, "w") as fh:
+        fh.create_dataset("exam_id", data=np.array([1, 2]))
         fh.create_dataset("tracings", data=np.random.randn(2, 4096, 12).astype("f4"))
+    return path
+
+
+@pytest.fixture
+def duplicate_id_shard(tmp_path):
+    path = tmp_path / "exams_part0_dup.hdf5"
+    with h5py.File(path, "w") as fh:
+        fh.create_dataset("exam_id", data=np.array([1, 2, 2]))   # 2 appears twice
+        fh.create_dataset("tracings", data=np.random.randn(3, 4096, 12).astype("f4"))
+    return path
+
+
+@pytest.fixture
+def mismatched_length_shard(tmp_path):
+    path = tmp_path / "exams_part0_mismatch.hdf5"
+    with h5py.File(path, "w") as fh:
+        fh.create_dataset("exam_id", data=np.array([1, 2, 3]))
+        fh.create_dataset("tracings", data=np.random.randn(2, 4096, 12).astype("f4"))  # 2, not 3
     return path
 
 
@@ -109,18 +159,74 @@ def corrupt_shard(tmp_path):
 
 
 def test_good_shard_gets_verified_and_marked(good_shard, tmp_path):
+    csv_path = tmp_path / "exams.csv"
+    _write_shard_csv(csv_path, [1, 2, 3])
     marker = tmp_path / "marker"
-    result = _run_bash(f'verify_and_mark_shard "{good_shard}" 3 "{marker}"', cwd=REPO_ROOT)
+    result = _run_bash(
+        f'verify_and_mark_shard "{good_shard}" "{csv_path}" "{SHARD_NAME}" "{marker}"',
+        cwd=REPO_ROOT)
     assert result.returncode == 0, result.stdout + result.stderr
     assert marker.exists(), "a genuinely valid shard must get its marker written"
 
 
-def test_wrong_exam_count_shard_gets_no_marker(wrong_count_shard, tmp_path):
+def test_superset_shard_verifies_successfully_and_gets_marked(superset_shard, tmp_path):
+    """Regression test for the live failure (job 1778038): a shard whose
+    HDF5 is a strict SUPERSET of the exams.csv rows referencing it (11 HDF5
+    exams vs. 10 CSV rows here) must verify successfully and write its
+    marker. This test must FAIL if the old equality check is reinstated."""
+    csv_path = tmp_path / "exams.csv"
+    _write_shard_csv(csv_path, list(range(10)))   # only 10 of the 11 HDF5 ids referenced
     marker = tmp_path / "marker"
-    result = _run_bash(f'verify_and_mark_shard "{wrong_count_shard}" 3 "{marker}"', cwd=REPO_ROOT)
+    result = _run_bash(
+        f'verify_and_mark_shard "{superset_shard}" "{csv_path}" "{SHARD_NAME}" "{marker}"',
+        cwd=REPO_ROOT)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert marker.exists(), (
+        "a shard that is a strict superset of exams.csv's referenced ids "
+        "must be marked complete -- extra HDF5 entries are harmless"
+    )
+
+
+def test_shard_missing_a_csv_referenced_exam_id_gets_no_marker(missing_id_shard, tmp_path):
+    csv_path = tmp_path / "exams.csv"
+    _write_shard_csv(csv_path, [1, 2, 3])   # csv references exam_id 3; hdf5 only has 1, 2
+    marker = tmp_path / "marker"
+    result = _run_bash(
+        f'verify_and_mark_shard "{missing_id_shard}" "{csv_path}" "{SHARD_NAME}" "{marker}"',
+        cwd=REPO_ROOT)
     assert result.returncode != 0
     assert not marker.exists(), (
-        "a shard with the wrong exam count must NOT be marked complete"
+        "a shard missing even one exam_id that exams.csv references must "
+        "NOT be marked complete -- load_code15 would raise KeyError mid-run"
+    )
+
+
+def test_shard_with_duplicate_exam_id_gets_no_marker(duplicate_id_shard, tmp_path):
+    csv_path = tmp_path / "exams.csv"
+    _write_shard_csv(csv_path, [1, 2])
+    marker = tmp_path / "marker"
+    result = _run_bash(
+        f'verify_and_mark_shard "{duplicate_id_shard}" "{csv_path}" "{SHARD_NAME}" "{marker}"',
+        cwd=REPO_ROOT)
+    assert result.returncode != 0
+    assert not marker.exists(), (
+        "a shard with a duplicate exam_id must NOT be marked complete -- "
+        "it makes the loader's id->index lookup ambiguous"
+    )
+
+
+def test_shard_with_exam_id_tracings_length_mismatch_gets_no_marker(
+        mismatched_length_shard, tmp_path):
+    csv_path = tmp_path / "exams.csv"
+    _write_shard_csv(csv_path, [1, 2])
+    marker = tmp_path / "marker"
+    result = _run_bash(
+        f'verify_and_mark_shard "{mismatched_length_shard}" "{csv_path}" "{SHARD_NAME}" "{marker}"',
+        cwd=REPO_ROOT)
+    assert result.returncode != 0
+    assert not marker.exists(), (
+        "a shard whose exam_id and tracings lengths disagree must NOT be "
+        "marked complete"
     )
 
 
@@ -128,8 +234,12 @@ def test_corrupt_shard_gets_no_marker(corrupt_shard, tmp_path):
     """The exact scenario the reviewer's `|| true` mutation defeated: a
     genuinely corrupt (not valid HDF5) file must leave no marker behind.
     See this file's module docstring for the by-hand mutation transcript."""
+    csv_path = tmp_path / "exams.csv"
+    _write_shard_csv(csv_path, [1, 2, 3])
     marker = tmp_path / "marker"
-    result = _run_bash(f'verify_and_mark_shard "{corrupt_shard}" 3 "{marker}"', cwd=REPO_ROOT)
+    result = _run_bash(
+        f'verify_and_mark_shard "{corrupt_shard}" "{csv_path}" "{SHARD_NAME}" "{marker}"',
+        cwd=REPO_ROOT)
     assert result.returncode != 0
     assert not marker.exists(), (
         "a corrupt (not valid HDF5) shard must NOT be marked complete -- "
@@ -138,9 +248,13 @@ def test_corrupt_shard_gets_no_marker(corrupt_shard, tmp_path):
 
 
 def test_missing_shard_file_gets_no_marker(tmp_path):
+    csv_path = tmp_path / "exams.csv"
+    _write_shard_csv(csv_path, [1, 2, 3])
     marker = tmp_path / "marker"
     missing = tmp_path / "does_not_exist.hdf5"
-    result = _run_bash(f'verify_and_mark_shard "{missing}" 3 "{marker}"', cwd=REPO_ROOT)
+    result = _run_bash(
+        f'verify_and_mark_shard "{missing}" "{csv_path}" "{SHARD_NAME}" "{marker}"',
+        cwd=REPO_ROOT)
     assert result.returncode != 0
     assert not marker.exists()
 

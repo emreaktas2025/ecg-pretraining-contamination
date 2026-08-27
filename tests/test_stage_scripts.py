@@ -219,7 +219,7 @@ def test_code15_script_checks_the_verify_and_mark_shard_return_value_explicitly(
     corrupt shard's marker-skip logic be silently bypassed. Whether the
     function ITSELF actually withholds the marker on a corrupt shard is
     tested for real in tests/test_lib_code15.py."""
-    assert 'if ! verify_and_mark_shard "$hdf5_path" "$expected" "$marker"; then' in code15_text
+    assert 'if ! verify_and_mark_shard "$hdf5_path" "$FULL_CSV" "$hdf5" "$marker"; then' in code15_text
     assert "|| true" not in code15_text
 
 

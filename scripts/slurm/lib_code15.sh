@@ -37,16 +37,24 @@ needs_fetch() {
     [ ! -f "$marker" ] || [ "$force" = "1" ]
 }
 
-# verify_and_mark_shard HDF5_PATH EXPECTED_COUNT MARKER_PATH
+# verify_and_mark_shard HDF5_PATH CSV_PATH SHARD_FILENAME MARKER_PATH
 #
-# Runs scripts/verify_code15_shard.py against HDF5_PATH. Touches
-# MARKER_PATH ONLY if that check exits 0, and returns the check's own exit
-# status either way. Callers must check this function's return value
-# themselves (a function's failure inside an `if`/`&&` test does NOT trigger
-# `set -e`) -- see stage_code15.sh's explicit `if ! verify_and_mark_shard ...`.
+# Runs scripts/verify_code15_shard.py against HDF5_PATH, checking it against
+# every exam_id CSV_PATH references for SHARD_FILENAME (its `trace_file`
+# column) -- NOT an exact count match. Live staging (job 1778038) showed the
+# real shards ship a handful of exam_id entries exams.csv never references
+# (harmless -- load_code15 only ever looks up ids it finds in exams.csv), so
+# the real invariant is subset-coverage plus internal shard sanity
+# (exam_id/tracings length agreement, no duplicate exam_id), not equality.
+# See scripts/verify_code15_shard.py's module docstring for the full
+# rationale. Touches MARKER_PATH ONLY if that check exits 0, and returns the
+# check's own exit status either way. Callers must check this function's
+# return value themselves (a function's failure inside an `if`/`&&` test
+# does NOT trigger `set -e`) -- see stage_code15.sh's explicit
+# `if ! verify_and_mark_shard ...`.
 verify_and_mark_shard() {
-    local hdf5_path="$1" expected="$2" marker="$3"
-    if uv run python "$SCRIPTS_DIR/verify_code15_shard.py" "$hdf5_path" "$expected"; then
+    local hdf5_path="$1" csv_path="$2" shard_name="$3" marker="$4"
+    if uv run python "$SCRIPTS_DIR/verify_code15_shard.py" "$hdf5_path" "$csv_path" "$shard_name"; then
         touch "$marker"
         return 0
     fi
