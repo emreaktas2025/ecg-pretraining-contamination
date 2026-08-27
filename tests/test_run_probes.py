@@ -169,19 +169,43 @@ def test_empty_class_intersection_is_an_error_not_a_zero():
                               {"ptbxl": baseline, "code15": baseline})
 
 
-def test_pool_over_seeds_averages_the_seeds_that_predicted_each_record():
-    """Each baseline seed scores a different 20% holdout and leaves the rest
-    NaN. Pooling averages a record over the seeds that held it out, and leaves
-    a record no seed held out as NaN -- rather than treating a missing
-    prediction as a value."""
-    a = np.array([[0.2, np.nan], [np.nan, np.nan]])
-    b = np.array([[0.8, 0.4], [np.nan, np.nan]])
+def test_compute_baseline_predictions_stacks_seeds_without_pooling(tmp_path, monkeypatch):
+    """R19 regression guard: ``compute_baseline_predictions`` must return each
+    seed's own OOF matrix stacked along a leading seed axis -- NOT a single
+    matrix pooled (elementwise-averaged) across seeds. An earlier version of
+    this pipeline pooled the per-record predictions here before scoring one
+    AUROC; that was reverted (see the function's docstring and
+    ``scoring.mean_over_seeds_auroc``), and this test pins the un-pooled
+    shape and per-seed values so pooling can't quietly come back.
+    """
+    _fabricate_tree(tmp_path, {"m": 40}, datasets=("ptbxl",), n=4)
+    monkeypatch.setenv("ECGCONTAM_RESULTS", str(tmp_path))
 
-    pooled = run_probes.pool_over_seeds([a, b])
+    n = 4
+    oof_seed0 = np.full((n, len(CLASSES)), np.nan)
+    oof_seed0[0, 0] = 0.2
+    oof_seed1 = np.full((n, len(CLASSES)), np.nan)
+    oof_seed1[0, 0], oof_seed1[0, 1] = 0.8, 0.4
+    oofs = [oof_seed0, oof_seed1]
 
-    assert pooled[0, 0] == pytest.approx(0.5)          # mean(0.2, 0.8)
-    assert pooled[0, 1] == pytest.approx(0.4)          # only seed b predicted it
-    assert np.isnan(pooled[1, 0])                      # no seed held this record out
+    def spy_train_baseline(signals, labels, groups, seed=0, return_oof=False, **kwargs):
+        scores_ = {**{c: 0.8 for c in CLASSES}, "macro": 0.8}
+        return (scores_, oofs[seed])
+
+    monkeypatch.setattr(run_probes, "train_baseline", spy_train_baseline)
+
+    y = np.zeros((n, len(CLASSES)), np.float32)
+    y[: n // 2, 0] = 1.0
+    stacked = run_probes.compute_baseline_predictions(
+        "m", "ptbxl", y, np.arange(n), seeds=2)
+
+    assert stacked.shape == (2, n, len(CLASSES))
+    # Each seed's own value survives untouched -- nothing averaged together.
+    assert stacked[0, 0, 0] == pytest.approx(0.2)
+    assert stacked[1, 0, 0] == pytest.approx(0.8)
+    assert stacked[1, 0, 1] == pytest.approx(0.4)
+    assert np.isnan(stacked[0, 1, 0])                   # seed 0 held out no more
+    assert np.isnan(stacked[0, 0, 1])                   # seed 0 never touched class 1
 
 
 # --- prepared signals are per-model, never "first available" -----------------

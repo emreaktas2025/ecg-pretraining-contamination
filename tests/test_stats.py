@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from ecgcontam.labels import CLASSES
-from ecgcontam.scoring import per_class_auroc
+from ecgcontam.scoring import mean_over_seeds_auroc, per_class_auroc
 from ecgcontam.stats.bootstrap import (
     DatasetPredictions,
     bootstrap_ci,
@@ -123,6 +123,14 @@ def _predictions(n_patients=30, records_per_patient=2, advantage=0.0, seed=0,
     looks like: extra records from the same patient carry almost no extra
     information. A record-level bootstrap treats them as independent anyway --
     the error this design makes visible.
+
+    ``baseline`` carries a single, fully-dense "seed" (shape
+    ``(1, n, n_classes)``): with exactly one seed covering every record,
+    ``scores("baseline")``'s mean-over-seeds reduces to that seed's own
+    ``per_class_auroc`` exactly, so this fixture behaves identically to the
+    pre-R19 single-matrix fixture for every test that does not care about
+    seed aggregation specifically. Tests that DO care (mean-over-seeds vs.
+    pooling, ragged coverage) build their own multi-seed baseline explicitly.
     """
     rng = np.random.default_rng(seed)
     groups = np.repeat(np.arange(n_patients), records_per_patient)
@@ -139,7 +147,8 @@ def _predictions(n_patients=30, records_per_patient=2, advantage=0.0, seed=0,
         return np.column_stack([v] + [np.full(n, np.nan)] * (n_classes - 1))
 
     return DatasetPredictions(y=y, groups=groups,
-                              fm=to_matrix(fm), baseline=to_matrix(baseline))
+                              fm=to_matrix(fm),
+                              baseline=to_matrix(baseline)[np.newaxis])
 
 
 def test_gap_ci_brackets_the_point_estimate():
@@ -161,7 +170,7 @@ def test_gap_ci_point_equals_the_reported_gap_exactly():
 
     fm = {ds: per_class_auroc(dp.y, dp.fm) for ds, dp in
           {**in_corpus, **held_out}.items()}
-    base = {ds: per_class_auroc(dp.y, dp.baseline) for ds, dp in
+    base = {ds: mean_over_seeds_auroc(dp.y, dp.baseline) for ds, dp in
             {**in_corpus, **held_out}.items()}
     expected = contamination_gap(
         {"ptbxl": like_for_like_advantage(fm["ptbxl"], base["ptbxl"])},
@@ -326,3 +335,82 @@ def test_bootstrap_module_imports_no_estimator():
         assert forbidden not in joined, (
             f"the bootstrap module imports {forbidden} -- replicates must "
             f"re-score cached predictions, not refit.\n{joined}")
+
+
+# --- R19: mean-over-seeds baseline aggregation, re-verified at the CI level --
+
+def test_contamination_gap_ci_never_calls_logistic_regression_fit(monkeypatch):
+    """Dynamic no-refit guard (reviewer requirement): instrument
+    ``LogisticRegression.fit`` directly and confirm it is never called across
+    every bootstrap replicate -- a stronger check than the static import scan
+    above, since it would also catch a refit reached through some import
+    ``test_bootstrap_module_imports_no_estimator`` doesn't scan for. b=2000
+    matches the reviewer's own instrumentation run, which found zero calls."""
+    from sklearn.linear_model import LogisticRegression
+
+    calls = []
+    original_fit = LogisticRegression.fit
+
+    def spy_fit(self, *args, **kwargs):
+        calls.append(1)
+        return original_fit(self, *args, **kwargs)
+
+    monkeypatch.setattr(LogisticRegression, "fit", spy_fit)
+
+    in_corpus = {"a": _predictions(advantage=0.15, seed=33)}
+    held_out = {"b": _predictions(advantage=0.0, seed=34)}
+    contamination_gap_ci(in_corpus, held_out, b=2000, seed=0)
+
+    assert calls == [], (
+        f"LogisticRegression.fit was called {len(calls)} times across 2000 "
+        "bootstrap replicates -- the bootstrap must re-score cached "
+        "predictions, never refit")
+
+
+def _ragged_predictions(n_patients=12, records_per_patient=3, advantage=0.15, seed=30):
+    """A DatasetPredictions whose baseline has 3 seeds, each covering only a
+    DIFFERENT third of the patients -- ragged like real ``train_baseline``
+    seeds, each of which holds out its own independent 20%
+    ``GroupShuffleSplit`` slice, so a record can be covered by 0 to (nearly)
+    all seeds. Exaggerated to one-third-each so that a bootstrap draw of this
+    small a patient pool is very likely to miss at least one seed entirely.
+    """
+    rng = np.random.default_rng(seed)
+    groups = np.repeat(np.arange(n_patients), records_per_patient)
+    n = len(groups)
+    y = np.zeros((n, N_CLASSES), np.float32)
+    y[groups < n_patients // 2, 0] = 1.0
+    signal = y[:, 0]
+    per_patient_noise = rng.normal(scale=1.0, size=(2, n_patients))
+    jitter = rng.normal(scale=1e-3, size=(2, n))
+    fm_v = signal * (1.0 + 6.0 * advantage) + per_patient_noise[1][groups] + jitter[1]
+    base_v = signal * 1.0 + per_patient_noise[0][groups] + jitter[0]
+
+    def to_matrix(v):
+        return np.column_stack([v] + [np.full(n, np.nan)] * (N_CLASSES - 1))
+
+    n_seeds = 3
+    baseline = np.full((n_seeds, n, N_CLASSES), np.nan)
+    patient_seed = np.arange(n_patients) % n_seeds
+    for s in range(n_seeds):
+        rows = np.isin(groups, np.flatnonzero(patient_seed == s))
+        baseline[s, rows, 0] = base_v[rows]
+
+    return DatasetPredictions(y=y, groups=groups, fm=to_matrix(fm_v), baseline=baseline)
+
+
+def test_gap_ci_handles_ragged_seed_coverage_without_crashing_or_faking_a_value():
+    """Some seeds contribute to some bootstrap replicates and not others (a
+    replicate can easily draw only patients a given seed never held out).
+    That must not crash, and the point estimate -- which uses every patient,
+    so every seed contributes -- must still equal mean-over-seeds computed
+    directly from the cached predictions, never a value quietly built from
+    whichever seed happened to be non-empty."""
+    in_corpus = {"a": _ragged_predictions(advantage=0.2, seed=31)}
+    held_out = {"b": _ragged_predictions(advantage=0.0, seed=32)}
+
+    out = contamination_gap_ci(in_corpus, held_out, b=300, seed=0)
+
+    assert out["lo"] <= out["point"] <= out["hi"]
+    assert out["valid_replicates"] > 0
+    assert out["point"] == pytest.approx(gap_from_predictions(in_corpus, held_out))

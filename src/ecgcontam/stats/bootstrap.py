@@ -25,7 +25,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..scoring import per_class_auroc
+from ..scoring import mean_over_seeds_auroc, per_class_auroc
 from .estimand import contamination_gap, like_for_like_advantage
 
 
@@ -56,11 +56,23 @@ class DatasetPredictions:
     ``groups``    ``(n_records,)`` patient ids -- the bootstrap's resampling unit.
     ``fm``        ``(n_records, n_classes)`` probe out-of-fold predictions,
                   NaN where none exists.
-    ``baseline``  same shape, the supervised baseline's held-out predictions,
-                  NaN outside its holdout.
+    ``baseline``  ``(n_seeds, n_records, n_classes)`` -- EACH seed's own
+                  held-out predictions, NaN outside that seed's own 20%
+                  ``GroupShuffleSplit`` holdout.
+
+    ``baseline`` is deliberately kept per-seed rather than pooled into one
+    ``(n_records, n_classes)`` matrix (R19 ruling): each seed's raw logits sit
+    on their own scale, and pooling would average a varying number of seeds
+    per record, both of which corrupt the AUROC ranking -- see
+    ``ecgcontam.scoring.mean_over_seeds_auroc``, which ``scores("baseline")``
+    calls. This is also what makes the aggregation re-derivable inside a
+    bootstrap replicate without refitting: each replicate re-scores every
+    seed's own cached predictions over the resampled rows and averages the
+    resulting AUROCs, exactly as the point estimate does.
 
     Both arms come from ``return_oof=True`` on ``probe_auroc`` and
-    ``train_baseline``, so a replicate never refits anything.
+    ``train_baseline`` (the baseline stacked across its 5 seeds), so a
+    replicate never refits anything.
     """
     y: np.ndarray
     groups: np.ndarray
@@ -69,17 +81,41 @@ class DatasetPredictions:
 
     def __post_init__(self):
         n = len(self.y)
-        for name in ("groups", "fm", "baseline"):
-            if len(getattr(self, name)) != n:
-                raise ValueError(
-                    f"{name} has {len(getattr(self, name))} rows but y has {n}; "
-                    "all four arrays must be aligned record-for-record")
+        if len(self.groups) != n:
+            raise ValueError(
+                f"groups has {len(self.groups)} rows but y has {n}; "
+                "all arrays must be aligned record-for-record")
+        if len(self.fm) != n:
+            raise ValueError(
+                f"fm has {len(self.fm)} rows but y has {n}; "
+                "all arrays must be aligned record-for-record")
+        if self.baseline.ndim != 3 or self.baseline.shape[1] != n:
+            raise ValueError(
+                "baseline must be shaped (n_seeds, n_records, n_classes) -- "
+                f"one row per record per seed -- but has shape "
+                f"{self.baseline.shape} against y's {n} records; "
+                "all arrays must be aligned record-for-record")
+
+    def scores(self, arm: str, rows: np.ndarray | None = None) -> dict[str, float]:
+        """Per-class + macro AUROC for one arm over the given record rows
+        (all, by default).
+
+        ``"fm"`` scores the single cached probe prediction matrix directly.
+        ``"baseline"`` averages each seed's OWN AUROC over those rows
+        (``mean_over_seeds_auroc``) -- R19: never pools raw predictions
+        across seeds before scoring.
+        """
+        sel = slice(None) if rows is None else rows
+        if arm == "fm":
+            return per_class_auroc(self.y[sel], self.fm[sel])
+        if arm == "baseline":
+            return mean_over_seeds_auroc(self.y[sel], self.baseline[:, sel])
+        raise ValueError(f"unknown arm {arm!r}; expected 'fm' or 'baseline'")
 
     def advantage(self, rows: np.ndarray | None = None) -> float:
         """Like-for-like advantage over the given record rows (all, by default)."""
-        sel = slice(None) if rows is None else rows
-        return like_for_like_advantage(per_class_auroc(self.y[sel], self.fm[sel]),
-                                       per_class_auroc(self.y[sel], self.baseline[sel]))
+        return like_for_like_advantage(self.scores("fm", rows),
+                                       self.scores("baseline", rows))
 
 
 def gap_from_predictions(in_corpus: dict[str, DatasetPredictions],

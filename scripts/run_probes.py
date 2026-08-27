@@ -41,7 +41,6 @@ from ecgcontam.corpora import CORPORA, IN_CORPUS, is_e2_eligible, partition_side
 from ecgcontam.models.baseline import train_baseline
 from ecgcontam.paths import embeddings_root, prepared_root, results_root
 from ecgcontam.probes.linear import probe_auroc
-from ecgcontam.scoring import per_class_auroc
 from ecgcontam.serialize import nullify_non_finite, write_json
 from ecgcontam.stats.bootstrap import DatasetPredictions, contamination_gap_ci
 from ecgcontam.stats.estimand import contamination_gap, like_for_like_advantage
@@ -97,41 +96,38 @@ def prepared_signals_path(model: str, dataset: str) -> pathlib.Path:
     return path
 
 
-def pool_over_seeds(per_seed: list[np.ndarray]) -> np.ndarray:
-    """Pool several seeds' held-out prediction matrices into one.
-
-    Each ``train_baseline`` seed scores a different 20% ``GroupShuffleSplit``
-    holdout and leaves the other 80% NaN. A record predicted by more than one
-    seed is averaged over those seeds; a record no seed held out stays NaN.
-    Over five seeds about 67% of records get at least one prediction.
-
-    This replaces averaging five macro-AUROCs. Pooling the PREDICTIONS instead
-    gives one well-defined prediction set per dataset, which is what makes the
-    point estimate and the patient-level bootstrap CI computable from exactly
-    the same numbers -- an interval around a differently-computed point
-    estimate would not be an interval on the reported quantity at all.
-    """
-    stacked = np.stack(per_seed)
-    counts = np.sum(~np.isnan(stacked), axis=0)
-    sums = np.nansum(stacked, axis=0)
-    return np.where(counts > 0, sums / np.maximum(counts, 1), np.nan)
-
-
 def compute_baseline_predictions(model: str, dataset: str, y: np.ndarray,
                                  groups: np.ndarray,
                                  seeds: int = 5) -> np.ndarray:
-    """Pooled held-out baseline predictions for one dataset, trained on
+    """Per-seed held-out baseline predictions for one dataset, trained on
     ``model``'s own prepared signals over seeds 0..seeds-1.
 
     Signals are per model (``prepared_signals_path``) -- unlike labels and
     patient ids they are NOT model-independent. The baseline is therefore a
     fair comparator for THIS model's probe: both see the same records at the
     same sampling rate.
+
+    Returns ``(seeds, n_records, n_classes)``: each seed's own held-out
+    predictions, NaN outside that seed's 20% ``GroupShuffleSplit`` holdout --
+    NOT pooled into one prediction matrix. R19 ruling: an earlier version of
+    this pipeline pooled the seeds' raw per-record logits (elementwise mean
+    across whichever seeds covered a record) before scoring one AUROC. That
+    was reverted -- averaging uncalibrated logits across independently
+    trained CNNs is not scale-invariant, and pooling weights a record by how
+    many of the five seeds happened to hold it out, which itself varies
+    record to record and injects a holdout-membership artifact into the
+    ranking. The reported baseline macro-AUROC is instead the MEAN over seeds
+    of each seed's own macro-AUROC (``scoring.mean_over_seeds_auroc``, called
+    via ``DatasetPredictions.scores("baseline")``), the behaviour that
+    predates pooling. Keeping the seeds unpooled here is what makes that
+    re-derivable inside the patient-level bootstrap without refitting: each
+    replicate re-scores every seed's own cached predictions over its
+    resampled rows.
     """
     sig = np.load(prepared_signals_path(model, dataset))
     per_seed = [train_baseline(sig, y, groups, seed=s, return_oof=True)[1]
                 for s in range(seeds)]
-    return pool_over_seeds(per_seed)
+    return np.stack(per_seed)
 
 
 def load_dataset_predictions(model: str,
@@ -159,8 +155,13 @@ def load_dataset_predictions(model: str,
 
 def scores_from_predictions(cached: dict[str, DatasetPredictions],
                             arm: str) -> dict[str, dict[str, float]]:
-    """Per-class + macro AUROC per dataset for one arm ("fm" or "baseline")."""
-    return {ds: per_class_auroc(dp.y, getattr(dp, arm)) for ds, dp in cached.items()}
+    """Per-class + macro AUROC per dataset for one arm ("fm" or "baseline").
+
+    Delegates to ``DatasetPredictions.scores``, which scores "baseline" as
+    the mean over seeds of each seed's own AUROC (R19), never a single AUROC
+    over predictions pooled across seeds.
+    """
+    return {ds: dp.scores(arm) for ds, dp in cached.items()}
 
 
 def assemble_model_result(model: str, datasets: list[str],
