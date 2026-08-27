@@ -182,3 +182,88 @@ def test_average_over_seeds_drops_degenerate_seeds_per_class():
     assert out["RBBB"] == pytest.approx(0.70)
     assert np.isnan(out["LBBB"])
     assert out["macro"] == pytest.approx(0.75)
+
+
+# --- prepared signals are per-model, never "first available" -----------------
+
+def _fabricate_tree(tmp_path, models_to_lengths, datasets=("ptbxl",), n=8):
+    """Write a minimal <results>/{embeddings,prepared} tree.
+
+    Each model gets prepared signals of a DIFFERENT time length, standing in for
+    the real per-model resampling (`_load_batch` resamples to each model's
+    native_fs/seconds: ECG-FM 500 Hz x 5 s = 2500 samples, HuBERT-ECG 100 Hz x
+    5 s = 500). Labels and patient ids are identical across models, as on the
+    real cluster.
+    """
+    emb, prep = tmp_path / "embeddings", tmp_path / "prepared"
+    y = np.zeros((n, len(CLASSES)), np.float32)
+    y[: n // 2, 0] = 1.0
+    groups = np.arange(n)
+    for model, t in models_to_lengths.items():
+        for ds in datasets:
+            d = emb / model / ds
+            d.mkdir(parents=True)
+            np.save(d / "embeddings.npy", np.zeros((n, 4), np.float32))
+            np.save(d / "labels.npy", y)
+            np.save(d / "patient_ids.npy", groups)
+            pd = prep / model / ds
+            pd.mkdir(parents=True)
+            # value == t as well as length == t, so a swap is visible either way
+            np.save(pd / "signals.npy", np.full((n, 12, t), float(t), np.float32))
+    return tmp_path
+
+
+def test_baseline_uses_the_models_own_prepared_signals(tmp_path, monkeypatch):
+    """Regression test for the reviewer's finding.
+
+    ``_first_available`` sorts model directories, so "aaa_model" wins over
+    "zzz_model" every time. Asking for zzz_model's baseline must nonetheless
+    load zzz_model's OWN prepared signals -- the old code silently trained on
+    aaa_model's, which are at a different sampling rate and duration.
+    """
+    _fabricate_tree(tmp_path, {"aaa_model": 40, "zzz_model": 90})
+    monkeypatch.setenv("ECGCONTAM_RESULTS", str(tmp_path))
+
+    seen = []
+
+    def spy_train_baseline(signals, labels, groups, seed=0, **kwargs):
+        seen.append(np.asarray(signals))
+        return {**{c: 0.8 for c in CLASSES}, "macro": 0.8}
+
+    monkeypatch.setattr(run_probes, "train_baseline", spy_train_baseline)
+
+    run_probes.compute_baselines("zzz_model", ["ptbxl"])
+
+    assert seen, "train_baseline was never called"
+    for sig in seen:
+        assert sig.shape[-1] == 90, (
+            f"baseline for zzz_model trained on {sig.shape[-1]}-sample signals; "
+            "that is aaa_model's prepared array, taken by first-available")
+        assert np.all(sig == 90.0)
+
+
+def test_prepared_signals_path_is_model_scoped():
+    assert run_probes.prepared_signals_path.__doc__  # documented, not incidental
+    with pytest.raises(FileNotFoundError, match="Do NOT substitute"):
+        run_probes.prepared_signals_path("no_such_model", "ptbxl")
+
+
+def test_prepared_signals_error_names_the_command_that_writes_them(tmp_path, monkeypatch):
+    monkeypatch.setenv("ECGCONTAM_RESULTS", str(tmp_path))
+    with pytest.raises(FileNotFoundError, match="--save-prepared"):
+        run_probes.prepared_signals_path("hubert_ecg", "code15")
+
+
+def test_labels_and_patient_ids_may_still_come_from_any_model_directory(tmp_path, monkeypatch):
+    """The distinction the docstring now makes explicit: labels ARE
+    model-independent, prepared signals are not."""
+    _fabricate_tree(tmp_path, {"aaa_model": 40, "zzz_model": 90})
+    monkeypatch.setenv("ECGCONTAM_RESULTS", str(tmp_path))
+
+    from ecgcontam.paths import embeddings_root
+
+    found = _first_available(embeddings_root(), "ptbxl", "labels.npy")
+    assert found.parent.parent.name == "aaa_model"          # first-available is fine here
+    a = np.load(embeddings_root() / "aaa_model" / "ptbxl" / "labels.npy")
+    b = np.load(embeddings_root() / "zzz_model" / "ptbxl" / "labels.npy")
+    assert np.array_equal(a, b)

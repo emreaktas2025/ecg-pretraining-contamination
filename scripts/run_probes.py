@@ -47,11 +47,16 @@ def _first_available(root: pathlib.Path, dataset: str, filename: str) -> pathlib
     """Find ``<root>/<model>/<dataset>/<filename>`` for the first model
     directory (sorted, for determinism) that has it.
 
-    Labels and patient ids (under ``results/embeddings``) and prepared raw
-    signals (under ``results/prepared``) are written once per dataset and are
-    identical across every model directory for that dataset -- see this
-    module's docstring, ruling R4. Nothing in this pipeline hardcodes which
-    model produced them.
+    ONLY for genuinely model-independent artifacts: ``labels.npy`` and
+    ``patient_ids.npy`` under ``<results>/embeddings``. Those come from the
+    dataset loader and are byte-identical across every model directory for a
+    given dataset, so nothing in this pipeline needs to hardcode which model
+    produced them (ruling R4).
+
+    It is NOT valid for ``signals.npy`` under ``<results>/prepared``. Those are
+    resampled to each model's ``native_fs``/``seconds`` and therefore differ in
+    length -- and in content -- between models. ``compute_baselines`` opens them
+    by explicit model name for exactly that reason; see this module's docstring.
     """
     if root.exists():
         for child in sorted(p for p in root.iterdir() if p.is_dir()):
@@ -65,22 +70,46 @@ def _first_available(root: pathlib.Path, dataset: str, filename: str) -> pathlib
     )
 
 
-def compute_baselines(datasets: list[str] = DATASETS) -> dict[str, dict[str, float]]:
-    """Per-dataset supervised baseline AUROC, PER CLASS, averaged over seeds 0-4.
+def prepared_signals_path(model: str, dataset: str) -> pathlib.Path:
+    """``<results>/prepared/<model>/<dataset>/signals.npy`` -- this MODEL's own
+    prepared signals, resampled to its ``native_fs``/``seconds``.
+
+    Never ``_first_available``: see this module's docstring.
+    """
+    path = prepared_root() / model / dataset / "signals.npy"
+    if not path.exists():
+        raise FileNotFoundError(
+            f"{path} is missing: model {model!r} has no prepared signals for "
+            f"dataset {dataset!r}. Run scripts/extract_embeddings.py --model "
+            f"{model} --dataset {dataset} --save-prepared (the cluster path "
+            "does this; see scripts/slurm/embed.sbatch). Do NOT substitute "
+            "another model's prepared signals -- they are resampled to a "
+            "different sampling rate and duration."
+        )
+    return path
+
+
+def compute_baselines(model: str,
+                      datasets: list[str] = DATASETS) -> dict[str, dict[str, float]]:
+    """Per-dataset supervised baseline AUROC, PER CLASS, averaged over seeds 0-4,
+    trained on ``model``'s own prepared signals.
 
     Returns the full per-class dict (not just ``macro``) because the advantage
     is computed per class over the classes scorable in both arms -- see
     ``ecgcontam.stats.estimand.like_for_like_advantage``. A class that is
     degenerate in every seed's holdout stays NaN and is excluded there.
 
-    Model-independent: reads raw signals/labels/groups from whichever model
-    directory happens to have them (see ``_first_available``).
+    Signals are per model (``prepared_signals_path``); labels and patient ids
+    genuinely are model-independent and use ``_first_available``. The baseline
+    is therefore a fair comparator for THIS model's probe: both see the same
+    records at the same sampling rate.
     """
     baselines = {}
     for ds in datasets:
-        sig = np.load(_first_available(prepared_root(), ds, "signals.npy"))
+        sig = np.load(prepared_signals_path(model, ds))
         y = np.load(_first_available(embeddings_root(), ds, "labels.npy"))
-        g = np.load(_first_available(embeddings_root(), ds, "patient_ids.npy"), allow_pickle=True)
+        g = np.load(_first_available(embeddings_root(), ds, "patient_ids.npy"),
+                    allow_pickle=True)
         baselines[ds] = average_over_seeds(
             [train_baseline(sig, y, g, seed=s) for s in range(5)])
     return baselines
@@ -134,15 +163,18 @@ def assemble_model_result(model: str, datasets: list[str],
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
-    baselines = compute_baselines()
-
     results = {}
+    baselines = {}
     for model in sorted(CORPORA):
         if not is_e2_eligible(model):
             logger.info(
                 "%s: skipped -- not E2-eligible (no in-corpus/held-out "
                 "partition; see corpora.is_e2_eligible)", model)
             continue
+
+        # Per model: the baseline trains on THIS model's prepared signals, so
+        # the two arms of the advantage see identical inputs at identical fs.
+        baselines[model] = compute_baselines(model)
 
         fm_scores = {}
         for ds in DATASETS:
@@ -153,7 +185,8 @@ def main() -> None:
                 np.load(d / "patient_ids.npy", allow_pickle=True),
             )
 
-        results[model] = assemble_model_result(model, DATASETS, fm_scores, baselines)
+        results[model] = assemble_model_result(
+            model, DATASETS, fm_scores, baselines[model])
         print(f"{model}: contamination gap = {results[model]['gap']:+.4f}")
 
     out = results_root() / "e2"
