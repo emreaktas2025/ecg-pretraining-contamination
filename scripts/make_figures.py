@@ -41,13 +41,19 @@ def figure1() -> None:
 
 
 def figure2() -> None:
+    """Both boxes come from run_identity.py, where identity and diagnosis are
+    measured on the same embeddings under the same StandardScaler -> PCA-50 ->
+    LogisticRegression pipeline (rows carry pipeline="pca50"). Plotting a
+    diagnosis number produced by a different pipeline on these shared axes
+    would compare preprocessing, not decodability -- see run_identity's
+    docstring for why that number differs from E2's probe."""
     rows = read_json(results_root() / "e3" / "identity.json")
     ident = [r["identity_auroc"] for r in rows if "identity_auroc" in r]
     diag = [r["diagnosis_auroc"] for r in rows if "diagnosis_auroc" in r]
     fig, ax = plt.subplots(figsize=(5.5, 3.2))
     ax.boxplot([ident, diag], tick_labels=["dataset identity", "diagnosis"])
     ax.axhline(0.5, ls="--", lw=0.8, color="k")
-    ax.set_ylabel("AUROC (same frozen embeddings)")
+    ax.set_ylabel("AUROC (same embeddings, same PCA-50 pipeline)")
     fig.tight_layout()
     fig.savefig(OUT / "figure2.pdf")
     plt.close(fig)

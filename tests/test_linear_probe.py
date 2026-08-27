@@ -1,6 +1,6 @@
 import numpy as np, pytest
 from ecgcontam.labels import CLASSES
-from ecgcontam.probes.linear import probe_auroc
+from ecgcontam.probes.linear import probe_auroc, probe_auroc_pca
 
 
 def test_learnable_signal_scores_above_chance():
@@ -82,3 +82,97 @@ def test_folds_never_split_a_patient_between_train_and_test(monkeypatch):
             "a patient's records appeared in both train and test -- "
             "grouping is not being respected"
         )
+
+
+# --- E3 pipeline parity (Figure 2 must compare like with like) ---------------
+
+def test_probe_auroc_pca_returns_the_same_keys_as_probe_auroc():
+    rng = np.random.default_rng(10)
+    X = rng.normal(size=(80, 20)).astype(np.float32)
+    y = np.zeros((80, 6), np.float32)
+    y[:40, 0] = 1.0
+    groups = np.arange(80)
+
+    plain = probe_auroc(X, y, groups)
+    pca = probe_auroc_pca(X, y, groups, n_components=5)
+
+    assert set(plain) == set(pca)
+
+
+def test_probe_auroc_pca_uses_the_identity_probes_pipeline(monkeypatch):
+    """Spec E3 step 2: the diagnosis arm must run the SAME pipeline as
+    identity_auroc -- StandardScaler -> PCA(k) -> LogisticRegression -- with k
+    clipped per fold exactly as identity_auroc clips it. Spies on the PCA class
+    linear.py binds; if the PCA step is missing, nothing is recorded."""
+    import ecgcontam.probes.linear as linear_module
+
+    original_pca_cls = linear_module.PCA
+    captured: list[int] = []
+
+    class SpyPCA(original_pca_cls):
+        def __init__(self, n_components=None, **kwargs):
+            captured.append(n_components)
+            super().__init__(n_components=n_components, **kwargs)
+
+    monkeypatch.setattr(linear_module, "PCA", SpyPCA)
+
+    rng = np.random.default_rng(11)
+    X = rng.normal(size=(60, 4)).astype(np.float32)
+    y = np.zeros((60, 6), np.float32)
+    y[:30, 0] = 1.0
+
+    probe_auroc_pca(X, y, np.arange(60), n_components=50)
+
+    assert captured, "PCA was never constructed -- probe_auroc_pca has no PCA step"
+    assert all(k == 4 for k in captured), (
+        f"n_components not clipped to the 4 available features: {captured}")
+
+
+def test_probe_auroc_itself_is_left_without_pca(monkeypatch):
+    """E2's estimand depends on probe_auroc's current, un-projected behaviour.
+    Adding PCA there instead of in a separate function would silently move the
+    contamination gap."""
+    import ecgcontam.probes.linear as linear_module
+
+    original_pca_cls = linear_module.PCA
+    captured: list[int] = []
+
+    class SpyPCA(original_pca_cls):
+        def __init__(self, n_components=None, **kwargs):
+            captured.append(n_components)
+            super().__init__(n_components=n_components, **kwargs)
+
+    monkeypatch.setattr(linear_module, "PCA", SpyPCA)
+
+    rng = np.random.default_rng(12)
+    X = rng.normal(size=(60, 8)).astype(np.float32)
+    y = np.zeros((60, 6), np.float32)
+    y[:30, 0] = 1.0
+
+    probe_auroc(X, y, np.arange(60))
+
+    assert captured == [], "probe_auroc grew a PCA step; E2's estimand depends on it not having one"
+
+
+def test_pca_changes_the_diagnosis_number_which_is_why_parity_matters():
+    """The two pipelines genuinely disagree on the same embeddings -- the
+    reviewer measured a 5.4-point shift. If they agreed, the E3 mismatch would
+    be harmless and this whole fix unnecessary; asserting the disagreement
+    keeps the justification honest."""
+    rng = np.random.default_rng(13)
+    n, d = 200, 60
+    X = rng.normal(size=(n, d)).astype(np.float32)
+    y = np.zeros((n, 6), np.float32)
+    y[:n // 2, 0] = 1.0
+    # Signal lives in a LOW-variance direction, so PCA-50 over 60 noisy dims
+    # attenuates it -- the same mechanism that shifted the reviewer's number.
+    X[:n // 2, -1] += 0.6
+    X[:, :-1] *= 8.0
+    groups = np.arange(n)
+
+    plain = probe_auroc(X, y, groups)["1dAVb"]
+    pca = probe_auroc_pca(X, y, groups, n_components=5)["1dAVb"]
+
+    assert abs(plain - pca) > 0.02, (
+        f"pipelines agreed ({plain:.4f} vs {pca:.4f}); this test needs a case "
+        "where PCA actually matters")
