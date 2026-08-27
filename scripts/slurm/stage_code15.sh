@@ -31,7 +31,18 @@
 #     filtered row count is checked against code15_shards.py's exact
 #     expected total.
 set -euo pipefail
-cd "$(dirname "$0")/../.."   # repo root, so `uv run` / scripts/ paths resolve
+# Repo root, so `uv run` / scripts/ paths resolve. Under sbatch/srun, SLURM
+# COPIES this script to a spool path (e.g.
+# /var/spool/slurm/job<ID>/slurm_script) and runs it FROM THERE, so $0 no
+# longer points anywhere near the repo -- `dirname "$0"/../..` then resolves
+# to something like /var/spool, actively cd-ing AWAY from the correct
+# directory that SLURM already set as cwd by default. SLURM_SUBMIT_DIR (set
+# by both sbatch and srun to the submission directory) is authoritative when
+# present; dirname "$0" is only a fallback for running this script directly.
+# Observed live: without this, `source "scripts/slurm/lib_code15.sh"` below
+# failed with "No such file or directory" because cwd had been moved to
+# /var/spool.
+cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")/../..}"
 # shellcheck source=scripts/slurm/lib_code15.sh
 source "scripts/slurm/lib_code15.sh"
 

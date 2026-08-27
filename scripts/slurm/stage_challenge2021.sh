@@ -24,7 +24,20 @@
 #     Controller Ruling R9 -- NOT shipped with the Challenge redistribution)
 #     is copied in from a documented, overridable path, never re-downloaded.
 set -euo pipefail
-cd "$(dirname "$0")/../.."   # repo root
+# Repo root. Under sbatch/srun, SLURM COPIES this script to a spool path
+# (e.g. /var/spool/slurm/job<ID>/slurm_script) and runs it FROM THERE, so $0
+# no longer points anywhere near the repo -- `dirname "$0"/../..` then
+# resolves to something like /var/spool, actively cd-ing AWAY from the
+# correct directory that SLURM already set as cwd by default.
+# SLURM_SUBMIT_DIR (set by both sbatch and srun to the submission directory)
+# is authoritative when present; dirname "$0" is only a fallback for running
+# this script directly. This script's own paths all happen to be absolute
+# today, so a wrong cd hasn't broken it yet -- but the bug is the same one
+# that killed stage_code15.sh's relative `source`, and any future relative
+# path here would hit it too.
+cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")/../..}"
+# shellcheck source=scripts/slurm/lib_challenge2021.sh
+source "scripts/slurm/lib_challenge2021.sh"
 
 if [ -z "${SLURM_JOB_ID:-}" ]; then
     echo "error: SLURM_JOB_ID is unset -- run this on a compute node via" \
@@ -150,6 +163,20 @@ for pair in "${SOURCES[@]}"; do
         fi
         cp -f "$PTBXL_NATIVE_CSV" "$dest_dir/ptbxl_database.csv"
         echo "[$dst] copied native metadata from $PTBXL_NATIVE_CSV"
+    fi
+
+    # A sibling project on this cluster was bitten by a copy that turned out
+    # to be a wget directory-listing mirror rather than real data -- see
+    # lib_challenge2021.sh's module comment. `-R "index.html*"` above stops
+    # most of these, but a preempted job can still leave a partial
+    # `index.html.tmp` fragment behind, so this is checked for real (not
+    # just relied on the wget flag) and, like every other check in this
+    # loop, must block the marker rather than merely warn.
+    if ! verify_no_html_mirror "$dest_dir"; then
+        echo "error: [$dst] staged source failed verification -- rerun" \
+             "this script after removing the stray .html file(s) under" \
+             "$dest_dir; it is not a complete dataset copy" >&2
+        exit 1
     fi
 
     touch "$marker"
