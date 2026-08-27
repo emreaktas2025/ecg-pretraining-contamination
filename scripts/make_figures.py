@@ -7,19 +7,20 @@ held-out is distinguished by marker shape (circle vs. triangle), not colour
 alone, and figures are kept small (~5.5 x 3.2 in).
 """
 import json
-import pathlib
 
 import matplotlib
 
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+from ecgcontam.paths import results_root
 
-OUT = pathlib.Path("results/figures")
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402  (must follow matplotlib.use)
+
+OUT = results_root() / "figures"
 OUT.mkdir(parents=True, exist_ok=True)
 
 
 def figure1() -> None:
-    data = json.loads(pathlib.Path("results/e2/probes.json").read_text())
+    data = json.loads((results_root() / "e2" / "probes.json").read_text())
     fig, ax = plt.subplots(figsize=(5.5, 3.2))
     for i, (model, r) in enumerate(data["models"].items()):
         ax.scatter([i - 0.1] * len(r["in_corpus"]), list(r["in_corpus"].values()),
@@ -38,7 +39,7 @@ def figure1() -> None:
 
 
 def figure2() -> None:
-    rows = json.loads(pathlib.Path("results/e3/identity.json").read_text())
+    rows = json.loads((results_root() / "e3" / "identity.json").read_text())
     ident = [r["identity_auroc"] for r in rows if "identity_auroc" in r]
     diag = [r["diagnosis_auroc"] for r in rows if "diagnosis_auroc" in r]
     fig, ax = plt.subplots(figsize=(5.5, 3.2))

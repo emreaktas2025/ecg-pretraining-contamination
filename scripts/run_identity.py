@@ -3,17 +3,21 @@
 The headline comparison of E3. If identity decodes far better than diagnosis, the
 embedding is carrying provenance, not physiology.
 """
-import itertools, json, pathlib, numpy as np
+import itertools
+import json
+
+import numpy as np
+
 from ecgcontam.models.registry import MODELS
+from ecgcontam.paths import embeddings_root, results_root
 from ecgcontam.probes.identity import identity_auroc
 from ecgcontam.probes.linear import probe_auroc
 
-ROOT = pathlib.Path("results/embeddings")
 DATASETS = ["ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia", "code15"]
 
 
 def _load(model: str, dataset: str):
-    d = ROOT / model / dataset
+    d = embeddings_root() / model / dataset
     return (np.load(d / "embeddings.npy"),
             np.load(d / "labels.npy"),
             np.load(d / "patient_ids.npy", allow_pickle=True))
@@ -31,7 +35,7 @@ def main() -> None:
             e, y, g = _load(model, ds)
             rows.append({"model": model, "dataset": ds,
                          "diagnosis_auroc": probe_auroc(e, y, g)["macro"]})
-    out = pathlib.Path("results/e3"); out.mkdir(parents=True, exist_ok=True)
+    out = results_root() / "e3"; out.mkdir(parents=True, exist_ok=True)
     (out / "identity.json").write_text(json.dumps(rows, indent=2))
     print(f"wrote {len(rows)} rows")
 

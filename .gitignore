@@ -3,6 +3,10 @@ __pycache__/
 *.pyc
 .superpowers/
 results/embeddings/
+results/prepared/
+results/e2/
+results/e3/
+results/e4/
 results/figures/
 data/raw/
 .ruff_cache/
