@@ -62,6 +62,34 @@ def like_for_like_advantage(fm: Mapping[str, float],
 
 
 def contamination_gap(in_corpus: dict[str, float], held_out: dict[str, float]) -> float:
+    """mean(in-corpus advantage) - mean(held-out advantage).
+
+    Refuses to return a non-finite value. A dataset that is all-negative for
+    every class (spec section 3.2 explicitly RETAINS such records) yields a NaN
+    macro AUROC, and a single NaN advantage propagates straight through this
+    mean into the paper's headline number -- where ``json.dumps`` would write a
+    bare ``NaN`` token (invalid JSON per RFC 8259) and ``figure1`` would render
+    it without complaint. A NaN gap is an error condition to surface loudly at
+    the point the estimand is assembled, never a number to serialize or plot.
+    See also ``ecgcontam.serialize``, the second line of defence.
+    """
     if not in_corpus or not held_out:
         raise ValueError("both partitions must be non-empty; see spec section 3.1")
-    return float(np.mean(list(in_corpus.values())) - np.mean(list(held_out.values())))
+    _require_finite(in_corpus, "in_corpus")
+    _require_finite(held_out, "held_out")
+    gap = float(np.mean(list(in_corpus.values())) - np.mean(list(held_out.values())))
+    if not np.isfinite(gap):
+        raise ValueError(
+            f"contamination_gap is non-finite ({gap}); refusing to report it")
+    return gap
+
+
+def _require_finite(partition: Mapping[str, float], side: str) -> None:
+    bad = {k: v for k, v in partition.items() if not np.isfinite(v)}
+    if bad:
+        raise ValueError(
+            f"non-finite advantage in the {side} partition: {bad}. A NaN "
+            "advantage means at least one dataset had no class scorable in "
+            "both arms (e.g. an all-negative dataset, which spec section 3.2 "
+            "retains). Fix or exclude the dataset -- do not average over it."
+        )

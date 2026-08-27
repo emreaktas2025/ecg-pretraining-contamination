@@ -25,7 +25,6 @@ only models with both an in-corpus dataset and a held-out dataset have a
 defined estimand; ineligible models are skipped with a logged reason rather
 than silently producing an undefined gap.
 """
-import json
 import logging
 import pathlib
 
@@ -36,6 +35,7 @@ from ecgcontam.labels import CLASSES
 from ecgcontam.models.baseline import train_baseline
 from ecgcontam.paths import embeddings_root, prepared_root, results_root
 from ecgcontam.probes.linear import probe_auroc
+from ecgcontam.serialize import write_json
 from ecgcontam.stats.estimand import contamination_gap, like_for_like_advantage
 
 DATASETS = ["ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia", "code15"]
@@ -158,8 +158,9 @@ def main() -> None:
 
     out = results_root() / "e2"
     out.mkdir(parents=True, exist_ok=True)
-    (out / "probes.json").write_text(
-        json.dumps({"baselines": baselines, "models": results}, indent=2))
+    # write_json refuses non-finite values: a NaN that survived the guard in
+    # contamination_gap must never become a bare `NaN` token on disk.
+    write_json(out / "probes.json", {"baselines": baselines, "models": results})
 
 
 if __name__ == "__main__":

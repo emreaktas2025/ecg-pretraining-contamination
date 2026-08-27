@@ -4,7 +4,6 @@ The headline comparison of E3. If identity decodes far better than diagnosis, th
 embedding is carrying provenance, not physiology.
 """
 import itertools
-import json
 
 import numpy as np
 
@@ -12,6 +11,7 @@ from ecgcontam.models.registry import MODELS
 from ecgcontam.paths import embeddings_root, results_root
 from ecgcontam.probes.identity import identity_auroc
 from ecgcontam.probes.linear import probe_auroc
+from ecgcontam.serialize import write_json
 
 DATASETS = ["ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia", "code15"]
 
@@ -36,7 +36,7 @@ def main() -> None:
             rows.append({"model": model, "dataset": ds,
                          "diagnosis_auroc": probe_auroc(e, y, g)["macro"]})
     out = results_root() / "e3"; out.mkdir(parents=True, exist_ok=True)
-    (out / "identity.json").write_text(json.dumps(rows, indent=2))
+    write_json(out / "identity.json", rows, null_for_nan=True)
     print(f"wrote {len(rows)} rows")
 
 

@@ -6,11 +6,10 @@ legible in grayscale (reviewers may print or read on e-ink) -- in-corpus vs.
 held-out is distinguished by marker shape (circle vs. triangle), not colour
 alone, and figures are kept small (~5.5 x 3.2 in).
 """
-import json
-
 import matplotlib
 
 from ecgcontam.paths import results_root
+from ecgcontam.serialize import read_json
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402  (must follow matplotlib.use)
@@ -20,7 +19,10 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 
 def figure1() -> None:
-    data = json.loads((results_root() / "e2" / "probes.json").read_text())
+    # read_json rejects the bare NaN/Infinity tokens json.loads would happily
+    # accept, so a hand-edited or legacy probes.json cannot put a non-finite
+    # headline number onto Figure 1 as a silently absent point.
+    data = read_json(results_root() / "e2" / "probes.json")
     fig, ax = plt.subplots(figsize=(5.5, 3.2))
     for i, (model, r) in enumerate(data["models"].items()):
         ax.scatter([i - 0.1] * len(r["in_corpus"]), list(r["in_corpus"].values()),
@@ -39,7 +41,7 @@ def figure1() -> None:
 
 
 def figure2() -> None:
-    rows = json.loads((results_root() / "e3" / "identity.json").read_text())
+    rows = read_json(results_root() / "e3" / "identity.json")
     ident = [r["identity_auroc"] for r in rows if "identity_auroc" in r]
     diag = [r["diagnosis_auroc"] for r in rows if "diagnosis_auroc" in r]
     fig, ax = plt.subplots(figsize=(5.5, 3.2))
