@@ -161,7 +161,7 @@ def test_empty_class_intersection_is_an_error_not_a_zero():
     """No class scorable in both arms means the estimand is undefined for that
     dataset. Silently returning 0.0 would report 'no contamination'."""
     fm = scores(**{"1dAVb": 0.80})
-    baseline = scores(**{"RBBB": 0.80})
+    baseline = scores(RBBB=0.80)
 
     with pytest.raises(ValueError, match="scorable in both"):
         assemble_model_result("ecg_fm", ["ptbxl", "code15"],

@@ -1,4 +1,6 @@
-import numpy as np, torch, pytest
+import numpy as np
+import torch
+
 from ecgcontam.models.embed import extract_embeddings
 from ecgcontam.models.registry import ModelSpec
 

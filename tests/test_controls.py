@@ -268,7 +268,7 @@ def test_records_per_patient_inflation_is_what_this_control_catches():
 
     # 20 patients scored, not 120 records -- verified via the shape of the
     # aggregation, and the score stays a valid AUROC.
-    y_pat, pred_pat = aggregate_by_patient(y, groups, np.full((len(y), 6), 0.5))
+    y_pat, _ = aggregate_by_patient(y, groups, np.full((len(y), 6), 0.5))
     assert len(y_pat) == 20
     assert 0.0 <= out["1dAVb"] <= 1.0
 

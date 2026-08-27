@@ -1,5 +1,7 @@
-import numpy as np, torch
-from .registry import ModelSpec, to_model_input, pool_output
+import numpy as np
+import torch
+
+from .registry import ModelSpec, pool_output, to_model_input
 
 
 @torch.no_grad()

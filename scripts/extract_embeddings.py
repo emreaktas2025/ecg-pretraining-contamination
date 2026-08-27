@@ -25,12 +25,13 @@ dataset (and CODE-15%, which carries its own real patient ids) needs no map.
 import argparse
 
 import numpy as np
-from ecgcontam.datasets.registry import DATASETS, DatasetSpec
+
 from ecgcontam.datasets.challenge import load_challenge
 from ecgcontam.datasets.code15 import load_code15
 from ecgcontam.datasets.ptbxl_meta import build_ptbxl_patient_id_map
-from ecgcontam.models.registry import ModelSpec, MODELS, load_model
+from ecgcontam.datasets.registry import DATASETS, DatasetSpec
 from ecgcontam.models.embed import extract_embeddings
+from ecgcontam.models.registry import MODELS, ModelSpec, load_model
 from ecgcontam.paths import embeddings_root, prepared_root
 
 

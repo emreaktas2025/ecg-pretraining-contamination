@@ -1,5 +1,5 @@
-import numpy as np
 from ecgcontam.labels import CLASSES, SNOMED_TO_CLASS, snomed_to_vector
+
 
 def test_six_classes_in_fixed_order():
     assert CLASSES == ["1dAVb", "RBBB", "LBBB", "SB", "AF", "ST"]
@@ -25,7 +25,9 @@ def test_both_rbbb_codes_collapse_to_one_class():
     assert SNOMED_TO_CLASS["59118001"] == "RBBB"
     assert SNOMED_TO_CLASS["713427006"] == "RBBB"
 
-import csv, pathlib
+import csv
+import pathlib
+
 
 def test_codes_match_official_mapping():
     """The official Challenge file is the authority for every code we hard-code."""

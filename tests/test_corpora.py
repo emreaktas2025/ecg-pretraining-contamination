@@ -1,6 +1,12 @@
 import pytest
+
 from ecgcontam.corpora import (
-    CORPORA, Overlap, is_in_corpus, held_out_datasets, is_e2_eligible, unstated_rate,
+    CORPORA,
+    Overlap,
+    held_out_datasets,
+    is_e2_eligible,
+    is_in_corpus,
+    unstated_rate,
 )
 
 
@@ -90,8 +96,8 @@ def test_partition_side_refuses_unstated():
 
 
 def test_partition_side_refuses_evaluated_only():
-    from ecgcontam.corpora import Overlap, partition_side
     import ecgcontam.corpora as corpora_module
+    from ecgcontam.corpora import Overlap, partition_side
     corpora_module.CORPORA["_tmp_eval_only"] = {"ptbxl": Overlap.EVALUATED}
     try:
         with pytest.raises(ValueError, match="EVALUATED"):

@@ -12,7 +12,7 @@ from ecgcontam.paths import results_root
 from ecgcontam.serialize import read_json
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402  (must follow matplotlib.use)
+import matplotlib.pyplot as plt
 
 OUT = results_root() / "figures"
 OUT.mkdir(parents=True, exist_ok=True)

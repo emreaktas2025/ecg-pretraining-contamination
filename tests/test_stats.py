@@ -13,6 +13,7 @@ from ecgcontam.stats.bootstrap import (
 )
 from ecgcontam.stats.estimand import contamination_gap, like_for_like_advantage
 
+
 def test_ci_brackets_the_point_estimate():
     rng = np.random.default_rng(0)
     values = rng.normal(loc=0.5, scale=0.1, size=500)
@@ -109,8 +110,11 @@ def test_gap_raises_on_empty_held_out():
 
 # --- estimand-level patient bootstrap (the plan's publication variable) ------
 
+N_CLASSES = len(CLASSES)
+
+
 def _predictions(n_patients=30, records_per_patient=2, advantage=0.0, seed=0,
-                 n_classes=len(CLASSES)):
+                 n_classes=N_CLASSES):
     """A DatasetPredictions whose probe arm beats its baseline arm by roughly
     `advantage` in AUROC.
 

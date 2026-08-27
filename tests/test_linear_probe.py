@@ -1,4 +1,5 @@
-import numpy as np, pytest
+import numpy as np
+
 from ecgcontam.labels import CLASSES
 from ecgcontam.probes.linear import probe_auroc, probe_auroc_pca
 

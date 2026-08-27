@@ -1,7 +1,8 @@
 """Bring every dataset onto a common (12, n_samples) float32 representation."""
+from math import gcd
+
 import numpy as np
 from scipy.signal import resample_poly
-from math import gcd
 
 STANDARD_LEADS = ["I", "II", "III", "aVR", "aVL", "aVF",
                   "V1", "V2", "V3", "V4", "V5", "V6"]

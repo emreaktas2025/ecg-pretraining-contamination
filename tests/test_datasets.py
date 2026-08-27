@@ -1,7 +1,10 @@
-import numpy as np, wfdb, pytest
-from ecgcontam.datasets.registry import DatasetSpec, Batch
+import numpy as np
+import pytest
+import wfdb
+
 from ecgcontam.datasets.challenge import load_challenge
 from ecgcontam.datasets.ptbxl_meta import build_ptbxl_patient_id_map
+from ecgcontam.datasets.registry import Batch, DatasetSpec
 from ecgcontam.preprocess import STANDARD_LEADS
 
 
@@ -40,7 +43,9 @@ def test_limit_truncates(fake_challenge_record):
     assert load_challenge(spec, 100, 10, limit=0).signals.shape[0] == 0
 
 
-import h5py, pandas as pd
+import h5py
+import pandas as pd
+
 from ecgcontam.datasets.code15 import load_code15
 
 
@@ -112,7 +117,7 @@ def test_code15_raises_on_exam_id_missing_from_shard(tmp_path):
     }).to_csv(tmp_path / "exams.csv", index=False)
 
     spec = DatasetSpec("code15", tmp_path, patient_ids_available=True, native_fs=400)
-    with pytest.raises(Exception):
+    with pytest.raises((KeyError, OSError, ValueError)):
         load_code15(spec, fs_out=100, seconds=10)
 
 

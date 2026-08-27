@@ -1,4 +1,5 @@
 import numpy as np
+
 from ecgcontam.labels import CLASSES
 from ecgcontam.models.baseline import train_baseline
 from ecgcontam.probes.linear import probe_auroc

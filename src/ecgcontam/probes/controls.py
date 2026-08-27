@@ -7,7 +7,7 @@
 All three are called non-negotiable by the plan; the EEG paper's credibility
 rests on them and so does ours.
 """
-from typing import Callable
+from collections.abc import Callable
 
 import numpy as np
 

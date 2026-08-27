@@ -1,8 +1,10 @@
 """Loader for PhysioNet 2021 WFDB records. Dx codes live in header comments."""
-import numpy as np, wfdb
+import numpy as np
+import wfdb
+
 from ..labels import snomed_to_vector
-from ..preprocess import prepare, STANDARD_LEADS
-from .registry import DatasetSpec, Batch
+from ..preprocess import prepare
+from .registry import Batch, DatasetSpec
 
 
 def _dx_codes(header) -> list[str]:

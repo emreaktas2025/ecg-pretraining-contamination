@@ -1,9 +1,12 @@
 """Supervised per-dataset baseline. Deliberately a small, well-understood CNN --
 the paper's claim is about foundation-model advantage, so the baseline must be
 ordinary and reproducible rather than tuned."""
-import numpy as np, torch, torch.nn as nn
+import numpy as np
+import torch
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import GroupShuffleSplit
+from torch import nn
+
 from ..labels import CLASSES
 
 

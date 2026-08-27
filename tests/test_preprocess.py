@@ -1,7 +1,14 @@
-import numpy as np, pytest
+import numpy as np
+import pytest
+
 from ecgcontam.preprocess import (
-    STANDARD_LEADS, resample_signal, center_crop, reorder_leads, prepare,
+    STANDARD_LEADS,
+    center_crop,
+    prepare,
+    reorder_leads,
+    resample_signal,
 )
+
 
 def test_resample_changes_length_not_shape_rank():
     sig = np.random.randn(12, 4000).astype(np.float32)   # 8 s @ 500 Hz

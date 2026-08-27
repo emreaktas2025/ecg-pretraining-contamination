@@ -139,7 +139,8 @@ def test_figure1_refuses_a_probes_json_containing_nan(tmp_path, monkeypatch):
     (tmp_path / "results/e3/identity.json").write_text("[]")
 
     script = pathlib.Path(__file__).parent.parent / "scripts/make_figures.py"
-    proc = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
+    proc = subprocess.run([sys.executable, str(script)],
+                          capture_output=True, text=True, check=False)
 
     assert proc.returncode != 0, "figure1 rendered a NaN headline without complaint"
     assert "NonFiniteValueError" in proc.stderr

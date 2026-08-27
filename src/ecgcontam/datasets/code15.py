@@ -1,8 +1,11 @@
 """CODE-15%: HDF5 signal shards plus exams.csv. 400 Hz, real patient ids."""
-import h5py, numpy as np, pandas as pd
-from ..preprocess import prepare, STANDARD_LEADS
+import h5py
+import numpy as np
+import pandas as pd
+
 from ..labels import CLASSES
-from .registry import DatasetSpec, Batch
+from ..preprocess import STANDARD_LEADS, prepare
+from .registry import Batch, DatasetSpec
 
 # exams.csv ships one boolean column per abnormality; these are its native names.
 CODE15_COLUMNS = {"1dAVb": "1dAVb", "RBBB": "RBBB", "LBBB": "LBBB",
@@ -23,7 +26,7 @@ def load_code15(spec: DatasetSpec, fs_out: int, seconds: int,
 
     dup_mask = exams["exam_id"].duplicated()
     if dup_mask.any():
-        dupes = sorted(set(int(e) for e in exams.loc[dup_mask, "exam_id"]))
+        dupes = sorted({int(e) for e in exams.loc[dup_mask, "exam_id"]})
         raise ValueError(f"duplicate exam_id(s) in exams.csv: {dupes}")
 
     labels = (exams[[CODE15_COLUMNS[c] for c in CLASSES]].to_numpy(dtype=np.float32)

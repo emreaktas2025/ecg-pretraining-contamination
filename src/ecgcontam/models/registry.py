@@ -1,6 +1,7 @@
 """Checkpoints verified 2026-08-26. The two models do NOT share a loader or an
 input contract -- see the Checkpoint verification table above."""
 from dataclasses import dataclass
+
 import numpy as np
 import torch
 
