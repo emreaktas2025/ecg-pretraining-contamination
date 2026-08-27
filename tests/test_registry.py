@@ -28,40 +28,48 @@ HUBERT_SPEC = MODELS["hubert_ecg"]
 
 # --- pool_output: features vs. x -------------------------------------------
 
-def test_pool_output_selects_features_not_x_from_ecg_fm_shaped_dict():
-    """Mutation guard (Critical, per task brief): a real ECG-FM forward pass
-    at 5s@500Hz/batch 2 returns
-        {'x': (101, 2, 77), 'features': (2, 156, 768), ...}
-    `x` is the contrastive/quantizer head -- transposed and dimensionally
-    wrong -- and must never be pooled. The two keys here are given distinct
-    shapes AND distinct fill values (matching the real measured shapes) so
-    that a `pool_output` mutated to read `out["x"]` instead of
-    `out["features"]` fails this test both by shape (mean over dim=1 of a
-    (101, 2, 77) tensor is (101, 77), not (2, 768)) and, if it somehow lined
-    up in shape by coincidence, by value.
+def test_pool_output_selects_x_not_features_from_ecg_fm_shaped_dict():
+    """Mutation guard (Critical, per task brief). R22 INVERTS this test's
+    previous version, which encoded the Controller's original (wrong)
+    contract -- it must not simply be deleted, since that would silently
+    remove the mutation guard rather than fix its direction.
+
+    Under the CORRECT, measured contract
+    (`model(source=x, mask=False, features_only=True)`), a real ECG-FM
+    forward pass at 5s@500Hz/batch 2 returns
+        {'x': (2, 156, 768), 'features': (2, 156, 256), ...}
+    `x` -- 768 == encoder_embed_dim -- is the 12-layer TRANSFORMER output and
+    must be pooled. `features` -- 256 == conv channel count, and not even
+    equal to the registry's declared embed_dim=768 -- is the shallow 4-layer
+    CNN stem's output and must never be pooled. The two keys here are given
+    distinct shapes AND distinct fill values (matching the real measured
+    shapes) so that a `pool_output` mutated to read `out["features"]`
+    instead of `out["x"]` fails this test both by shape (mean over dim=1 of
+    a (2, 156, 256) tensor is (2, 256), not (2, 768)) and, if it somehow
+    lined up in shape by coincidence, by value.
     """
     out = {
-        "x": torch.full((101, 2, 77), 9.0),                # WRONG head -- must be ignored
-        "features": torch.full((2, 156, 768), 1.0),        # correct encoder features
+        "x": torch.full((2, 156, 768), 1.0),                # correct: transformer output
+        "features": torch.full((2, 156, 256), 9.0),         # WRONG head -- must be ignored
         "features_pen": torch.tensor(0.0),
         "prob_perplexity": torch.tensor(0.0),
         "code_perplexity": torch.tensor(0.0),
     }
     pooled = pool_output(out)
     assert pooled.shape == (2, 768), (
-        f"got shape {tuple(pooled.shape)}; picking out['x'] instead of "
-        f"out['features'] would give (101, 77)"
+        f"got shape {tuple(pooled.shape)}; picking out['features'] instead of "
+        f"out['x'] would give (2, 256)"
     )
     assert torch.allclose(pooled, torch.full((2, 768), 1.0)), (
-        "pooled values do not match out['features']'s fill value -- "
+        "pooled values do not match out['x']'s fill value -- "
         "pool_output did not select the right dict key"
     )
 
 
-def test_pool_output_dict_without_features_key_raises():
+def test_pool_output_dict_without_x_key_raises():
     """No recognised key -> raise, never guess (task brief constraint)."""
     with pytest.raises(KeyError):
-        pool_output({"x": torch.zeros(3, 2, 4), "prob_perplexity": torch.tensor(0.0)})
+        pool_output({"features": torch.zeros(3, 2, 4), "prob_perplexity": torch.tensor(0.0)})
 
 
 def test_pool_output_still_handles_hubert_ecg_last_hidden_state():
@@ -106,8 +114,25 @@ def test_ecg_fm_is_registered_with_the_verified_values():
     )
 
 
+def test_ecg_fm_forward_kwargs_carry_the_mandatory_mask_and_features_only():
+    """R22 mutation guard: mask=False and features_only=True are NOT optional
+    perf knobs -- dropping mask=False makes the forward pass measured
+    non-deterministic (68.6 max abs diff between identical-input runs), and
+    dropping features_only=True flips 'x'/'features' back to the wrong-layer
+    meaning (see registry.py's module docstring, R22). If a future edit
+    drops either from MODELS["ecg_fm"], this must fail.
+    """
+    assert dict(ECG_FM_SPEC.forward_kwargs) == {"mask": False, "features_only": True}
+
+
 def test_hubert_ecg_forward_kwarg_is_none_ie_positional():
     assert HUBERT_SPEC.forward_kwarg is None
+
+
+def test_hubert_ecg_has_no_extra_forward_kwargs():
+    """Constraint: HuBERT-ECG's behaviour must not change. It needs no extra
+    fixed forward kwargs, unlike ecg_fm's mandatory mask=False/features_only=True."""
+    assert HUBERT_SPEC.forward_kwargs == ()
 
 
 # --- load_model("ecg_fm", ...) error handling ------------------------------
@@ -247,8 +272,8 @@ def test_extract_embeddings_calls_ecg_fm_with_source_kwarg_and_hubert_positional
 
     class RecordingModel(torch.nn.Module):
         def forward(self, *args, **kwargs):
-            calls.append((args, tuple(kwargs)))
-            b = (args[0] if args else next(iter(kwargs.values()))).shape[0]
+            calls.append((args, kwargs))
+            b = (args[0] if args else kwargs["source"]).shape[0]
             return torch.zeros(b, 8)
 
     sig = np.random.randn(2, 12, 10).astype(np.float32)
@@ -256,12 +281,18 @@ def test_extract_embeddings_calls_ecg_fm_with_source_kwarg_and_hubert_positional
     extract_embeddings(RecordingModel(), ECG_FM_SPEC, sig, batch_size=2, device="cpu")
     args, kwargs = calls[-1]
     assert args == (), "ecg_fm must be called with source=, not positionally"
-    assert kwargs == ("source",)
+    assert set(kwargs) == {"source", "mask", "features_only"}, (
+        "ecg_fm must be called with source= AND the mandatory extra kwargs "
+        "from spec.forward_kwargs (mask=False, features_only=True) -- "
+        "dropping either reintroduces R22's nondeterminism/wrong-layer bug"
+    )
+    assert kwargs["mask"] is False
+    assert kwargs["features_only"] is True
 
     calls.clear()
     hubert_flat_spec = ModelSpec("hubert_ecg", "x", native_fs=100, seconds=5,
                                  embed_dim=8, flatten_leads=True, forward_kwarg=None)
     extract_embeddings(RecordingModel(), hubert_flat_spec, sig, batch_size=2, device="cpu")
     args, kwargs = calls[-1]
-    assert kwargs == (), "hubert_ecg must be called positionally, not with a kwarg"
+    assert kwargs == {}, "hubert_ecg must be called positionally, not with a kwarg"
     assert len(args) == 1
