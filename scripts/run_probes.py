@@ -7,9 +7,10 @@ minus the same on HELD-OUT datasets (``contamination_gap``, spec section 6).
 Two deviations from a naive reading of the task-11 brief, both required by
 controller ruling:
 
-* Ruling R4 -- ``ecg_fm`` is not in ``models.registry.MODELS`` (it needs a
-  cluster-side fairseq_signals build, out of scope here) and is therefore
-  never hardcoded as a model name. Labels and patient ids are
+* Ruling R4 -- this driver never hardcodes a model name (``ecg_fm`` needs a
+  cluster-side fairseq_signals build this machine cannot run, so nothing here
+  can depend on its embeddings existing locally, even now that it is
+  registered in ``models.registry.MODELS``). Labels and patient ids are
   model-independent by construction, so they are read from whichever model
   directory under ``<results>/embeddings`` happens to exist for a given
   dataset, discovered at runtime.
