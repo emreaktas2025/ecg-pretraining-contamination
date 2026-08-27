@@ -32,18 +32,34 @@ if [ -z "${SLURM_JOB_ID:-}" ]; then
     exit 1
 fi
 
+# Controller Ruling R24: there is no cluster-wide directory that is correct
+# for every account -- the old default (/scratch/<lab>/ecgcontam) does
+# not exist and is not writable by this project's account (verified live).
+# ECGCONTAM_DATA is therefore REQUIRED, not defaulted, and is the SAME
+# variable ecgcontam.datasets.registry.data_root() reads (and the SAME
+# variable stage_code15.sh reads) -- so staging and loading cannot silently
+# diverge onto two different directories again.
+if [ -z "${ECGCONTAM_DATA:-}" ]; then
+    echo "error: ECGCONTAM_DATA is unset. This is where every staged" \
+         "dataset lives -- ecgcontam.datasets.registry.DATASETS reads the" \
+         "SAME variable when the real pipeline later loads what this" \
+         "script stages. There is no safe cluster-wide default (it's" \
+         "per-account scratch space); set it before running this script," \
+         "e.g. export ECGCONTAM_DATA=/scratch/\$USER/ecgcontam" >&2
+    exit 1
+fi
+
 # Route everything off $HOME. $HOME on this cluster is already at 21.17 GB of
 # a 25 GB hard limit; a single accidental write there breaks other work.
-SCRATCH_ROOT="${ECGCONTAM_SCRATCH:-/scratch/<lab>/ecgcontam}"
-export UV_CACHE_DIR="${UV_CACHE_DIR:-$SCRATCH_ROOT/.cache/uv}"
-export HF_HOME="${HF_HOME:-$SCRATCH_ROOT/.cache/huggingface}"
-export TMPDIR="${TMPDIR:-$SCRATCH_ROOT/.cache/tmp}"
+export UV_CACHE_DIR="${UV_CACHE_DIR:-$ECGCONTAM_DATA/.cache/uv}"
+export HF_HOME="${HF_HOME:-$ECGCONTAM_DATA/.cache/huggingface}"
+export TMPDIR="${TMPDIR:-$ECGCONTAM_DATA/.cache/tmp}"
 mkdir -p "$UV_CACHE_DIR" "$HF_HOME" "$TMPDIR"
 
-# Matches ecgcontam.datasets.registry.SCRATCH / "challenge2021/<name>"
+# Matches ecgcontam.datasets.registry's data_root() / "challenge2021/<name>"
 # EXACTLY -- this is where load_challenge's callers (extract_embeddings.py,
 # scripts/verify_staging.py) expect to find each source.
-DEST_ROOT="${CHALLENGE2021_ROOT:-$SCRATCH_ROOT/challenge2021}"
+DEST_ROOT="${CHALLENGE2021_ROOT:-$ECGCONTAM_DATA/challenge2021}"
 case "$DEST_ROOT" in
     "$HOME"|"$HOME"/*)
         echo "error: CHALLENGE2021_ROOT=$DEST_ROOT is under \$HOME; all" \
@@ -96,9 +112,11 @@ for pair in "${SOURCES[@]}"; do
         # drop the host directory, --cut-dirs=5 drops the
         # files/challenge-2021/1.0.3/training/<src>/ prefix so content lands
         # directly under $dest_dir (5 path components before <src>'s own
-        # subtree: files, challenge-2021, 1.0.3, training, <src>).
+        # subtree: files, challenge-2021, 1.0.3, training, <src>). --no-hsts
+        # keeps wget's HSTS cache off $HOME (it otherwise writes
+        # ~/.wget-hsts unconditionally); $HOME is already at 21.17/25 GB.
         wget -r -c -N -np -nH --cut-dirs=5 -R "index.html*" -e robots=off \
-             -P "$dest_dir" "$BASE_URL/$src/"
+             --no-hsts -P "$dest_dir" "$BASE_URL/$src/"
     fi
 
     hea_count=$(find "$dest_dir" -name "*.hea" | wc -l | tr -d ' ')
@@ -149,5 +167,6 @@ for row in "${SUMMARY[@]}"; do
 done
 echo "total: $DEST_ROOT ($(du -sh "$DEST_ROOT" | cut -f1))"
 echo
-echo "Next: uv run python scripts/verify_staging.py --dataset ptbxl --dataset cpsc \\"
-echo "        --dataset cpsc_extra --dataset chapman --dataset ningbo --dataset georgia"
+echo "Next: ECGCONTAM_DATA=$ECGCONTAM_DATA uv run python scripts/verify_staging.py \\"
+echo "        --dataset ptbxl --dataset cpsc --dataset cpsc_extra --dataset chapman \\"
+echo "        --dataset ningbo --dataset georgia"

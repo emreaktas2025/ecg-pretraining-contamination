@@ -1,0 +1,71 @@
+# Sourceable helpers for scripts/slurm/stage_code15.sh, kept in their own
+# file specifically so their exact control flow can be driven directly by
+# pytest (see tests/test_lib_code15.py) instead of only inferred from the
+# text of stage_code15.sh.
+#
+# Controller review Finding 2: a reviewer mutated stage_code15.sh so the
+# h5py verification's exit code was silently swallowed (`... || true`), and
+# every existing test still passed -- they were text assertions on token
+# presence/ordering, not anything that actually executes the "verify, THEN
+# mark" decision. That decision is now these two functions and nothing else;
+# a test can source this file, hand a genuinely corrupt fixture to either
+# function, and assert the marker was NOT written and the function's own
+# exit status was non-zero. If either function is ever mutated to ignore its
+# verifier's exit code, that same test fails immediately.
+#
+# Not meant to be executed directly -- `source` this from stage_code15.sh
+# (or a test).
+LIB_CODE15_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPTS_DIR="$(cd "$LIB_CODE15_DIR/.." && pwd)"
+
+# needs_fetch MARKER_PATH FORCE
+#
+# True (exit 0) iff the artifact MARKER_PATH stands for should be
+# (re)fetched: the marker is missing, or FORCE="1". False (exit 1) iff the
+# marker is present and FORCE!="1".
+#
+# This is the ONE decision Finding 1's bug lived in: the old gate around
+# exams.csv was `[ ! -s "$FULL_CSV" ]` -- true only while the file is
+# EMPTY, so a preemption-truncated download (non-empty: header intact, body
+# cut short) was accepted forever and `wget -c` was never re-invoked to
+# finish it. A marker written ONLY after verification passes (see
+# verify_and_mark_shard / verify_and_mark_exams_csv below) and consulted
+# here instead of a raw file-existence/size check is what makes a truncated
+# download self-heal on the next run.
+needs_fetch() {
+    local marker="$1" force="$2"
+    [ ! -f "$marker" ] || [ "$force" = "1" ]
+}
+
+# verify_and_mark_shard HDF5_PATH EXPECTED_COUNT MARKER_PATH
+#
+# Runs scripts/verify_code15_shard.py against HDF5_PATH. Touches
+# MARKER_PATH ONLY if that check exits 0, and returns the check's own exit
+# status either way. Callers must check this function's return value
+# themselves (a function's failure inside an `if`/`&&` test does NOT trigger
+# `set -e`) -- see stage_code15.sh's explicit `if ! verify_and_mark_shard ...`.
+verify_and_mark_shard() {
+    local hdf5_path="$1" expected="$2" marker="$3"
+    if uv run python "$SCRIPTS_DIR/verify_code15_shard.py" "$hdf5_path" "$expected"; then
+        touch "$marker"
+        return 0
+    fi
+    return 1
+}
+
+# verify_and_mark_exams_csv CSV_PATH MARKER_PATH EXPECTED_TOTAL SHARD [SHARD ...]
+#
+# Runs scripts/verify_code15_exams_csv.py against CSV_PATH (header columns,
+# exact row count, and coverage of every SHARD filename given). Touches
+# MARKER_PATH ONLY if that check exits 0, and returns the check's own exit
+# status either way -- the same verify-then-mark shape as
+# verify_and_mark_shard, applied to the full upstream exams.csv download.
+verify_and_mark_exams_csv() {
+    local csv_path="$1" marker="$2" expected_total="$3"
+    shift 3
+    if uv run python "$SCRIPTS_DIR/verify_code15_exams_csv.py" "$csv_path" "$expected_total" "$@"; then
+        touch "$marker"
+        return 0
+    fi
+    return 1
+}

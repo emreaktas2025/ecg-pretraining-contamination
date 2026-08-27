@@ -192,7 +192,20 @@ def main() -> None:
 
     ok, failures = [], []
     for name in names:
-        spec = DATASETS[name]
+        # DATASETS[name] itself can raise (Controller Ruling R24: it reads
+        # ECGCONTAM_DATA at access time and raises RuntimeError if unset) --
+        # resolve it INSIDE the loop's error handling, not before, so a
+        # missing env var is reported as a specific per-dataset failure for
+        # all seven datasets, not an uncaught crash on the first one.
+        try:
+            spec = DATASETS[name]
+        except Exception as e:   # noqa: BLE001 -- see the catch-all below; same reasoning
+            print(f"== {name} ==")
+            msg = f"cannot resolve dataset root: {type(e).__name__}: {e}"
+            print(f"  FAIL: {msg}")
+            failures.append((name, msg))
+            print()
+            continue
         print(f"== {name} ({spec.root}) ==")
         try:
             report = check_dataset(name, spec, args.limit, args.fs_out, args.seconds)

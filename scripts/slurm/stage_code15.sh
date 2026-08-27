@@ -7,23 +7,33 @@
 # tests -- do not hardcode shard counts/sizes here independently of it.
 #
 # Idempotent / resumable (this runs on the `preempt` partition, which can
-# kill the job mid-download):
-#   - each shard's zip is fetched with `wget -c`, so a killed job resumes
-#     the same partial file next run instead of restarting it;
-#   - `unzip -t` verifies archive integrity BEFORE extraction ever touches
-#     the destination, so a truncated/corrupt zip is caught explicitly
-#     rather than silently extracting a partial file;
-#   - a per-shard marker (`.staged_exams_partN.hdf5`) is written ONLY after
-#     extraction AND an h5py open-and-shape check both succeed, so a run
-#     killed mid-extraction leaves NO marker and the next run retries that
-#     shard (from wget -c's resume point) rather than looking falsely
-#     complete;
-#   - exams.csv is filtered down to just the staged shards' rows, and the
+# kill the job mid-download). Every network artifact this script fetches
+# (the full exams.csv AND every shard zip) follows the SAME discipline,
+# implemented once in scripts/slurm/lib_code15.sh so it is testable in
+# isolation (Controller review Findings 1 and 2 -- see that file's own
+# comments for the exact bug/mutation each function closes):
+#   - `needs_fetch MARKER FORCE` decides whether to (re)fetch: true iff the
+#     artifact's completion MARKER is missing, or FORCE_RESTAGE=1. This is
+#     NOT a raw file-existence/size check -- a preemption-truncated
+#     download is non-empty (header intact, body cut short), so gating on
+#     "is the file non-empty" (the bug Finding 1 caught) accepts it
+#     forever. Gating on a marker that is written ONLY after verification
+#     passes is what makes a truncated download self-heal on rerun.
+#   - `wget -c` resumes a partial file rather than restarting it.
+#   - `unzip -t` verifies shard-zip integrity BEFORE extraction ever
+#     touches the destination.
+#   - `verify_and_mark_shard`/`verify_and_mark_exams_csv` run the real
+#     content check (h5py open+shape / pandas columns+rows+shard coverage)
+#     and touch the completion marker ONLY if that check exits 0 --
+#     verify-then-mark as one function, not two separately-mutable steps.
+#   - `exams.csv` is filtered down to just the staged shards' rows (a
+#     separate step below, after the full file is verified+marked); the
 #     filtered row count is checked against code15_shards.py's exact
-#     expected total, so a short/corrupt exams.csv download is caught
-#     rather than silently accepted.
+#     expected total.
 set -euo pipefail
 cd "$(dirname "$0")/../.."   # repo root, so `uv run` / scripts/ paths resolve
+# shellcheck source=scripts/slurm/lib_code15.sh
+source "scripts/slurm/lib_code15.sh"
 
 if [ -z "${SLURM_JOB_ID:-}" ]; then
     echo "error: SLURM_JOB_ID is unset -- run this on a compute node via" \
@@ -31,17 +41,34 @@ if [ -z "${SLURM_JOB_ID:-}" ]; then
     exit 1
 fi
 
+# Controller Ruling R24: there is no cluster-wide directory that is correct
+# for every account -- the old default (/scratch/<lab>/ecgcontam) does
+# not exist and is not writable by this project's account (verified live).
+# ECGCONTAM_DATA is therefore REQUIRED, not defaulted, and is the SAME
+# variable ecgcontam.datasets.registry.data_root() reads (and the SAME
+# variable stage_challenge2021.sh reads) -- so staging and loading cannot
+# silently diverge onto two different directories again.
+if [ -z "${ECGCONTAM_DATA:-}" ]; then
+    echo "error: ECGCONTAM_DATA is unset. This is where every staged" \
+         "dataset lives -- ecgcontam.datasets.registry.DATASETS reads the" \
+         "SAME variable when the real pipeline later loads what this" \
+         "script stages. There is no safe cluster-wide default (it's" \
+         "per-account scratch space); set it before running this script," \
+         "e.g. export ECGCONTAM_DATA=/scratch/\$USER/ecgcontam" >&2
+    exit 1
+fi
+
 # Route everything off $HOME. $HOME on this cluster is already at 21.17 GB of
 # a 25 GB hard limit; a single accidental write there breaks other work.
-SCRATCH_ROOT="${ECGCONTAM_SCRATCH:-/scratch/<lab>/ecgcontam}"
-export UV_CACHE_DIR="${UV_CACHE_DIR:-$SCRATCH_ROOT/.cache/uv}"
-export HF_HOME="${HF_HOME:-$SCRATCH_ROOT/.cache/huggingface}"
-export TMPDIR="${TMPDIR:-$SCRATCH_ROOT/.cache/tmp}"
+export UV_CACHE_DIR="${UV_CACHE_DIR:-$ECGCONTAM_DATA/.cache/uv}"
+export HF_HOME="${HF_HOME:-$ECGCONTAM_DATA/.cache/huggingface}"
+export TMPDIR="${TMPDIR:-$ECGCONTAM_DATA/.cache/tmp}"
 mkdir -p "$UV_CACHE_DIR" "$HF_HOME" "$TMPDIR"
 
-# Matches ecgcontam.datasets.registry.SCRATCH / "code15" EXACTLY -- this is
-# where load_code15's callers expect exams.csv and every exams_partN.hdf5.
-DEST_ROOT="${CODE15_ROOT:-$SCRATCH_ROOT/code15}"
+# Matches ecgcontam.datasets.registry's data_root() / "code15" EXACTLY --
+# this is where load_code15's callers expect exams.csv and every
+# exams_partN.hdf5.
+DEST_ROOT="${CODE15_ROOT:-$ECGCONTAM_DATA/code15}"
 case "$DEST_ROOT" in
     "$HOME"|"$HOME"/*)
         echo "error: CODE15_ROOT=$DEST_ROOT is under \$HOME; all staged" \
@@ -56,42 +83,73 @@ N_SHARDS="${CODE15_N_SHARDS:-6}"    # R23 documented default; scripts/code15_sha
 FORCE="${FORCE_RESTAGE:-0}"
 KEEP_ZIPS="${CODE15_KEEP_ZIPS:-0}"  # set to 1 to keep zips after successful extraction (debugging)
 
+# --no-hsts / --hsts-file keep wget's HSTS cache off $HOME (it otherwise
+# writes ~/.wget-hsts unconditionally) -- $HOME is already at 21.17/25 GB.
+WGET_HSTS_ARGS=(--no-hsts)
+
 ZENODO_BASE="https://zenodo.org/records/4916206/files"
 
 echo "== CODE-15% staging: $N_SHARDS/18 shards -> $DEST_ROOT =="
-
-# --- exams.csv: full 345,779-row upstream file, filtered down below --------
-FULL_CSV="$DOWNLOADS_DIR/exams_full.csv"
-if [ ! -s "$FULL_CSV" ] || [ "$FORCE" = "1" ]; then
-    echo "[exams.csv] downloading full upstream file (35.5 MB)..."
-    wget -c -O "$FULL_CSV" "$ZENODO_BASE/exams.csv?download=1"
-fi
-if ! head -n1 "$FULL_CSV" | grep -q "^exam_id,age,is_male,"; then
-    echo "error: $FULL_CSV does not start with the expected exams.csv" \
-         "header (exam_id,age,is_male,...) -- download is corrupt or" \
-         "incomplete; delete it and rerun (wget -c will re-fetch)" >&2
-    exit 1
-fi
 
 # --- shard manifest, from the single source of truth ------------------------
 MANIFEST_FILE=$(mktemp)
 uv run python scripts/code15_shards.py --n-shards "$N_SHARDS" > "$MANIFEST_FILE"
 EXPECTED_TOTAL=$(uv run python scripts/code15_shards.py --n-shards "$N_SHARDS" --total-only)
+EXPECTED_FULL_TOTAL=$(uv run python scripts/code15_shards.py --full-total-only)
 
 HDF5_NAMES=()
+ZIP_NAMES=()
+EXPECTED_COUNTS=()
 while IFS=$'\t' read -r idx hdf5 zip expected; do
     HDF5_NAMES+=("$hdf5")
+    ZIP_NAMES+=("$zip")
+    EXPECTED_COUNTS+=("$expected")
+done < "$MANIFEST_FILE"
+rm -f "$MANIFEST_FILE"
+
+# --- exams.csv: full 345,779-row upstream file, verified + marked BEFORE use
+#
+# Finding 1 (fixed): the old gate here was `[ ! -s "$FULL_CSV" ]`, true only
+# while the file is EMPTY -- a job preempted mid-download leaves a non-empty,
+# header-intact, body-truncated file that gate accepts FOREVER, and `wget -c`
+# is never re-invoked to finish it. `needs_fetch` instead gates on a
+# completion marker written ONLY after verify_and_mark_exams_csv's real
+# content check (header columns + exact row count + shard coverage) passes,
+# so a truncated file has no marker and this block reruns wget -c on the
+# very next invocation.
+FULL_CSV="$DOWNLOADS_DIR/exams_full.csv"
+FULL_CSV_MARKER="$DOWNLOADS_DIR/.exams_full_verified"
+if needs_fetch "$FULL_CSV_MARKER" "$FORCE"; then
+    echo "[exams.csv] downloading full upstream file (35.5 MB)..."
+    wget -c "${WGET_HSTS_ARGS[@]}" -O "$FULL_CSV" "$ZENODO_BASE/exams.csv?download=1"
+
+    echo "[exams.csv] verifying header columns, row count, and shard coverage..."
+    if ! verify_and_mark_exams_csv "$FULL_CSV" "$FULL_CSV_MARKER" "$EXPECTED_FULL_TOTAL" "${HDF5_NAMES[@]}"; then
+        echo "error: exams.csv failed verification -- rerun this script," \
+             "wget -c will resume the download from where it left off" >&2
+        exit 1
+    fi
+    echo "[exams.csv] full upstream file verified and marked complete"
+else
+    echo "[exams.csv] marker present, skipping fetch (set FORCE_RESTAGE=1 to redo)"
+fi
+
+# --- per-shard fetch, integrity test, extraction, verify+mark --------------
+for i in "${!HDF5_NAMES[@]}"; do
+    hdf5="${HDF5_NAMES[$i]}"
+    zip="${ZIP_NAMES[$i]}"
+    expected="${EXPECTED_COUNTS[$i]}"
     marker="$DEST_ROOT/.staged_${hdf5}"
     hdf5_path="$DEST_ROOT/$hdf5"
 
-    if [ -f "$marker" ] && [ -f "$hdf5_path" ] && [ "$FORCE" != "1" ]; then
+    if ! needs_fetch "$marker" "$FORCE" && [ -f "$hdf5_path" ]; then
         echo "[$hdf5] marker present, skipping fetch (set FORCE_RESTAGE=1 to redo)"
         continue
     fi
 
     zip_path="$DOWNLOADS_DIR/$zip"
     echo "[$hdf5] fetching $zip (~2.67 GB)..."
-    wget -c -O "$zip_path" "$ZENODO_BASE/$zip?download=1"
+    wget -c "${WGET_HSTS_ARGS[@]}" -O "$zip_path" "$ZENODO_BASE/$zip?download=1"
 
     echo "[$hdf5] testing archive integrity..."
     if ! unzip -tq "$zip_path"; then
@@ -111,25 +169,17 @@ while IFS=$'\t' read -r idx hdf5 zip expected; do
     fi
 
     echo "[$hdf5] verifying the extracted file opens and has the expected shape..."
-    uv run python -c "
-import sys
-import h5py
-path, expected = sys.argv[1], int(sys.argv[2])
-with h5py.File(path, 'r') as fh:
-    if 'exam_id' not in fh or 'tracings' not in fh:
-        sys.exit(f'error: {path} is missing exam_id/tracings datasets')
-    n = fh['exam_id'].shape[0]
-    if n != expected:
-        sys.exit(f'error: {path} has {n} exams, expected exactly {expected}')
-" "$hdf5_path" "$expected"
+    if ! verify_and_mark_shard "$hdf5_path" "$expected" "$marker"; then
+        echo "error: verification failed for $hdf5_path -- rerun this" \
+             "script, wget -c will resume the zip download if needed" >&2
+        exit 1
+    fi
 
-    touch "$marker"
     if [ "$KEEP_ZIPS" != "1" ]; then
         rm -f "$zip_path"
     fi
     echo "[$hdf5] OK ($expected exams)"
-done < "$MANIFEST_FILE"
-rm -f "$MANIFEST_FILE"
+done
 
 # --- filter exams.csv down to just the staged shards' rows ------------------
 FILTERED_CSV="$DEST_ROOT/exams.csv"
@@ -160,4 +210,4 @@ csv_size=$(du -h "$FILTERED_CSV" | cut -f1)
 printf "%-24s %-45s %11s rows %8s\n" "exams.csv" "$FILTERED_CSV" "$csv_rows" "$csv_size"
 echo "total: $DEST_ROOT ($(du -sh "$DEST_ROOT" | cut -f1))"
 echo
-echo "Next: uv run python scripts/verify_staging.py --dataset code15"
+echo "Next: ECGCONTAM_DATA=$ECGCONTAM_DATA uv run python scripts/verify_staging.py --dataset code15"

@@ -58,6 +58,38 @@ def test_guards_the_destination_root_against_home(text_fixture, request):
     assert '"$HOME"|"$HOME"/*)' in text, "no case-statement guard rejecting a $HOME destination root"
 
 
+@pytest.mark.parametrize("text_fixture", ["challenge_text", "code15_text"])
+def test_requires_ecgcontam_data_with_no_silent_default(text_fixture, request):
+    """Controller Ruling R24: the old default
+    (ECGCONTAM_SCRATCH:-/scratch/<lab>/ecgcontam) resolved to a
+    directory that does not exist and is not writable by this project's
+    account. ECGCONTAM_DATA must now be REQUIRED (a guard that exits 1 when
+    unset), with no `:-/scratch/...` fallback that could be silently wrong
+    for whoever runs this next -- and it must be the SAME variable
+    ecgcontam.datasets.registry.data_root() reads, so staging and loading
+    cannot diverge onto two different directories again."""
+    text = request.getfixturevalue(text_fixture)
+    assert 'if [ -z "${ECGCONTAM_DATA:-}" ]; then' in text, (
+        "no guard requiring ECGCONTAM_DATA to be set"
+    )
+    assert "ECGCONTAM_SCRATCH" not in text, (
+        "the old, separately-defaulted scratch variable must be gone -- "
+        "both scripts must read ECGCONTAM_DATA, the same variable "
+        "ecgcontam.datasets.registry.data_root() reads"
+    )
+    # The old broken default pattern must not have just been renamed.
+    assert ":-/scratch/<lab>" not in text
+
+
+@pytest.mark.parametrize("text_fixture", ["challenge_text", "code15_text"])
+def test_wget_calls_disable_hsts_to_keep_home_clean(text_fixture, request):
+    """wget writes ~/.wget-hsts to $HOME unconditionally unless told not to
+    -- $HOME is already at 21.17/25 GB, so every wget invocation in both
+    scripts must disable it."""
+    text = request.getfixturevalue(text_fixture)
+    assert "--no-hsts" in text
+
+
 def test_challenge_script_maps_challenge_dir_names_to_registry_keys(challenge_text):
     for pair in ["chapman_shaoxing:chapman", "cpsc_2018:cpsc",
                 "cpsc_2018_extra:cpsc_extra", "georgia:georgia",
@@ -138,16 +170,62 @@ def test_code15_script_verifies_zip_integrity_before_extracting(code15_text):
     assert test_idx < extract_idx, "extraction must not happen before the integrity test"
 
 
-def test_code15_script_verifies_hdf5_opens_via_h5py_not_just_exit_code(code15_text):
-    assert "h5py" in code15_text
-    assert "exam_id" in code15_text and "tracings" in code15_text
+def test_code15_script_sources_lib_code15_and_uses_its_verify_and_mark_functions(code15_text):
+    """SMOKE CHECK ONLY -- confirms the wiring is present (the script
+    sources lib_code15.sh and calls its verify-then-mark functions instead
+    of an inline heredoc it could silently disable with `|| true`). This
+    does NOT prove the marker is actually withheld on a corrupt shard --
+    that is real, executed control-flow coverage, and lives in
+    tests/test_lib_code15.py (Controller review Finding 2), which sources
+    the real lib_code15.sh and drives it against genuinely corrupt
+    fixtures. A text assertion cannot observe whether an `if` actually
+    gates a `touch`; only running the function can."""
+    assert 'source "scripts/slurm/lib_code15.sh"' in code15_text
+    assert "verify_and_mark_shard " in code15_text
+    assert "verify_and_mark_exams_csv " in code15_text
+    # The verifier logic itself (h5py, pandas column/row checks) now lives
+    # in scripts/verify_code15_shard.py / scripts/verify_code15_exams_csv.py,
+    # not inline here -- see tests/test_code15_verifiers.py for direct,
+    # real (non-text-assertion) coverage of THAT logic.
 
 
-def test_code15_script_writes_marker_only_after_the_h5py_check(code15_text):
-    lines = code15_text.splitlines()
-    h5py_idx = next(i for i, l in enumerate(lines) if "import h5py" in l)
-    marker_idx = next(i for i, l in enumerate(lines) if "touch \"$marker\"" in l)
-    assert h5py_idx < marker_idx
+def test_code15_script_checks_the_verify_and_mark_shard_return_value_explicitly(code15_text):
+    """SMOKE CHECK ONLY (see docstring above) -- confirms the call site
+    does not discard verify_and_mark_shard's exit status (e.g. via a
+    trailing `|| true`, the reviewer's exact mutation), which would let a
+    corrupt shard's marker-skip logic be silently bypassed. Whether the
+    function ITSELF actually withholds the marker on a corrupt shard is
+    tested for real in tests/test_lib_code15.py."""
+    assert 'if ! verify_and_mark_shard "$hdf5_path" "$expected" "$marker"; then' in code15_text
+    assert "|| true" not in code15_text
+
+
+def test_code15_script_checks_the_verify_and_mark_exams_csv_return_value_explicitly(code15_text):
+    """SMOKE CHECK ONLY -- see the two docstrings above."""
+    assert ('if ! verify_and_mark_exams_csv "$FULL_CSV" "$FULL_CSV_MARKER" '
+            '"$EXPECTED_FULL_TOTAL" "${HDF5_NAMES[@]}"; then') in code15_text
+
+
+def test_code15_script_exams_csv_fetch_is_gated_by_needs_fetch_not_a_bare_dash_s_check(code15_text):
+    """Controller review Finding 1: the old gate here was
+    `[ ! -s "$FULL_CSV" ]`, true only while the file is EMPTY -- a
+    preemption-truncated download (non-empty, header intact, body cut
+    short) was accepted forever and wget -c was never re-invoked. This test
+    would FAIL if that gate were reintroduced: it requires the marker-based
+    `needs_fetch` gate around the exams.csv fetch, and explicitly forbids
+    the old `-s` pattern from reappearing anywhere in the file."""
+    assert 'if needs_fetch "$FULL_CSV_MARKER" "$FORCE"; then' in code15_text, (
+        "exams.csv fetch is not gated by needs_fetch"
+    )
+    # Only the CODE, not the comment documenting the fix (which legitimately
+    # quotes the old broken gate) -- non-comment lines must never contain it.
+    code_lines = [line for line in code15_text.splitlines()
+                 if line.strip() and not line.strip().startswith("#")]
+    assert not any('[ ! -s "$FULL_CSV" ]' in line for line in code_lines), (
+        "the old buggy non-empty-file gate is back in live code -- it "
+        "accepts a preemption-truncated (non-empty) download forever"
+    )
+    assert not any('-s "$FULL_CSV"' in line for line in code_lines)
 
 
 def test_code15_script_filters_exams_csv_to_staged_shards_not_the_full_file(code15_text):
