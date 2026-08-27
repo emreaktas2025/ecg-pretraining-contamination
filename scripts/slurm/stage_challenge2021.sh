@@ -1,10 +1,24 @@
 #!/bin/bash
-# Stages six of the eight PhysioNet Challenge 2021 v1.0.3 `training/` sources
-# this study uses -- see ecgcontam.datasets.registry.DATASETS. The Challenge's
-# own directory names differ from this project's registry keys, and two of
-# the eight upstream sources (`ptb`, `st_petersburg_incart`) are deliberately
-# excluded (not among this study's six in-corpus datasets -- ECG-FM excluded
-# them for sampling-rate reasons). See the SOURCES mapping below.
+# Per-(source, group) fetch task for the PhysioNet Challenge 2021 v1.0.3
+# `training/` data this study uses -- see ecgcontam.datasets.registry.DATASETS.
+# Refactored from per-SOURCE to per-GROUP parallelism: each source's
+# training/ directory is itself organised into PhysioNet group
+# subdirectories (g1/, g2/, ...), roughly 1,000 records apiece. A single
+# task per SOURCE made ningbo (~34,905 records, ~35 groups) a ~9h tail
+# behind cpsc_extra (~3,453 records, ~4 groups, done in under an hour) --
+# see the staging report. This script now fetches and verifies exactly ONE
+# group, so a SLURM array of ~90 tasks (one per group, across all six
+# sources) spreads ningbo's groups across the same array as everyone
+# else's, instead of ningbo alone dominating the wall time.
+#
+# This is STAGE 1 of a two-stage pipeline (see submit_stage_challenge2021.sh,
+# which orchestrates both): stage 1 fetches and per-group-verifies; stage 2
+# (finalize_challenge2021.sh) runs once ALL group tasks for ALL sources have
+# succeeded (`--dependency=afterok:<this array's job id>`), re-verifies each
+# whole source, writes the per-source `.staging_complete` marker, and copies
+# in PTB-XL's native ptbxl_database.csv exactly once. This script does NOT
+# do either of those -- see lib_challenge2021.sh's verify_and_mark (shared
+# by both stages, so the two can't drift) and group_markers_present.
 #
 # NOT on the physionet-open S3 mirror (measured directly: KeyCount 0 for this
 # version), so this fetches by recursive wget straight from physionet.org
@@ -13,16 +27,23 @@
 # Idempotent / resumable (this runs on the `preempt` partition, which can
 # kill the job mid-download):
 #   - `wget -r -c -N` resumes a partial recursive mirror on rerun rather than
-#     restarting it, and skips files already complete and up to date;
-#   - a per-source marker (`.staging_complete`) is written ONLY after the
-#     .hea/.mat file counts have been checked to match one-to-one -- a real
-#     invariant of this distribution (one header + one signal file per
-#     record) -- so a run killed mid-transfer leaves NO marker, and the next
-#     run keeps fetching (via wget's own resume) rather than looking falsely
-#     complete;
-#   - PTB-XL's native `ptbxl_database.csv` (needed for real patient ids,
-#     Controller Ruling R9 -- NOT shipped with the Challenge redistribution)
-#     is copied in from a documented, overridable path, never re-downloaded.
+#     restarting it, and skips files already complete and up to date. This
+#     is unchanged by the per-group refactor and, crucially, still works
+#     when the wget invocation is scoped to a single group's URL: chapman
+#     already has ~8,100 files staged on this cluster from an earlier
+#     sequential run, spread across its group subdirectories, and a rerun
+#     of any chapman group task must skip those files (via -c -N's
+#     per-file resume) rather than refetch them -- scoping the URL to one
+#     group only narrows what wget CRAWLS, it does not change how wget
+#     decides whether an individual file is already complete;
+#   - a per-group marker (`.group_complete`, inside the group's own
+#     subdirectory) is written ONLY after that group's .hea/.mat file
+#     counts have been checked to match one-to-one -- a real invariant of
+#     this distribution (one header + one signal file per record) -- and
+#     after no stray HTML mirror fragment is found under it, via
+#     lib_challenge2021.sh's verify_and_mark. A run killed mid-transfer
+#     leaves NO marker, so the next run of that same group keeps fetching
+#     (via wget's own resume) rather than looking falsely complete.
 set -euo pipefail
 # Repo root. Under sbatch/srun, SLURM COPIES this script to a spool path
 # (e.g. /var/spool/slurm/job<ID>/slurm_script) and runs it FROM THERE, so $0
@@ -50,8 +71,9 @@ fi
 # not exist and is not writable by this project's account (verified live).
 # ECGCONTAM_DATA is therefore REQUIRED, not defaulted, and is the SAME
 # variable ecgcontam.datasets.registry.data_root() reads (and the SAME
-# variable stage_code15.sh reads) -- so staging and loading cannot silently
-# diverge onto two different directories again.
+# variable stage_code15.sh and finalize_challenge2021.sh read) -- so
+# staging and loading cannot silently diverge onto two different
+# directories again.
 if [ -z "${ECGCONTAM_DATA:-}" ]; then
     echo "error: ECGCONTAM_DATA is unset. This is where every staged" \
          "dataset lives -- ecgcontam.datasets.registry.DATASETS reads the" \
@@ -71,7 +93,12 @@ mkdir -p "$UV_CACHE_DIR" "$HF_HOME" "$TMPDIR"
 
 # Matches ecgcontam.datasets.registry's data_root() / "challenge2021/<name>"
 # EXACTLY -- this is where load_challenge's callers (extract_embeddings.py,
-# scripts/verify_staging.py) expect to find each source.
+# scripts/verify_staging.py) expect to find each source. Each group's files
+# land at $DEST_ROOT/<registry_key>/<group>/ (wget's own recursion produces
+# this layout naturally -- see the --cut-dirs comment below), i.e. exactly
+# where they'd have landed under the old whole-source recursive fetch;
+# load_challenge already reads recursively (`spec.root.rglob("*.hea")`), so
+# this refactor changes nothing on the reading side.
 DEST_ROOT="${CHALLENGE2021_ROOT:-$ECGCONTAM_DATA/challenge2021}"
 case "$DEST_ROOT" in
     "$HOME"|"$HOME"/*)
@@ -82,163 +109,120 @@ case "$DEST_ROOT" in
 esac
 mkdir -p "$DEST_ROOT"
 
-BASE_URL="https://physionet.org/files/challenge-2021/1.0.3/training"
 FORCE="${FORCE_RESTAGE:-0}"
 
-# Challenge directory name -> this project's registry key. The canonical
-# list lives in challenge_source_pairs() (lib_challenge2021.sh) -- the SAME
-# function submit_stage_challenge2021.sh queries to size its --array, so
-# this script's default (sequential, all-six) loop and the parallel array
-# submitter can never silently desynchronise. `ptb` and
-# `st_petersburg_incart` are deliberately NOT in that list (measured facts,
-# see the staging report): do not add them without updating
-# ecgcontam.datasets.registry.DATASETS and ecgcontam.corpora first.
-SOURCES=()
-while IFS= read -r pair; do
-    SOURCES+=("$pair")
-done < <(challenge_source_pairs)
+# The manifest is the flat "src_dir:registry_key:group" list
+# submit_stage_challenge2021.sh built (one line per array task, via a live
+# PhysioNet directory listing per source -- see lib_challenge2021.sh's
+# discover_groups/build_group_manifest) and sized this job's --array from.
+# Both this script and finalize_challenge2021.sh read the SAME file so the
+# group set used to fetch and the group set used to gate finalisation can
+# never disagree; CHALLENGE2021_GROUP_MANIFEST is exported by the submitter
+# alongside the sbatch call so this is not re-derived (and no extra network
+# request made) by every one of the ~90 array tasks.
+MANIFEST="${CHALLENGE2021_GROUP_MANIFEST:-$ECGCONTAM_DATA/challenge2021/.manifest_groups.tsv}"
+if [ ! -f "$MANIFEST" ]; then
+    echo "error: group manifest not found at $MANIFEST. This script" \
+         "expects submit_stage_challenge2021.sh to have already written" \
+         "it (from a live PhysioNet directory listing) before submitting" \
+         "this array -- run that script rather than sbatch-ing this one" \
+         "directly, or set CHALLENGE2021_GROUP_ENTRY for a one-off manual" \
+         "rerun of a single group (see below)." >&2
+    exit 1
+fi
+ENTRIES=()
+while IFS= read -r line; do
+    [ -n "$line" ] && ENTRIES+=("$line")
+done < "$MANIFEST"
+if [ "${#ENTRIES[@]}" -eq 0 ]; then
+    echo "error: group manifest at $MANIFEST is empty -- nothing to" \
+         "stage; regenerate it via submit_stage_challenge2021.sh" >&2
+    exit 1
+fi
 
-# Parallel staging via a SLURM job array. Per-source completion markers
-# ($dest_dir/.staging_complete) mean parallel tasks touch entirely disjoint
-# destination directories and cannot race one another. Two ways into this
-# script select a SUBSET of SOURCES instead of all six:
+# Two ways into this script select the ONE (source, group) it stages:
 #
 #   - SLURM_ARRAY_TASK_ID, set automatically by
-#     submit_stage_challenge2021.sh (sbatch --array=0-5): each array task
-#     stages exactly the ONE source at that index in
-#     challenge_source_pairs()'s order.
-#   - ECGCONTAM_CHALLENGE_SOURCES, set by hand for an ad-hoc partial rerun
-#     without an array job (e.g. "cpsc georgia" or "cpsc,georgia") --
-#     space- and/or comma-separated registry keys from: chapman cpsc
-#     cpsc_extra georgia ningbo ptbxl.
+#     submit_stage_challenge2021.sh (sbatch --array=0-89%CAP): this array
+#     task stages exactly the entry at that index in the manifest, via
+#     group_for_index.
+#   - CHALLENGE2021_GROUP_ENTRY, set by hand for an ad hoc single-group
+#     rerun without an array job -- a "src_dir:registry_key:group" triple,
+#     e.g. "ningbo:ningbo:g14", copied straight out of the manifest file.
 #
-# Leave both unset and every source is staged, sequentially, exactly as
-# before -- required so a plain `sbatch stage_challenge2021.sh` (no array,
-# no filter) keeps working unchanged.
-SOURCE_FILTER="${ECGCONTAM_CHALLENGE_SOURCES:-}"
+# Exactly one of the two must be set; this script no longer has a "stage
+# everything sequentially" default mode (that was stage_challenge2021.sh's
+# behaviour before this refactor) -- that capability now lives in running
+# the full array via submit_stage_challenge2021.sh, one task per group.
+if [ -n "${SLURM_ARRAY_TASK_ID:-}" ] && [ -n "${CHALLENGE2021_GROUP_ENTRY:-}" ]; then
+    echo "error: both SLURM_ARRAY_TASK_ID ($SLURM_ARRAY_TASK_ID) and" \
+         "CHALLENGE2021_GROUP_ENTRY ($CHALLENGE2021_GROUP_ENTRY) are set" \
+         "-- ambiguous which (source, group) this task should stage;" \
+         "unset one of the two" >&2
+    exit 1
+fi
 if [ -n "${SLURM_ARRAY_TASK_ID:-}" ]; then
-    if [ -n "$SOURCE_FILTER" ]; then
-        echo "error: both SLURM_ARRAY_TASK_ID ($SLURM_ARRAY_TASK_ID) and" \
-             "ECGCONTAM_CHALLENGE_SOURCES ($SOURCE_FILTER) are set --" \
-             "ambiguous which source(s) this task should stage; unset" \
-             "one of the two" >&2
+    if ! ENTRY=$(group_for_index "$SLURM_ARRAY_TASK_ID" "${ENTRIES[@]}"); then
         exit 1
     fi
-    if ! SOURCE_FILTER=$(source_key_for_index "$SLURM_ARRAY_TASK_ID" "${SOURCES[@]}"); then
-        exit 1
-    fi
-fi
-
-if ! SELECTED_TEXT=$(filter_sources "$SOURCE_FILTER" "${SOURCES[@]}"); then
-    exit 1
-fi
-SELECTED_SOURCES=()
-while IFS= read -r pair; do
-    [ -n "$pair" ] && SELECTED_SOURCES+=("$pair")
-done <<< "$SELECTED_TEXT"
-
-if [ "${#SELECTED_SOURCES[@]}" -eq 0 ]; then
-    echo "error: no sources selected to stage -- this should be" \
-         "unreachable (filter_sources already validated the filter)" >&2
+elif [ -n "${CHALLENGE2021_GROUP_ENTRY:-}" ]; then
+    ENTRY="$CHALLENGE2021_GROUP_ENTRY"
+else
+    echo "error: neither SLURM_ARRAY_TASK_ID nor CHALLENGE2021_GROUP_ENTRY" \
+         "is set -- this script stages exactly one (source, group) per" \
+         "invocation and has no 'stage everything' default. Submit the" \
+         "full job array via submit_stage_challenge2021.sh, or set" \
+         "CHALLENGE2021_GROUP_ENTRY=\"src_dir:registry_key:group\" (copy" \
+         "a line from $MANIFEST) for a one-off manual rerun of a single" \
+         "group." >&2
     exit 1
 fi
 
-# PTB-XL's native ptbxl_database.csv is NOT part of the Challenge
-# redistribution -- extract_embeddings.py needs it (patient_id +
-# filename_hr columns) to map PTB-XL records to REAL patient ids (Controller
-# Ruling R9); without it, load_challenge refuses to run for ptbxl at all.
-# Documented, overridable: a copy already exists on this cluster from
-# another project's staging.
-PTBXL_NATIVE_CSV="${PTBXL_NATIVE_CSV:-/scratch/maktas2/ecgtds/data/ptbxl/ptbxl_database.csv}"
+SRC="${ENTRY%%:*}"
+_REST="${ENTRY#*:}"
+DST="${_REST%%:*}"
+GROUP="${_REST##*:}"
 
-echo "== Challenge 2021 v1.0.3 staging: ${#SELECTED_SOURCES[@]}/${#SOURCES[@]} sources -> $DEST_ROOT =="
+DEST_DIR="$DEST_ROOT/$DST"
+GROUP_DIR="$DEST_DIR/$GROUP"
+MARKER="$GROUP_DIR/.group_complete"
+mkdir -p "$GROUP_DIR"
 
-SUMMARY=()
-for pair in "${SELECTED_SOURCES[@]}"; do
-    src="${pair%%:*}"
-    dst="${pair##*:}"
-    dest_dir="$DEST_ROOT/$dst"
-    marker="$dest_dir/.staging_complete"
-    mkdir -p "$dest_dir"
+echo "== Challenge 2021 v1.0.3 staging: [$DST/$GROUP] -> $GROUP_DIR =="
 
-    if [ -f "$marker" ] && [ "$FORCE" != "1" ]; then
-        echo "[$dst] marker present, skipping fetch (set FORCE_RESTAGE=1 to redo)"
-    else
-        echo "[$dst] fetching $BASE_URL/$src/ ..."
-        # -r recursive, -c/-N resume+timestamp (idempotent reruns skip files
-        # already complete and current), -np stay under this source, -nH
-        # drop the host directory, --cut-dirs=5 drops the
-        # files/challenge-2021/1.0.3/training/<src>/ prefix so content lands
-        # directly under $dest_dir (5 path components before <src>'s own
-        # subtree: files, challenge-2021, 1.0.3, training, <src>). --no-hsts
-        # keeps wget's HSTS cache off $HOME (it otherwise writes
-        # ~/.wget-hsts unconditionally); $HOME is already at 21.17/25 GB.
-        wget -r -c -N -np -nH --cut-dirs=5 -R "index.html*" -e robots=off \
-             --no-hsts -P "$dest_dir" "$BASE_URL/$src/"
-    fi
+if [ -f "$MARKER" ] && [ "$FORCE" != "1" ]; then
+    echo "[$DST/$GROUP] marker present, skipping fetch (set FORCE_RESTAGE=1 to redo)"
+else
+    echo "[$DST/$GROUP] fetching $CHALLENGE2021_BASE_URL/$SRC/$GROUP/ ..."
+    # -r recursive, -c/-N resume+timestamp (idempotent reruns skip files
+    # already complete and current -- this is what lets a rerun skip
+    # chapman's ~8,100 already-staged files instead of refetching them),
+    # -np stay under this group, -nH drop the host directory, --cut-dirs=5
+    # drops the files/challenge-2021/1.0.3/training/<src>/ prefix (the URL
+    # itself carries one more path component, <group>/, than the old
+    # whole-source fetch did, but --cut-dirs still only strips the fixed
+    # 5-component prefix up through <src> -- the <group>/ segment is left
+    # intact, so files land at $DEST_DIR/$GROUP/... exactly as they would
+    # have under the old whole-source recursive fetch). --no-hsts keeps
+    # wget's HSTS cache off $HOME (it otherwise writes ~/.wget-hsts
+    # unconditionally); $HOME is already at 21.17/25 GB.
+    wget -r -c -N -np -nH --cut-dirs=5 -R "index.html*" -e robots=off \
+         --no-hsts -P "$DEST_DIR" "$CHALLENGE2021_BASE_URL/$SRC/$GROUP/"
+fi
 
-    hea_count=$(find "$dest_dir" -name "*.hea" | wc -l | tr -d ' ')
-    mat_count=$(find "$dest_dir" -name "*.mat" | wc -l | tr -d ' ')
-    if [ "$hea_count" -eq 0 ]; then
-        echo "error: [$dst] 0 .hea files found under $dest_dir -- fetch" \
-             "failed or is still incomplete; rerun this script (wget -c" \
-             "will resume the partial mirror)" >&2
-        exit 1
-    fi
-    if [ "$hea_count" -ne "$mat_count" ]; then
-        echo "error: [$dst] .hea count ($hea_count) != .mat count" \
-             "($mat_count) under $dest_dir -- a partial/interrupted" \
-             "transfer, not a complete dataset; rerun this script, wget -c" \
-             "will resume it" >&2
-        exit 1
-    fi
+# A sibling project on this cluster was bitten by a copy that turned out to
+# be a wget directory-listing mirror rather than real data -- see
+# lib_challenge2021.sh's module comment. `-R "index.html*"` above stops
+# most of these, but a preempted job can still leave a partial
+# `index.html.tmp` fragment behind, so verify_and_mark checks for real
+# (not just relying on the wget flag) and, like every other check here,
+# blocks the marker rather than merely warning.
+if ! verify_and_mark "$GROUP_DIR" "$MARKER" "$DST/$GROUP"; then
+    echo "error: [$DST/$GROUP] group failed verification -- rerun this" \
+         "same (source, group) task; it is not a complete group copy" >&2
+    exit 1
+fi
 
-    if [ "$dst" = "ptbxl" ]; then
-        if [ ! -f "$PTBXL_NATIVE_CSV" ]; then
-            echo "error: PTB-XL native metadata not found at" \
-                 "PTBXL_NATIVE_CSV=$PTBXL_NATIVE_CSV. extract_embeddings.py" \
-                 "needs ptbxl_database.csv (patient_id + filename_hr" \
-                 "columns) to map PTB-XL WFDB records to real patient ids" \
-                 "(Controller Ruling R9) -- this file ships with PTB-XL" \
-                 "proper, NOT the Challenge redistribution just fetched." \
-                 "Point PTBXL_NATIVE_CSV at an existing copy on this" \
-                 "cluster, or stage PTB-XL's ptbxl_database.csv yourself" \
-                 "before rerunning." >&2
-            exit 1
-        fi
-        cp -f "$PTBXL_NATIVE_CSV" "$dest_dir/ptbxl_database.csv"
-        echo "[$dst] copied native metadata from $PTBXL_NATIVE_CSV"
-    fi
-
-    # A sibling project on this cluster was bitten by a copy that turned out
-    # to be a wget directory-listing mirror rather than real data -- see
-    # lib_challenge2021.sh's module comment. `-R "index.html*"` above stops
-    # most of these, but a preempted job can still leave a partial
-    # `index.html.tmp` fragment behind, so this is checked for real (not
-    # just relied on the wget flag) and, like every other check in this
-    # loop, must block the marker rather than merely warn.
-    if ! verify_no_html_mirror "$dest_dir"; then
-        echo "error: [$dst] staged source failed verification -- rerun" \
-             "this script after removing the stray .html file(s) under" \
-             "$dest_dir; it is not a complete dataset copy" >&2
-        exit 1
-    fi
-
-    touch "$marker"
-    size=$(du -sh "$dest_dir" | cut -f1)
-    echo "[$dst] OK: $hea_count records, $size"
-    SUMMARY+=("$dst|$dest_dir|$hea_count records|$size")
-done
-
-echo
-echo "== Challenge 2021 staging summary =="
-printf "%-14s %-55s %14s %8s\n" "dataset" "path" "records" "size"
-for row in "${SUMMARY[@]}"; do
-    IFS='|' read -r dst path records size <<< "$row"
-    printf "%-14s %-55s %14s %8s\n" "$dst" "$path" "$records" "$size"
-done
-echo "total: $DEST_ROOT ($(du -sh "$DEST_ROOT" | cut -f1))"
-echo
-echo "Next: ECGCONTAM_DATA=$ECGCONTAM_DATA uv run python scripts/verify_staging.py \\"
-echo "        --dataset ptbxl --dataset cpsc --dataset cpsc_extra --dataset chapman \\"
-echo "        --dataset ningbo --dataset georgia"
+hea_count=$(find "$GROUP_DIR" -name "*.hea" | wc -l | tr -d ' ')
+size=$(du -sh "$GROUP_DIR" | cut -f1)
+echo "[$DST/$GROUP] OK: $hea_count records, $size"

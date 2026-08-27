@@ -1,6 +1,9 @@
 """Real control-flow tests for scripts/slurm/lib_challenge2021.sh:
-`verify_no_html_mirror`, and (added for the parallel-staging task)
-`challenge_source_pairs`, `filter_sources`, and `source_key_for_index`.
+`verify_no_html_mirror`, `challenge_source_pairs`, `filter_sources`,
+`source_key_for_index`, and (added for the per-SOURCE -> per-GROUP
+parallelism refactor) `discover_groups`, `build_group_manifest`,
+`group_for_index`, `verify_hea_mat_pairing`, `verify_and_mark`, and
+`group_markers_present`.
 
 Finding 2 (Important) of the live-SLURM staging review: the Challenge run
 was observed writing
@@ -41,8 +44,11 @@ source_key_for_index's range check from `-ge` to `-gt` (an off-by-one that
 accepts INDEX == n) makes
 test_source_key_for_index_out_of_range_index_fails below fail.
 """
+import os
 import subprocess
 from pathlib import Path
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LIB = REPO_ROOT / "scripts" / "slurm" / "lib_challenge2021.sh"
@@ -337,3 +343,342 @@ def test_source_key_for_index_one_past_the_last_valid_index_still_fails(tmp_path
 
     assert ok.returncode == 0 and ok.stdout.strip() == "ptbxl"
     assert bad.returncode != 0
+
+# --- discover_groups / build_group_manifest: derived, not hardcoded, group
+# discovery via a fake `wget -O -` shim (no real network) ------------------
+
+FAKE_LISTING_WGET = """#!/bin/bash
+# Fake wget for discover_groups/build_group_manifest tests: only ever
+# called in "-O -" (directory-listing) mode by these tests. Exits non-zero
+# if FAKE_WGET_FAIL is set (simulates a network failure). Otherwise prints
+# the HTML fixture named by this URL's own trailing path component (e.g.
+# .../training/chapman_shaoxing/ -> $FAKE_HTML_chapman_shaoxing), so one
+# shim can serve build_group_manifest's several source URLs in a single
+# test.
+if [ -n "${FAKE_WGET_FAIL:-}" ]; then
+    exit 1
+fi
+url="${@: -1}"
+trimmed="${url%/}"
+src="${trimmed##*/}"
+varname="FAKE_HTML_$(echo "$src" | tr '-' '_')"
+printf '%s' "${!varname:-}"
+"""
+
+
+@pytest.fixture
+def fake_listing_bin(tmp_path):
+    bindir = tmp_path / "fakebin"
+    bindir.mkdir()
+    wget = bindir / "wget"
+    wget.write_text(FAKE_LISTING_WGET)
+    wget.chmod(0o755)
+    return bindir
+
+
+def _run_bash_env(script: str, cwd: Path, env: dict) -> subprocess.CompletedProcess:
+    full = f'source "{LIB}"\n{script}\n'
+    return subprocess.run(["bash", "-c", full], cwd=cwd, env=env, capture_output=True, text=True, check=False)
+
+
+def _listing_env(fake_listing_bin: Path, **html_by_src: str) -> dict:
+    env = dict(os.environ)
+    env["PATH"] = f"{fake_listing_bin}:{env['PATH']}"
+    for src, html in html_by_src.items():
+        env[f"FAKE_HTML_{src.replace('-', '_')}"] = html
+    return env
+
+
+CHAPMAN_HTML_3_GROUPS = (
+    '<html><body>'
+    '<a href="../">../</a>'
+    '<a href="g1/">g1/</a>'
+    '<a href="g2/">g2/</a>'
+    '<a href="g10/">g10/</a>'
+    '</body></html>'
+)
+
+
+def test_discover_groups_parses_href_gN_links_in_natural_numeric_order(tmp_path, fake_listing_bin):
+    """g10 must sort AFTER g2, not between g1 and g2 (plain lexicographic
+    sort would get this wrong) -- discover_groups must use natural/version
+    sort so a manifest built from it stays predictable to read by hand."""
+    env = _listing_env(fake_listing_bin, chapman_shaoxing=CHAPMAN_HTML_3_GROUPS)
+    result = _run_bash_env(
+        'discover_groups "https://example.test/training" "chapman_shaoxing"', tmp_path, env,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip().splitlines() == ["g1", "g2", "g10"]
+
+
+def test_discover_groups_zero_groups_fails_loudly(tmp_path, fake_listing_bin):
+    """A listing page that parses to ZERO 'href=\"gN/\"' links (HTML format
+    changed, wrong URL, or a genuinely empty/reorganised source) must be a
+    loud failure, never a silent 'this source has 0 groups' success --
+    that would size a zero-task array slice for the source and stage
+    nothing for it with no error anywhere. This is the exact design
+    hazard the task's own DESIGN QUESTION section calls out."""
+    env = _listing_env(fake_listing_bin, ningbo="<html><body>no groups here</body></html>")
+    result = _run_bash_env('discover_groups "https://example.test/training" "ningbo"', tmp_path, env)
+    assert result.returncode != 0, "discover_groups must fail loudly on zero discovered groups"
+    assert result.stdout.strip() == ""
+    assert "ZERO" in result.stderr or "zero" in result.stderr
+
+
+def test_discover_groups_network_failure_fails_loudly(tmp_path, fake_listing_bin):
+    env = _listing_env(fake_listing_bin, ningbo=CHAPMAN_HTML_3_GROUPS)
+    env["FAKE_WGET_FAIL"] = "1"
+    result = _run_bash_env('discover_groups "https://example.test/training" "ningbo"', tmp_path, env)
+    assert result.returncode != 0
+    assert result.stdout.strip() == ""
+
+
+def test_build_group_manifest_covers_every_source_in_order_with_correct_triples(tmp_path, fake_listing_bin):
+    """The manifest line format is 'src_dir:registry_key:group' -- this is
+    what stage_challenge2021.sh and finalize_challenge2021.sh both parse,
+    so its exact shape matters. Two sources here (deliberately with
+    DIFFERENT src_dir vs registry_key, cpsc_2018_extra:cpsc_extra) so a
+    bug that used the wrong half of the pair would be caught."""
+    env = _listing_env(
+        fake_listing_bin,
+        cpsc_2018_extra='<html><a href="g1/">g1/</a><a href="g2/">g2/</a></html>',
+        georgia='<html><a href="g1/">g1/</a></html>',
+    )
+    script = (
+        'build_group_manifest "https://example.test/training" '
+        '"cpsc_2018_extra:cpsc_extra" "georgia:georgia"'
+    )
+    result = _run_bash_env(script, tmp_path, env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip().splitlines() == [
+        "cpsc_2018_extra:cpsc_extra:g1",
+        "cpsc_2018_extra:cpsc_extra:g2",
+        "georgia:georgia:g1",
+    ]
+
+
+def test_build_group_manifest_fails_loudly_and_writes_nothing_if_any_source_fails(tmp_path, fake_listing_bin):
+    """If the SECOND source's discovery fails, the manifest must not be a
+    silently-partial list of just the first source's groups -- the caller
+    (submit_stage_challenge2021.sh) must see a clean failure and never
+    write a truncated manifest to disk."""
+    env = _listing_env(
+        fake_listing_bin,
+        cpsc_2018_extra='<html><a href="g1/">g1/</a></html>',
+        georgia="<html>no groups</html>",
+    )
+    script = (
+        'build_group_manifest "https://example.test/training" '
+        '"cpsc_2018_extra:cpsc_extra" "georgia:georgia"'
+    )
+    result = _run_bash_env(script, tmp_path, env)
+    assert result.returncode != 0
+
+
+# --- group_for_index: array index -> (source, group) mapping ---------------
+
+MANIFEST_TWO_SOURCES = [
+    "chapman_shaoxing:chapman:g1",
+    "chapman_shaoxing:chapman:g2",
+    "chapman_shaoxing:chapman:g3",
+    "cpsc_2018:cpsc:g1",
+    "cpsc_2018:cpsc:g2",
+]
+
+
+def _manifest_arg() -> str:
+    return " ".join(f'"{e}"' for e in MANIFEST_TWO_SOURCES)
+
+
+def test_group_for_index_maps_index_zero_to_the_first_entry(tmp_path):
+    result = _run_bash(f'group_for_index 0 {_manifest_arg()}', cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == "chapman_shaoxing:chapman:g1"
+
+
+def test_group_for_index_maps_the_last_index_to_the_last_entry(tmp_path):
+    """n=5 entries -> last valid index is 4."""
+    result = _run_bash(f'group_for_index 4 {_manifest_arg()}', cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == "cpsc_2018:cpsc:g2"
+
+
+def test_group_for_index_maps_the_source_boundary_correctly(tmp_path):
+    """Index 2 is chapman's LAST group; index 3 is cpsc's FIRST group --
+    the exact seam between two sources' groups in the flat manifest. An
+    off-by-one here would hand a cpsc array task chapman's group (or vice
+    versa) at the boundary."""
+    last_chapman = _run_bash(f'group_for_index 2 {_manifest_arg()}', cwd=tmp_path)
+    first_cpsc = _run_bash(f'group_for_index 3 {_manifest_arg()}', cwd=tmp_path)
+    assert last_chapman.stdout.strip() == "chapman_shaoxing:chapman:g3"
+    assert first_cpsc.stdout.strip() == "cpsc_2018:cpsc:g1"
+
+
+def test_group_for_index_out_of_range_index_fails_loudly(tmp_path):
+    result = _run_bash(f'group_for_index 5 {_manifest_arg()}', cwd=tmp_path)
+    assert result.returncode != 0, (
+        f"group_for_index must fail for an out-of-range index, got stdout={result.stdout!r}"
+    )
+    assert result.stdout.strip() == ""
+    assert "out of range" in result.stderr
+    assert "0-4" in result.stderr
+
+
+def test_group_for_index_negative_index_fails_loudly(tmp_path):
+    result = _run_bash(f'group_for_index -1 {_manifest_arg()}', cwd=tmp_path)
+    assert result.returncode != 0
+    assert result.stdout.strip() == ""
+
+
+# --- verify_hea_mat_pairing / verify_and_mark: per-group and per-source ----
+# verification sharing the SAME function at two different directory scopes.
+
+def _hea_mat_dir(tmp_path, name, n_hea, n_mat) -> Path:
+    d = tmp_path / name
+    d.mkdir()
+    for i in range(n_hea):
+        (d / f"rec{i}.hea").write_text("header")
+    for i in range(n_mat):
+        (d / f"rec{i}.mat").write_bytes(b"signal")
+    return d
+
+
+def test_verify_hea_mat_pairing_passes_when_counts_match(tmp_path):
+    d = _hea_mat_dir(tmp_path, "g1", 3, 3)
+    result = _run_bash(f'verify_hea_mat_pairing "{d}" "test/g1"', cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_verify_hea_mat_pairing_fails_on_count_mismatch(tmp_path):
+    """The exact failure mode required by this task: a group whose .hea and
+    .mat counts disagree must fail (and, per
+    test_group_with_mismatched_counts_writes_no_marker below, never reach
+    the marker)."""
+    d = _hea_mat_dir(tmp_path, "g1", 3, 2)
+    result = _run_bash(f'verify_hea_mat_pairing "{d}" "test/g1"', cwd=tmp_path)
+    assert result.returncode != 0
+    assert "3" in result.stderr and "2" in result.stderr
+
+
+def test_verify_hea_mat_pairing_fails_on_zero_hea_files(tmp_path):
+    d = tmp_path / "empty"
+    d.mkdir()
+    result = _run_bash(f'verify_hea_mat_pairing "{d}" "test/empty"', cwd=tmp_path)
+    assert result.returncode != 0
+
+
+def test_group_with_mismatched_counts_writes_no_marker(tmp_path):
+    """Drives the exact call-site pattern stage_challenge2021.sh and
+    finalize_challenge2021.sh both use (verify_and_mark) to confirm a
+    count mismatch really does block the marker, not just that the
+    underlying check function returns non-zero in isolation."""
+    d = _hea_mat_dir(tmp_path, "g1", 5, 4)
+    marker = d / ".group_complete"
+    script = f'verify_and_mark "{d}" "{marker}" "test/g1"'
+    result = _run_bash(script, cwd=tmp_path)
+    assert result.returncode != 0
+    assert not marker.exists(), "mismatched .hea/.mat counts must never leave a group marker behind"
+
+
+def test_group_with_stray_html_writes_no_marker(tmp_path):
+    """The other required failure mode: a group directory that otherwise has
+    matching .hea/.mat counts but also contains a stray .html (or
+    .html.tmp) file must fail and leave no marker -- verify_and_mark chains
+    verify_no_html_mirror after the count check for exactly this."""
+    d = _hea_mat_dir(tmp_path, "g1", 2, 2)
+    (d / "index.html.tmp").write_text("<html>partial listing")
+    marker = d / ".group_complete"
+    script = f'verify_and_mark "{d}" "{marker}" "test/g1"'
+    result = _run_bash(script, cwd=tmp_path)
+    assert result.returncode != 0
+    assert not marker.exists(), "a stray .html file must block the group marker even when counts match"
+
+
+def test_group_with_clean_matching_counts_reaches_the_marker(tmp_path):
+    """Sanity check: a genuinely clean group must not be blocked."""
+    d = _hea_mat_dir(tmp_path, "g1", 4, 4)
+    marker = d / ".group_complete"
+    script = f'verify_and_mark "{d}" "{marker}" "test/g1"'
+    result = _run_bash(script, cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert marker.exists()
+
+
+def test_verify_and_mark_at_source_level_reuses_the_same_function_as_group_level(tmp_path):
+    """verify_and_mark is called by BOTH stages -- stage_challenge2021.sh
+    scoped to one group, finalize_challenge2021.sh scoped to the whole
+    source directory aggregating over several groups. This drives it at
+    source scope, over two group subdirectories at once, to confirm the
+    SAME function handles both scopes correctly (this is the 'do not
+    duplicate verification logic between the stages' requirement made
+    concrete)."""
+    src_dir = tmp_path / "ningbo"
+    src_dir.mkdir()
+    for group, n in [("g1", 3), ("g2", 2)]:
+        gdir = src_dir / group
+        gdir.mkdir()
+        for i in range(n):
+            (gdir / f"rec{i}.hea").write_text("header")
+            (gdir / f"rec{i}.mat").write_bytes(b"signal")
+    marker = src_dir / ".staging_complete"
+    script = f'verify_and_mark "{src_dir}" "{marker}" "ningbo"'
+    result = _run_bash(script, cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert marker.exists()
+
+
+# --- group_markers_present: stage 2's precondition gate ---------------------
+
+GROUP_ENTRIES_TWO_SOURCES = [
+    "chapman_shaoxing:chapman:g1",
+    "chapman_shaoxing:chapman:g2",
+    "cpsc_2018:cpsc:g1",
+]
+
+
+def _entries_arg() -> str:
+    return " ".join(f'"{e}"' for e in GROUP_ENTRIES_TWO_SOURCES)
+
+
+def test_group_markers_present_true_when_every_group_marker_for_the_source_exists(tmp_path):
+    dest_root = tmp_path / "data"
+    (dest_root / "chapman" / "g1").mkdir(parents=True)
+    (dest_root / "chapman" / "g2").mkdir(parents=True)
+    (dest_root / "chapman" / "g1" / ".group_complete").touch()
+    (dest_root / "chapman" / "g2" / ".group_complete").touch()
+
+    script = f'group_markers_present "{dest_root}" "chapman" {_entries_arg()}'
+    result = _run_bash(script, cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_group_markers_present_false_when_one_group_marker_is_missing(tmp_path):
+    """The precondition required by this task: finalize_challenge2021.sh
+    must refuse to write a source's .staging_complete marker if ANY of
+    that source's group markers is absent -- even if only ONE of two is
+    missing."""
+    dest_root = tmp_path / "data"
+    (dest_root / "chapman" / "g1").mkdir(parents=True)
+    (dest_root / "chapman" / "g2").mkdir(parents=True)
+    (dest_root / "chapman" / "g1" / ".group_complete").touch()
+    # g2's marker is deliberately NOT created.
+
+    script = f'group_markers_present "{dest_root}" "chapman" {_entries_arg()}'
+    result = _run_bash(script, cwd=tmp_path)
+    assert result.returncode != 0
+    assert "g2" in result.stderr
+
+
+def test_group_markers_present_ignores_other_sources_entries(tmp_path):
+    """cpsc's entry in GROUP_ENTRIES_TWO_SOURCES must not be checked (and
+    must not cause a false failure) when asking about chapman."""
+    dest_root = tmp_path / "data"
+    (dest_root / "chapman" / "g1").mkdir(parents=True)
+    (dest_root / "chapman" / "g2").mkdir(parents=True)
+    (dest_root / "chapman" / "g1" / ".group_complete").touch()
+    (dest_root / "chapman" / "g2" / ".group_complete").touch()
+    # cpsc/g1's marker deliberately does not exist -- must not matter here.
+
+    script = f'group_markers_present "{dest_root}" "chapman" {_entries_arg()}'
+    result = _run_bash(script, cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr

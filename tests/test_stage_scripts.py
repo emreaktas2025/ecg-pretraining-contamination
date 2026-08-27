@@ -18,6 +18,8 @@ import pytest
 
 SLURM_DIR = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "slurm"
 CHALLENGE_SH = SLURM_DIR / "stage_challenge2021.sh"
+FINALIZE_CHALLENGE_SH = SLURM_DIR / "finalize_challenge2021.sh"
+SUBMIT_CHALLENGE_SH = SLURM_DIR / "submit_stage_challenge2021.sh"
 CODE15_SH = SLURM_DIR / "stage_code15.sh"
 LIB_CHALLENGE_SH = SLURM_DIR / "lib_challenge2021.sh"
 
@@ -25,6 +27,16 @@ LIB_CHALLENGE_SH = SLURM_DIR / "lib_challenge2021.sh"
 @pytest.fixture(scope="module")
 def challenge_text():
     return CHALLENGE_SH.read_text()
+
+
+@pytest.fixture(scope="module")
+def finalize_text():
+    return FINALIZE_CHALLENGE_SH.read_text()
+
+
+@pytest.fixture(scope="module")
+def submit_text():
+    return SUBMIT_CHALLENGE_SH.read_text()
 
 
 @pytest.fixture(scope="module")
@@ -110,12 +122,29 @@ def test_challenge_script_maps_challenge_dir_names_to_registry_keys(lib_challeng
         assert pair in lib_challenge_text
 
 
-def test_challenge_script_sources_the_shared_registry(challenge_text):
-    """SMOKE CHECK: confirms stage_challenge2021.sh actually wires up to
-    challenge_source_pairs() instead of, say, reverting to its own inline
-    literal list that could drift from what submit_stage_challenge2021.sh
-    queries for --array sizing."""
-    assert "challenge_source_pairs" in challenge_text
+def test_finalize_and_submit_scripts_source_the_shared_registry(finalize_text, submit_text):
+    """SMOKE CHECK: confirms finalize_challenge2021.sh (stage 2, which loops
+    per SOURCE) and submit_stage_challenge2021.sh (which discovers groups
+    per source) both actually wire up to challenge_source_pairs() instead
+    of, say, an inline literal list that could drift.
+
+    Per-GROUP-parallelism refactor note: stage_challenge2021.sh itself (the
+    per-(source, group) fetch task) no longer loops over
+    challenge_source_pairs() directly -- it stages exactly one (source,
+    group) per invocation, selected via the group manifest
+    (build_group_manifest/group_for_index) that submit_stage_challenge2021.sh
+    builds FROM challenge_source_pairs(). This test moved with that
+    responsibility rather than being deleted."""
+    assert "challenge_source_pairs" in finalize_text
+    assert "challenge_source_pairs" in submit_text
+
+
+def test_stage_script_sources_the_shared_lib_not_a_local_copy(challenge_text):
+    """stage_challenge2021.sh must still `source` lib_challenge2021.sh
+    (for group_for_index, verify_and_mark, etc.) rather than inlining its
+    own copies of that logic, which could silently drift from what
+    finalize_challenge2021.sh calls."""
+    assert 'source "scripts/slurm/lib_challenge2021.sh"' in challenge_text
 
 
 def _sources_array(text: str) -> str:
@@ -139,8 +168,13 @@ def test_challenge_script_excludes_the_two_out_of_scope_sources(lib_challenge_te
     assert "\nptb:" not in sources and not sources.strip().startswith("ptb:")
 
 
-def test_challenge_script_is_not_on_the_s3_mirror_so_uses_wget(challenge_text):
-    assert "physionet.org/files/challenge-2021/1.0.3/training" in challenge_text
+def test_challenge_script_is_not_on_the_s3_mirror_so_uses_wget(challenge_text, lib_challenge_text):
+    """The base URL is now the single CHALLENGE2021_BASE_URL constant in
+    lib_challenge2021.sh (both stage_challenge2021.sh's fetch and
+    submit_stage_challenge2021.sh's group discovery read it), not a literal
+    repeated in stage_challenge2021.sh's own text."""
+    assert "physionet.org/files/challenge-2021/1.0.3/training" in lib_challenge_text
+    assert "CHALLENGE2021_BASE_URL" in challenge_text
     calls = [line for line in challenge_text.splitlines() if line.strip().startswith("wget")]
     assert calls
     assert not any(line.strip().startswith("aws") for line in challenge_text.splitlines())
@@ -152,22 +186,56 @@ def test_challenge_script_wget_is_resumable(challenge_text):
     assert any("-c" in c for c in calls), "wget is not called with -c (resume)"
 
 
-def test_challenge_script_verifies_hea_mat_pairing_not_just_exit_code(challenge_text):
+def test_challenge_script_verifies_hea_mat_pairing_not_just_exit_code(challenge_text, lib_challenge_text):
+    """The actual .hea/.mat count comparison now lives in
+    lib_challenge2021.sh's verify_hea_mat_pairing (shared with
+    finalize_challenge2021.sh -- see this task's "do not duplicate
+    verification logic between the stages" requirement, and
+    tests/test_lib_challenge2021.py for real, executed coverage of it).
+    stage_challenge2021.sh itself must still call into that check (via
+    verify_and_mark), not just fetch and trust the exit code."""
     assert ".hea" in challenge_text and ".mat" in challenge_text
-    assert "hea_count" in challenge_text and "mat_count" in challenge_text
+    assert "hea_count" in lib_challenge_text and "mat_count" in lib_challenge_text
+    assert "verify_and_mark " in challenge_text or "verify_and_mark\"" in challenge_text
 
 
-def test_challenge_script_writes_a_completion_marker_only_after_verification(challenge_text):
-    lines = challenge_text.splitlines()
-    marker_idx = next(i for i, l in enumerate(lines) if "touch \"$marker\"" in l)
-    verify_idx = next(i for i, l in enumerate(lines) if "mat_count" in l and "-ne" in l)
-    assert verify_idx < marker_idx, "marker is touched before the hea/mat count check"
+def test_lib_verify_and_mark_writes_the_marker_only_after_verification(lib_challenge_text):
+    """Real behavioural coverage of this ordering lives in
+    tests/test_lib_challenge2021.py (test_group_with_mismatched_counts_writes_no_marker
+    etc.) -- this is a smoke check that verify_and_mark's own source has the
+    check BEFORE the touch, for the shared function BOTH stages call."""
+    start = lib_challenge_text.index("verify_and_mark() {")
+    end = lib_challenge_text.index("\n}", start)
+    body = lib_challenge_text[start:end].splitlines()
+    touch_idx = next(i for i, l in enumerate(body) if 'touch "$marker"' in l)
+    verify_idx = next(i for i, l in enumerate(body) if "verify_hea_mat_pairing" in l)
+    assert verify_idx < touch_idx, "marker is touched before the hea/mat count check"
 
 
-def test_challenge_script_references_ptbxl_native_csv_and_fails_without_it(challenge_text):
-    assert "PTBXL_NATIVE_CSV" in challenge_text
-    assert "/scratch/maktas2/ecgtds/data/ptbxl/ptbxl_database.csv" in challenge_text
-    assert "ptbxl_database.csv" in challenge_text
+def test_finalize_script_references_ptbxl_native_csv_and_fails_without_it(finalize_text):
+    """The PTB-XL native metadata copy moved to stage 2
+    (finalize_challenge2021.sh) -- it must happen exactly once (this job is
+    not an array) and must not be required by stage_challenge2021.sh's
+    per-group fetch task at all."""
+    assert "PTBXL_NATIVE_CSV" in finalize_text
+    assert "/scratch/maktas2/ecgtds/data/ptbxl/ptbxl_database.csv" in finalize_text
+    assert "ptbxl_database.csv" in finalize_text
+
+
+def test_stage_script_never_touches_ptbxl_native_csv(challenge_text):
+    """The per-group fetch task (stage 1) must not know about
+    PTBXL_NATIVE_CSV at all -- it fetches, verifies, and marks exactly one
+    group, regardless of source; the ptbxl-specific metadata copy is stage
+    2's job, and stage 2's job alone (see the "exactly once" requirement).
+    "ptbxl_database.csv" legitimately appears in this script's own header
+    comment (explaining what stage 2 does), so only non-comment code lines
+    are checked here -- mirrors this file's own
+    test_code15_script_exams_csv_fetch_is_gated_by_needs_fetch_not_a_bare_dash_s_check
+    pattern."""
+    code_lines = [line for line in challenge_text.splitlines()
+                 if line.strip() and not line.strip().startswith("#")]
+    assert not any("PTBXL_NATIVE_CSV" in line for line in code_lines)
+    assert not any("ptbxl_database.csv" in line for line in code_lines)
 
 
 def test_code15_script_uses_the_shard_manifest_as_source_of_truth(code15_text):
