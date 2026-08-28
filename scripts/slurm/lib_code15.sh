@@ -77,3 +77,29 @@ verify_and_mark_exams_csv() {
     fi
     return 1
 }
+
+# test_and_extract_shard_zip ZIP_PATH DEST_ROOT
+#
+# Replaces `unzip -tq` (integrity test) + `unzip -oj` (flat extraction).
+# Job 1779485 (live staging) failed with "unzip: command not found" on a
+# `preempt` node where an EARLIER run of this exact script had unzipped
+# successfully on a DIFFERENT node -- `unzip` availability varies per-node
+# on that partition, so the script cannot depend on it being there. This
+# instead runs scripts/code15_zip_ops.py through `uv run python`, i.e. the
+# SAME venv this script already requires elsewhere (h5py verification),
+# so this removes an environmental assumption rather than adding one.
+#
+# code15_zip_ops.py itself keeps DATA problems (genuinely truncated/corrupt
+# archive) and ENVIRONMENT problems (local path/permission/disk issues)
+# in separate exception branches and prints a correctly labeled, correctly
+# advised message for whichever one actually occurred -- see that file's
+# module docstring. This function does not add any error text of its own
+# on top: like verify_and_mark_shard/verify_and_mark_exams_csv, callers
+# must check ITS exit status and let the already-correct message underneath
+# stand, rather than re-guessing "corrupt, re-fetch" for every failure
+# regardless of cause (that blanket guess is the exact bug job 1779485
+# exposed).
+test_and_extract_shard_zip() {
+    local zip_path="$1" dest_root="$2"
+    uv run python "$SCRIPTS_DIR/code15_zip_ops.py" "$zip_path" "$dest_root"
+}

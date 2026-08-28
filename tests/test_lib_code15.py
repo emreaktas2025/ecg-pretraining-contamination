@@ -21,7 +21,10 @@ WRITE the marker for the same corrupt fixture `test_corrupt_shard_gets_no_marker
 below uses -- i.e. that specific test fails under the reviewer's mutation,
 confirming it discriminates.
 """
+import os
+import stat
 import subprocess
+import zipfile
 from pathlib import Path
 
 import h5py
@@ -33,10 +36,15 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 LIB = REPO_ROOT / "scripts" / "slurm" / "lib_code15.sh"
 
 
-def _run_bash(script: str, cwd: Path) -> subprocess.CompletedProcess:
-    """Runs `script` in bash after sourcing lib_code15.sh, from `cwd`."""
+def _run_bash(script: str, cwd: Path, env: dict | None = None) -> subprocess.CompletedProcess:
+    """Runs `script` in bash after sourcing lib_code15.sh, from `cwd`. `env`,
+    if given, REPLACES the subprocess environment entirely (used to shadow
+    PATH so a test can prove a real binary was never invoked, rather than
+    just asserting it wasn't -- see test_test_and_extract_shard_zip_never_
+    invokes_the_unzip_binary below)."""
     full = f'source "{LIB}"\n{script}\n'
-    return subprocess.run(["bash", "-c", full], cwd=cwd, capture_output=True, text=True, check=False)
+    return subprocess.run(["bash", "-c", full], cwd=cwd, capture_output=True, text=True,
+                           check=False, env=env)
 
 
 # --- needs_fetch: pure decision logic, no network, no filesystem writes ----
@@ -337,3 +345,149 @@ def test_lib_is_not_meant_to_be_executed_directly_only_sourced():
     harmful and exit 0 (it only defines functions)."""
     result = subprocess.run(["bash", str(LIB)], capture_output=True, text=True, check=False)
     assert result.returncode == 0
+
+
+# --- test_and_extract_shard_zip: real zipfile-backed integrity test + flat
+# extraction, replacing `unzip -tq` / `unzip -oj` ---------------------------
+#
+# Job 1779485 (live staging) failed with "unzip: command not found" on a
+# `preempt` node -- an EARLIER run of stage_code15.sh had unzipped
+# successfully on a DIFFERENT node in the same partition, so availability
+# varies per-node and the script cannot depend on it. The old error message
+# also reported this as "truncated/corrupt" and told the operator to
+# `wget -c` a fresh 2.67 GB download, which is actively wrong advice for a
+# missing tool. These tests drive the REAL replacement
+# (test_and_extract_shard_zip -> scripts/code15_zip_ops.py) exactly the way
+# tests/test_code15_verifiers.py drives verify_code15_shard.py: real
+# fixture files, real function calls, real marker/exit-status assertions.
+
+ZIP_MEMBER = "exams_part0.hdf5"
+
+
+def _valid_shard_zip(tmp_path: Path, content: bytes = b"tracing bytes",
+                      member_name: str = ZIP_MEMBER, filename: str = "shard.zip") -> Path:
+    path = tmp_path / filename
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr(zipfile.ZipInfo(member_name), content, compress_type=zipfile.ZIP_STORED)
+    return path
+
+
+def _corrupt_crc_shard_zip(tmp_path: Path, member_name: str = ZIP_MEMBER) -> Path:
+    """A structurally valid zip with one byte flipped inside a STORED
+    member's data -- breaks that member's CRC32 without touching any
+    length/offset elsewhere, reproducing real bit-rot/transfer corruption
+    without needing an actual truncated multi-GB download."""
+    content = b"HDF5-ish-binary-content" * 100
+    path = _valid_shard_zip(tmp_path, content=content, member_name=member_name,
+                             filename="corrupt.zip")
+    raw = bytearray(path.read_bytes())
+    idx = raw.find(content[:20])
+    assert idx != -1, "test setup: could not locate stored member bytes to corrupt"
+    raw[idx + 5] ^= 0xFF
+    path.write_bytes(bytes(raw))
+    return path
+
+
+def test_corrupt_zip_is_detected_reports_data_problem_and_leaves_no_marker(tmp_path):
+    """The direct regression target for job 1779485: a genuinely corrupt
+    zip (real CRC failure, not a missing tool) must be caught, reported as
+    a DATA problem (not the old blanket wording), and the pipeline must
+    never reach the point of writing a completion marker for it -- mirrors
+    the existing verify_and_mark_shard corrupt-fixture tests above."""
+    zip_path = _corrupt_crc_shard_zip(tmp_path)
+    dest_root = tmp_path / "dest"
+    dest_root.mkdir()
+    marker = tmp_path / ".staged_exams_part0.hdf5"
+
+    result = _run_bash(f'test_and_extract_shard_zip "{zip_path}" "{dest_root}"', cwd=REPO_ROOT)
+
+    assert result.returncode != 0
+    assert "DATA problem" in result.stdout + result.stderr
+    assert "corrupt" in (result.stdout + result.stderr).lower()
+    assert not (dest_root / ZIP_MEMBER).exists(), "a failed integrity test must extract nothing"
+
+    # Faithful to stage_code15.sh's real control flow: extraction failure
+    # means verify_and_mark_shard (the actual marker-writer) is never even
+    # called, so the marker cannot exist. Confirm this end-to-end: calling
+    # it anyway against the (never-extracted) hdf5 path also fails and
+    # still writes no marker, closing the loop stage_code15.sh relies on.
+    assert not marker.exists()
+    verify_result = _run_bash(
+        f'verify_and_mark_shard "{dest_root / ZIP_MEMBER}" "{tmp_path / "exams.csv"}" '
+        f'"{ZIP_MEMBER}" "{marker}"', cwd=REPO_ROOT)
+    assert verify_result.returncode != 0
+    assert not marker.exists()
+
+
+def test_valid_zip_extracts_flat_even_from_a_nested_member(tmp_path):
+    """exams.csv's trace_file values are bare names (e.g. exams_part0.hdf5)
+    and the loader resolves shards as spec.root / trace_file, so a member
+    stored under an internal archive directory must still land flat at
+    dest_root/basename -- the exact behavior `unzip -oj` provided that a
+    naive zipfile.extractall() would NOT (it preserves internal paths)."""
+    content = b"tracing bytes for a nested member"
+    zip_path = tmp_path / "nested_shard.zip"
+    with zipfile.ZipFile(zip_path, "w") as zf:
+        zf.writestr(f"some/nested/path/{ZIP_MEMBER}", content)
+    dest_root = tmp_path / "dest"
+    dest_root.mkdir()
+
+    result = _run_bash(f'test_and_extract_shard_zip "{zip_path}" "{dest_root}"', cwd=REPO_ROOT)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    flat_path = dest_root / ZIP_MEMBER
+    assert flat_path.is_file(), "member must land flat at dest_root/basename"
+    assert flat_path.read_bytes() == content
+    assert not (dest_root / "some").exists(), "no internal archive directory structure allowed"
+
+
+@pytest.mark.parametrize("member_name", ["../escaped.hdf5", "/etc/escaped.hdf5"])
+def test_dotdot_or_absolute_member_is_rejected_not_extracted_anywhere(tmp_path, member_name):
+    zip_path = tmp_path / "malicious.zip"
+    with zipfile.ZipFile(zip_path, "w") as zf:
+        zf.writestr(member_name, b"malicious content")
+    dest_root = tmp_path / "dest"
+    dest_root.mkdir()
+
+    result = _run_bash(f'test_and_extract_shard_zip "{zip_path}" "{dest_root}"', cwd=REPO_ROOT)
+
+    assert result.returncode != 0
+    assert "DATA problem" in result.stdout + result.stderr
+    assert not (tmp_path / "escaped.hdf5").exists(), (
+        "a '..'/absolute member must never escape dest_root into its parent"
+    )
+    assert list(dest_root.iterdir()) == [], "a rejected archive must leave dest_root empty"
+
+
+def test_test_and_extract_shard_zip_never_invokes_the_unzip_binary(tmp_path):
+    """Drives the REAL code path rather than grepping stage_code15.sh's
+    text for the string 'unzip': puts a decoy `unzip` executable first on
+    PATH that, if ever invoked, writes a sentinel file and fails loudly.
+    A valid zip must still extract successfully AND the sentinel must never
+    appear -- proving at runtime, not by inspection, that the fix in
+    scripts/code15_zip_ops.py never shells out to `unzip`."""
+    decoy_bin = tmp_path / "decoy_bin"
+    decoy_bin.mkdir()
+    sentinel = tmp_path / "unzip_was_called"
+    decoy_unzip = decoy_bin / "unzip"
+    decoy_unzip.write_text(
+        f'#!/bin/bash\necho "unzip invoked with: $*" > "{sentinel}"\nexit 1\n'
+    )
+    decoy_unzip.chmod(decoy_unzip.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+
+    zip_path = _valid_shard_zip(tmp_path)
+    dest_root = tmp_path / "dest"
+    dest_root.mkdir()
+
+    env = dict(os.environ)
+    env["PATH"] = f"{decoy_bin}{os.pathsep}{env.get('PATH', '')}"
+
+    result = _run_bash(f'test_and_extract_shard_zip "{zip_path}" "{dest_root}"',
+                        cwd=REPO_ROOT, env=env)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (dest_root / ZIP_MEMBER).is_file()
+    assert not sentinel.exists(), (
+        "the decoy `unzip` on PATH was invoked -- test_and_extract_shard_zip "
+        "still shells out to unzip instead of using stdlib zipfile"
+    )

@@ -7,6 +7,7 @@ conditions each one accepts/rejects.
 """
 import importlib.util
 import pathlib
+import zipfile
 
 import h5py
 import numpy as np
@@ -26,6 +27,7 @@ def _load(name: str, filename: str):
 
 verify_code15_shard = _load("verify_code15_shard", "verify_code15_shard.py")
 verify_code15_exams_csv = _load("verify_code15_exams_csv", "verify_code15_exams_csv.py")
+code15_zip_ops = _load("code15_zip_ops", "code15_zip_ops.py")
 
 
 # --- verify_code15_shard.verify_shard ---------------------------------------
@@ -213,3 +215,141 @@ def test_verify_exams_csv_cli_exits_nonzero_on_truncation(tmp_path):
     finally:
         sys.argv = old_argv
     assert exc.value.code != 0
+
+
+# --- code15_zip_ops: stdlib zipfile replacement for `unzip -t` / `unzip -oj`
+#
+# Job 1779485 (live staging) failed with "unzip: command not found" on a
+# `preempt` node -- unzip availability varies per-node on that partition,
+# and the earlier "truncated/corrupt, wget -c will resume" message was
+# wrong: the archive was fine, the TOOL was missing. This module removes
+# the `unzip` dependency (stdlib `zipfile` is guaranteed present in the
+# project's own venv) and keeps genuine DATA problems (bad CRC, unsafe
+# member) separate from ENVIRONMENT problems (can't open/write the path).
+
+MEMBER_NAME = "exams_part0.hdf5"
+
+
+def _valid_zip(tmp_path, content: bytes = b"not really hdf5 but that's fine here",
+               member_name: str = MEMBER_NAME, filename: str = "shard.zip") -> pathlib.Path:
+    path = tmp_path / filename
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr(zipfile.ZipInfo(member_name), content, compress_type=zipfile.ZIP_STORED)
+    return path
+
+
+def _corrupt_crc_zip(tmp_path, member_name: str = MEMBER_NAME) -> pathlib.Path:
+    """A real zip, structurally intact, but with one byte flipped inside a
+    STORED (uncompressed) member's data -- this breaks that member's CRC32
+    without changing any length/offset elsewhere in the file, i.e. exactly
+    the shape of real bit-rot/transfer corruption `unzip -t` was there to
+    catch, reproduced without needing an actual truncated 2.67 GB download."""
+    content = b"HDF5-ish-binary-content" * 100
+    path = _valid_zip(tmp_path, content=content, member_name=member_name,
+                       filename="corrupt.zip")
+    raw = bytearray(path.read_bytes())
+    idx = raw.find(content[:20])
+    assert idx != -1, "test setup: could not locate stored member bytes to corrupt"
+    raw[idx + 5] ^= 0xFF
+    path.write_bytes(bytes(raw))
+    return path
+
+
+def test_test_integrity_accepts_a_valid_zip(tmp_path):
+    path = _valid_zip(tmp_path)
+    code15_zip_ops.test_integrity(str(path))   # must not raise
+
+
+def test_test_integrity_rejects_a_genuinely_corrupt_zip(tmp_path):
+    """The direct regression target: a real CRC failure must be caught and
+    reported as a DATA problem (member name + 'corrupt'), not silently
+    accepted and not reported as anything environmental."""
+    path = _corrupt_crc_zip(tmp_path)
+    with pytest.raises(ValueError, match=r"CRC check"):
+        code15_zip_ops.test_integrity(str(path))
+
+
+def test_extract_flat_places_a_nested_member_at_dest_root_by_basename(tmp_path):
+    """exams.csv's trace_file values are bare names like exams_part0.hdf5,
+    and load_code15 resolves shards as spec.root / trace_file -- so a
+    member stored under an internal directory in the archive must still
+    land flat at dest_root/basename, not dest_root/nested/dir/basename."""
+    content = b"tracing bytes"
+    src = tmp_path / "nested.zip"
+    with zipfile.ZipFile(src, "w") as zf:
+        zf.writestr("nested/dir/exams_part0.hdf5", content)
+    dest_root = tmp_path / "dest"
+    dest_root.mkdir()
+
+    written = code15_zip_ops.extract_flat(str(src), str(dest_root))
+
+    assert written == ["exams_part0.hdf5"]
+    flat_path = dest_root / "exams_part0.hdf5"
+    assert flat_path.is_file()
+    assert flat_path.read_bytes() == content
+    assert not (dest_root / "nested").exists(), (
+        "extraction must be FLAT -- no internal archive directory structure "
+        "may be recreated under dest_root"
+    )
+
+
+def test_extract_flat_rejects_a_dotdot_member_without_escaping(tmp_path):
+    src = tmp_path / "evil.zip"
+    with zipfile.ZipFile(src, "w") as zf:
+        zf.writestr("../evil.hdf5", b"malicious")
+    dest_root = tmp_path / "dest"
+    dest_root.mkdir()
+
+    with pytest.raises(code15_zip_ops.UnsafeArchiveMember, match=r"\.\."):
+        code15_zip_ops.extract_flat(str(src), str(dest_root))
+
+    assert not (tmp_path / "evil.hdf5").exists(), (
+        "a '..' member must be rejected outright, not extracted anywhere "
+        "-- including escaping dest_root into its parent"
+    )
+    assert list(dest_root.iterdir()) == [], "nothing should be written into dest_root either"
+
+
+def test_extract_flat_rejects_an_absolute_path_member_without_escaping(tmp_path):
+    src = tmp_path / "evil_abs.zip"
+    with zipfile.ZipFile(src, "w") as zf:
+        zf.writestr("/etc/evil.hdf5", b"malicious")
+    dest_root = tmp_path / "dest"
+    dest_root.mkdir()
+
+    with pytest.raises(code15_zip_ops.UnsafeArchiveMember, match="absolute"):
+        code15_zip_ops.extract_flat(str(src), str(dest_root))
+
+    assert not pathlib.Path("/etc/evil.hdf5").exists()
+    assert list(dest_root.iterdir()) == []
+
+
+def test_zip_ops_cli_reports_data_problem_for_corrupt_zip(tmp_path):
+    path = _corrupt_crc_zip(tmp_path)
+    dest_root = tmp_path / "dest"
+    dest_root.mkdir()
+    import sys
+    old_argv = sys.argv
+    try:
+        sys.argv = ["code15_zip_ops.py", str(path), str(dest_root)]
+        with pytest.raises(SystemExit) as exc:
+            code15_zip_ops.main()
+    finally:
+        sys.argv = old_argv
+    assert exc.value.code != 0
+    assert "DATA problem" in str(exc.value.code)
+    assert list(dest_root.iterdir()) == [], "a failed integrity test must extract nothing"
+
+
+def test_zip_ops_cli_succeeds_for_a_valid_zip(tmp_path):
+    path = _valid_zip(tmp_path)
+    dest_root = tmp_path / "dest"
+    dest_root.mkdir()
+    import sys
+    old_argv = sys.argv
+    try:
+        sys.argv = ["code15_zip_ops.py", str(path), str(dest_root)]
+        code15_zip_ops.main()   # must not raise
+    finally:
+        sys.argv = old_argv
+    assert (dest_root / MEMBER_NAME).is_file()

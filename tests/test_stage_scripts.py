@@ -254,11 +254,30 @@ def test_code15_script_wget_is_resumable(code15_text):
     assert all("-c" in c for c in calls if "wget -" in c)
 
 
-def test_code15_script_verifies_zip_integrity_before_extracting(code15_text):
-    lines = code15_text.splitlines()
-    test_idx = next(i for i, l in enumerate(lines) if "unzip -tq" in l)
-    extract_idx = next(i for i, l in enumerate(lines) if l.strip().startswith("unzip -oj"))
-    assert test_idx < extract_idx, "extraction must not happen before the integrity test"
+def test_code15_script_never_shells_out_to_unzip(code15_text):
+    """`unzip` is not reliably available on every `preempt` node -- job
+    1779485 failed live with "unzip: command not found" on a node where an
+    EARLIER run of this exact script had unzipped successfully on a
+    DIFFERENT node, and the script's own error message then misreported
+    the (perfectly intact) archive as truncated/corrupt. stage_code15.sh
+    now delegates zip-integrity-testing AND flat extraction to a single
+    call to test_and_extract_shard_zip (scripts/slurm/lib_code15.sh ->
+    scripts/code15_zip_ops.py), which uses only the stdlib `zipfile`
+    module -- guaranteed present in the project's own venv, unlike
+    `unzip`. This is a text assertion (see module docstring for why: no
+    live cluster to run the script on); the REAL behavioural proof that
+    the code path never invokes `unzip` -- a decoy `unzip` on PATH that
+    fails loudly if called -- lives in
+    tests/test_lib_code15.py::test_test_and_extract_shard_zip_never_invokes_the_unzip_binary,
+    along with real tests-before-extracts, real corrupt/nested/malicious
+    zip fixtures, and real marker-withholding coverage for
+    test_and_extract_shard_zip itself."""
+    non_comment_lines = [l for l in code15_text.splitlines() if not l.strip().startswith("#")]
+    assert not any("unzip" in l for l in non_comment_lines), (
+        "stage_code15.sh must not invoke unzip anywhere outside its own "
+        "explanatory comments"
+    )
+    assert "test_and_extract_shard_zip" in code15_text
 
 
 def test_code15_script_sources_lib_code15_and_uses_its_verify_and_mark_functions(code15_text):

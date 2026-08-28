@@ -20,8 +20,13 @@
 #     forever. Gating on a marker that is written ONLY after verification
 #     passes is what makes a truncated download self-heal on rerun.
 #   - `wget -c` resumes a partial file rather than restarting it.
-#   - `unzip -t` verifies shard-zip integrity BEFORE extraction ever
-#     touches the destination.
+#   - shard-zip integrity is verified with Python's stdlib `zipfile`
+#     BEFORE extraction ever touches the destination (`unzip` is not
+#     reliably present on every `preempt` node -- job 1779485 failed with
+#     "unzip: command not found" on a node where an EARLIER run of this
+#     exact script had unzipped successfully on a DIFFERENT node; see
+#     scripts/code15_zip_ops.py and lib_code15.sh's
+#     test_and_extract_shard_zip).
 #   - `verify_and_mark_shard`/`verify_and_mark_exams_csv` run the real
 #     content check -- for a shard: h5py open, exam_id/tracings length
 #     agreement, no duplicate exam_id, and every exams.csv-referenced
@@ -167,15 +172,14 @@ for i in "${!HDF5_NAMES[@]}"; do
     echo "[$hdf5] fetching $zip (~2.67 GB)..."
     wget -c "${WGET_HSTS_ARGS[@]}" -O "$zip_path" "$ZENODO_BASE/$zip?download=1"
 
-    echo "[$hdf5] testing archive integrity..."
-    if ! unzip -tq "$zip_path"; then
-        echo "error: $zip_path failed 'unzip -t' (truncated/corrupt) --" \
-             "rerun this script, wget -c will resume the download" >&2
+    echo "[$hdf5] testing archive integrity and extracting flat into $DEST_ROOT ..."
+    if ! test_and_extract_shard_zip "$zip_path" "$DEST_ROOT"; then
+        echo "error: staging $hdf5 from $zip_path failed -- see the" \
+             "DATA/ENVIRONMENT diagnosis printed above for the actual" \
+             "cause; only re-run with a fresh download if that message" \
+             "says the archive itself is the problem" >&2
         exit 1
     fi
-
-    echo "[$hdf5] extracting flat into $DEST_ROOT ..."
-    unzip -oj "$zip_path" -d "$DEST_ROOT" >/dev/null
 
     if [ ! -f "$hdf5_path" ]; then
         echo "error: expected $hdf5_path after extracting $zip_path, but" \
