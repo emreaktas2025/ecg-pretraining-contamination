@@ -1,10 +1,44 @@
 #!/bin/bash
 # Submits scripts/slurm/embed.sbatch with --array sized to the CURRENT
 # registry (MODELS x DATASETS), so the array can never silently desynchronise
-# from the registry it indexes (Controller Ruling R2). Extra arguments are
-# forwarded to `sbatch`.
+# from the registry it indexes (Controller Ruling R2).
+#
+# Extra arguments (e.g. `-o/--output`, `--mem`, `--time`, `--export`) are
+# forwarded to `sbatch` itself -- NOT to the job script -- so they must be
+# placed BEFORE the script path on sbatch's own command line; anything after
+# the script path is passed to embed.sbatch as its own argv instead and
+# never reaches sbatch's option parser. They're placed after the --array and
+# --output defaults this script sets and before `embed.sbatch`, so a
+# user-supplied `-o`/`--output`/etc. here overrides this script's default
+# (sbatch keeps the last value given for a repeated option).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+
+# Controller Ruling R24 (see embed.sbatch and
+# ecgcontam.datasets.registry): there is no cluster-wide directory writable
+# by every account. Required here too, not just inside embed.sbatch,
+# because #SBATCH directives (including --output) are parsed by `sbatch`
+# itself at SUBMISSION time, before any line of embed.sbatch's own shell
+# runs -- embed.sbatch cannot compute a /scratch-rooted default log path at
+# job start, so this script supplies one at submit time instead.
+if [ -z "${ECGCONTAM_RESULTS:-}" ]; then
+    echo "error: ECGCONTAM_RESULTS is unset. embed.sbatch writes its" \
+         "embeddings/prepared signals there, and this script uses it to" \
+         "compute a default --output log path -- there is no safe" \
+         "cluster-wide default; set it before submitting, e.g." \
+         "export ECGCONTAM_RESULTS=/scratch/\$USER/ecgcontam/results" >&2
+    exit 1
+fi
+case "$ECGCONTAM_RESULTS" in
+    "$HOME"|"$HOME"/*)
+        echo "error: ECGCONTAM_RESULTS=$ECGCONTAM_RESULTS is under \$HOME;" \
+             "spec section 9 requires all data under /scratch" >&2
+        exit 1
+        ;;
+esac
+
+LOG_DIR="$ECGCONTAM_RESULTS/logs"
+mkdir -p "$LOG_DIR"
 
 N=$(uv run python -c "
 from ecgcontam.models.registry import MODELS
@@ -18,4 +52,6 @@ if [ "$N" -lt 1 ]; then
 fi
 
 echo "submitting embed.sbatch with --array=0-$((N - 1)) ($N model x dataset pairs)"
-sbatch --array="0-$((N - 1))" scripts/slurm/embed.sbatch "$@"
+echo "default logs: $LOG_DIR/embed_%A_%a.out (override with -o/--output)"
+sbatch --array="0-$((N - 1))" --output="$LOG_DIR/embed_%A_%a.out" "$@" \
+    scripts/slurm/embed.sbatch
