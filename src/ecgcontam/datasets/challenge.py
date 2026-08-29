@@ -7,7 +7,7 @@ import wfdb
 from ..labels import snomed_to_vector
 from ..preprocess import prepare
 from .ptbxl_meta import parse_challenge_ptbxl_stem
-from .registry import Batch, DatasetSpec
+from .registry import Batch, DatasetSpec, drop_non_finite_records
 
 logger = logging.getLogger(__name__)
 
@@ -139,6 +139,17 @@ def load_challenge(spec: DatasetSpec, fs_out: int, seconds: int,
         else:
             # No patient identifier in Challenge headers -> each record is its own patient.
             pids.append(f"{spec.name}:{path.stem}")
+
+    # Controller Ruling R26a: drop any record whose prepared signal is not
+    # entirely finite (see `registry.drop_non_finite_records`'s docstring --
+    # a handful of NaN raw samples poisons the whole prepared signal, and
+    # from there every dimension of every model's embedding). `paths` is
+    # already index-aligned with `signals`/`labels`/`pids` at this point (one
+    # entry per path, appended in the same loop), so record stems make a
+    # faithful, reproducible log identifier.
+    record_ids = [path.stem for path in paths]
+    signals, labels, pids = drop_non_finite_records(signals, labels, pids, record_ids, spec.name)
+
     empty = np.zeros((0, 12, fs_out * seconds), np.float32)
     return Batch(
         signals=np.stack(signals) if signals else empty,

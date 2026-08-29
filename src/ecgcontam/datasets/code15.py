@@ -5,7 +5,7 @@ import pandas as pd
 
 from ..labels import CLASSES
 from ..preprocess import STANDARD_LEADS, prepare
-from .registry import Batch, DatasetSpec
+from .registry import Batch, DatasetSpec, drop_non_finite_records
 
 # exams.csv ships one boolean column per abnormality; these are its native names.
 CODE15_COLUMNS = {"1dAVb": "1dAVb", "RBBB": "RBBB", "LBBB": "LBBB",
@@ -62,13 +62,31 @@ def load_code15(spec: DatasetSpec, fs_out: int, seconds: int,
         missing = [int(e) for e in exams["exam_id"] if int(e) not in by_id]
         if missing:
             raise KeyError(f"exam_id(s) {missing} in exams.csv were not found in any shard")
-        signals = np.stack([by_id[int(e)] for e in exams["exam_id"]])   # exams ROW order
+
+        # Controller Ruling R26a: drop any record whose prepared signal is
+        # not entirely finite (see `registry.drop_non_finite_records`'s
+        # docstring). Built as plain lists, all in `exams` ROW order (the
+        # same order `labels`/patient ids below are keyed by), so the drop
+        # keeps signals/labels/patient_ids index-aligned exactly the way
+        # Controller Ruling R5's shard-order fix already requires.
+        signal_list = [by_id[int(e)] for e in exams["exam_id"]]   # exams ROW order
+        label_list = list(labels)
+        pid_list = [f"code15:{p}" for p in exams["patient_id"]]
+        record_ids = [int(e) for e in exams["exam_id"]]
+
+        signal_list, label_list, pid_list = drop_non_finite_records(
+            signal_list, label_list, pid_list, record_ids, spec.name)
+
+        signals = np.stack(signal_list) if signal_list else empty
+        labels = np.stack(label_list) if label_list else np.zeros((0, 6), np.float32)
+        patient_ids = np.array(pid_list, dtype=object)
     else:
         signals = empty
+        patient_ids = np.array([], dtype=object)
 
     return Batch(
         signals=signals,
         labels=labels,
-        patient_ids=np.array([f"code15:{p}" for p in exams["patient_id"]], dtype=object),
+        patient_ids=patient_ids,
         dataset=spec.name,
     )

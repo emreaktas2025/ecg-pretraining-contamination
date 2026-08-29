@@ -135,8 +135,10 @@ def main() -> None:
 
     print("[4b] end-to-end determinism through the pipeline's own "
           "extract_embeddings, same signals, twice:")
-    emb_a = extract_embeddings(model, spec, signals, batch_size=2, device=args.device)
-    emb_b = extract_embeddings(model, spec, signals, batch_size=2, device=args.device)
+    emb_a = extract_embeddings(model, spec, signals, dataset="verify_ecgfm_diagnostic",
+                               batch_size=2, device=args.device)
+    emb_b = extract_embeddings(model, spec, signals, dataset="verify_ecgfm_diagnostic",
+                               batch_size=2, device=args.device)
     if not np.array_equal(emb_a, emb_b):
         sys.exit(
             "FAIL: extract_embeddings is not deterministic across repeated "

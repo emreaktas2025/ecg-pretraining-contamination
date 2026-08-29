@@ -31,12 +31,15 @@ and loading cannot silently diverge the way the old hardcoded `SCRATCH`
 constant (paired with each script's own, differently-defaulted override)
 let them.
 """
+import logging
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 DATA_ENV_VAR = "ECGCONTAM_DATA"
 
@@ -74,6 +77,92 @@ class Batch:
     labels: np.ndarray         # (n, 6)     float32
     patient_ids: np.ndarray    # (n,)       str
     dataset: str
+
+
+# Controller Ruling R26a: a handful of raw source-signal samples being NaN
+# (measured: 33/60000 samples in georgia/E04603, 60/60000 in ningbo/JS10765
+# -- never a full lead, never a full record) propagates through resampling
+# and poisons the ENTIRE prepared (12, t) signal for that record, which then
+# poisons every dimension of that record's embedding regardless of model
+# (verified: randomly-initialised encoders reproduce the identical NaN rows
+# as trained ones, which rules out the models -- this is a raw-signal defect
+# caught here, at load time, before it ever reaches a model). Same
+# drop-then-log-then-threshold-guard shape as
+# `challenge._drop_unmappable_ptbxl_records` (Controller Ruling R25): dropping
+# rather than imputing is deliberate -- 0.02% measured across the whole
+# corpus is immaterial, and imputation is a preprocessing choice a reviewer
+# could challenge. Guarded by the SAME 1% threshold as the PTB-XL drop.
+_NON_FINITE_DROP_THRESHOLD = 0.01
+_NON_FINITE_LOG_SAMPLE = 20
+
+
+def drop_non_finite_records(
+    signals: list[np.ndarray],
+    labels: list[np.ndarray],
+    patient_ids: list[str],
+    record_ids: list,
+    dataset_name: str,
+) -> tuple[list[np.ndarray], list[np.ndarray], list[str]]:
+    """Drop any record whose PREPARED signal is not entirely finite
+    (Controller Ruling R26a), shared by every loader (`load_challenge`,
+    `load_code15`) so the guard cannot be skipped by adding a new one.
+
+    `signals`, `labels`, `patient_ids`, and `record_ids` must already be
+    index-aligned -- one entry per record, in the same order -- and the
+    returned `signals`/`labels`/`patient_ids` lists stay aligned by position
+    across the drop (callers must not re-sort or re-key them afterwards).
+    `record_ids` exists only for logging (e.g. a WFDB record stem, or a
+    CODE-15% exam_id) and is not itself returned.
+
+    Checking the PREPARED signal (post reorder/resample/crop), not the raw
+    per-lead source, is deliberate: a NaN confined to one or two leads of the
+    raw signal is what is actually observed, but `resample_poly`'s FIR
+    filtering spreads a NaN sample across every sample of the lead(s) it
+    touches, and downstream models mix leads together -- checking anywhere
+    upstream of the fully-prepared signal would miss records that still go
+    on to poison every embedding dimension.
+
+    Mirrors `challenge._drop_unmappable_ptbxl_records`'s structure exactly:
+    a fraction of the batch being non-finite above
+    `_NON_FINITE_DROP_THRESHOLD` is the signature of a wholesale failure
+    (e.g. a broken staging run or preprocessing regression), not a handful
+    of legitimately corrupted raw samples -- that raises loudly, naming the
+    dataset and the fraction, instead of silently dropping and returning a
+    near-empty (or empty) dataset. Below threshold, the drop is logged at
+    INFO with a bounded sample of the affected record ids so it is visible
+    and reproducible rather than invisible.
+    """
+    n = len(signals)
+    dropped = [i for i, sig in enumerate(signals) if not np.isfinite(sig).all()]
+    if not dropped:
+        return signals, labels, patient_ids
+
+    fraction = len(dropped) / n
+    if fraction > _NON_FINITE_DROP_THRESHOLD:
+        raise ValueError(
+            f"dataset {dataset_name!r}: {len(dropped)}/{n} ({fraction:.1%}) "
+            f"records have a non-finite (NaN/Inf) prepared signal -- exceeds "
+            f"the {_NON_FINITE_DROP_THRESHOLD:.0%} drop threshold (Controller "
+            f"Ruling R26). That ratio is the signature of a wholesale "
+            f"corruption (e.g. a broken staging run), not a handful of "
+            f"legitimately corrupted raw samples; refusing to silently drop "
+            f"this many and yield a near-empty dataset. Fix the upstream data "
+            f"rather than raising the threshold."
+        )
+
+    sample = [record_ids[i] for i in dropped[:_NON_FINITE_LOG_SAMPLE]]
+    more = (f", plus {len(dropped) - len(sample)} more"
+            if len(dropped) > len(sample) else "")
+    logger.info(
+        "dataset %r: dropping %d/%d (%.3f%%) record(s) with a non-finite "
+        "(NaN/Inf) prepared signal; sample record id(s): %s%s",
+        dataset_name, len(dropped), n, fraction * 100, sample, more,
+    )
+    dropped_set = set(dropped)
+    kept = [i for i in range(n) if i not in dropped_set]
+    return ([signals[i] for i in kept],
+            [labels[i] for i in kept],
+            [patient_ids[i] for i in kept])
 
 
 # (path fragment under data_root(), patient_ids_available, native_fs) --

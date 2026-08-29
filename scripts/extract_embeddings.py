@@ -62,7 +62,7 @@ def main() -> None:
     spec, dspec = MODELS[args.model], DATASETS[args.dataset]
     batch = _load_batch(dspec, spec, args.limit)
     model = load_model(spec, random_init=args.random_init)
-    emb = extract_embeddings(model, spec, batch.signals,
+    emb = extract_embeddings(model, spec, batch.signals, dataset=batch.dataset,
                              batch_size=args.batch_size, device=args.device)
 
     tag = f"{args.model}{'_randinit' if args.random_init else ''}/{args.dataset}"

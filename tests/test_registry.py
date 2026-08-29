@@ -278,7 +278,7 @@ def test_extract_embeddings_calls_ecg_fm_with_source_kwarg_and_hubert_positional
 
     sig = np.random.randn(2, 12, 10).astype(np.float32)
 
-    extract_embeddings(RecordingModel(), ECG_FM_SPEC, sig, batch_size=2, device="cpu")
+    extract_embeddings(RecordingModel(), ECG_FM_SPEC, sig, dataset="stub", batch_size=2, device="cpu")
     args, kwargs = calls[-1]
     assert args == (), "ecg_fm must be called with source=, not positionally"
     assert set(kwargs) == {"source", "mask", "features_only"}, (
@@ -292,7 +292,7 @@ def test_extract_embeddings_calls_ecg_fm_with_source_kwarg_and_hubert_positional
     calls.clear()
     hubert_flat_spec = ModelSpec("hubert_ecg", "x", native_fs=100, seconds=5,
                                  embed_dim=8, flatten_leads=True, forward_kwarg=None)
-    extract_embeddings(RecordingModel(), hubert_flat_spec, sig, batch_size=2, device="cpu")
+    extract_embeddings(RecordingModel(), hubert_flat_spec, sig, dataset="stub", batch_size=2, device="cpu")
     args, kwargs = calls[-1]
     assert kwargs == {}, "hubert_ecg must be called positionally, not with a kwarg"
     assert len(args) == 1
