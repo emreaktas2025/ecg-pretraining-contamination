@@ -127,8 +127,16 @@ non-disclosure as a transparency result.
 
 ### E2 — Held-out vs. in-corpus performance *(H100; 3 days)*
 Frozen-embedding linear probes for each model on each dataset, in the §3.2 six-class space.
-Compare against a supervised `xresnet1d101` baseline trained per-dataset. Partition results
+Compare against a supervised baseline trained per-dataset. Partition results
 by the E1 map.
+
+**Baseline (amended 2026-08-29, R27).** The baseline is `SmallResNet1d`, a small,
+deliberately ordinary CNN — NOT `xresnet1d101` as an earlier draft of this section said.
+Task 8 specified an ordinary, untuned reference on purpose: its job is to be plain and
+reproducible, and section 7's objection table already committed to reporting it per
+dataset so readers can compare against published numbers. The estimand is a DIFFERENCE
+of advantages, so a uniformly weaker baseline largely cancels between the arms — but the
+paper must describe what actually ran, and reviewers will ask.
 
 **Models (checkpoints confirmed available 2026-08-26):**
 
