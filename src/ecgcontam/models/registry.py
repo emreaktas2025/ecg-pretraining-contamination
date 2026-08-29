@@ -52,6 +52,7 @@ for the regression guard.
 """
 import os
 import pathlib
+import re
 from dataclasses import dataclass
 
 import numpy as np
@@ -118,61 +119,312 @@ MODELS: dict[str, ModelSpec] = {
 }
 
 
-def _reinit_ecg_fm_random_init(model: torch.nn.Module) -> torch.nn.Module:
-    """Best-effort genuine reinit for ECG-FM's random-init negative control.
+_WEIGHT_NORM_PARAMETRIZATION_RE = re.compile(
+    r"^(?P<group>(?:.*\.)?parametrizations\.[^.]+)\.(?P<part>original0|original1)$"
+)
+
+
+def _weight_norm_group_key(name: str) -> str | None:
+    """If `name` is one half of a `torch.nn.utils.parametrize` weight-norm
+    pair (`...parametrizations.<pname>.original0` is the magnitude `g`,
+    `...parametrizations.<pname>.original1` is the direction `v`, decomposed
+    as weight = g * v / ||v||), return the shared key identifying the pair.
+    Otherwise return None. Structural (regex on the standard parametrize
+    naming scheme), not a hardcoded list of module paths, so it matches
+    conv_pos's tensors without naming them and would also match any other
+    weight-norm-wrapped module fairseq_signals adds later.
+    """
+    m = _WEIGHT_NORM_PARAMETRIZATION_RE.match(name)
+    return m.group("group") if m else None
+
+
+def _reinit_weight_norm_pair(g: torch.nn.Parameter, v: torch.nn.Parameter) -> None:
+    """Redraw one `weight = g * v / ||v||` decomposition from scratch.
+
+    `v` has exactly the shape of the underlying (un-normalised) weight it
+    decomposes -- for conv_pos, a Conv1d weight shaped (out_channels,
+    in_channels/groups, kernel_size) -- so it is redrawn with
+    `kaiming_uniform_(a=sqrt(5))`, which is PyTorch's OWN default inside
+    `Conv1d.reset_parameters()`/`Linear.reset_parameters()`. This is what
+    "respect fan-in" means for a weight-norm-wrapped weight: the exact same
+    fan-in-aware scheme the un-wrapped layer would use for itself.
+
+    `g` is then recomputed as the L2 norm of the fresh `v`, taken over every
+    dim except the one weight_norm keeps -- found structurally from `g`'s
+    own shape (the axis where `g` is not size-1) rather than assumed to be a
+    particular index, since different weight_norm call sites can pick
+    different `dim=`. This exactly reproduces what
+    `torch.nn.utils.parametrizations.weight_norm` itself computes for `g`
+    the first time it wraps a fresh, un-normalised weight, so the pair ends
+    up in the same self-consistent state a brand-new module would have --
+    not an arbitrary one.
+    """
+    with torch.no_grad():
+        torch.nn.init.kaiming_uniform_(v, a=5 ** 0.5)
+        kept_axes = [i for i, s in enumerate(g.shape) if s != 1]
+        dim = next(
+            (i for i in kept_axes if v.shape[i] == g.shape[i] and v.shape[i] != 1),
+            None,
+        )
+        reduce_dims = [i for i in range(v.dim()) if i != dim] if dim is not None \
+            else list(range(v.dim()))
+        g.copy_(v.norm(p=2, dim=reduce_dims, keepdim=True))
+
+
+def _reinit_single_parameter(name: str, p: torch.nn.Parameter) -> None:
+    """Redraw one leftover parameter that is NOT part of a weight-norm pair
+    and that `reset_parameters()` never reached (e.g. `quantizer.vars`,
+    `mask_emb`). Dispatched by tensor shape/name convention, not by
+    hardcoding these two specific names, so any other raw `nn.Parameter` a
+    future fairseq_signals version adds outside a `reset_parameters`-having
+    module is still covered by the same rule:
+
+    - ndim >= 2 (a weight-like matrix or codebook, e.g. `quantizer.vars`'
+      (1, 640, 128)): `kaiming_uniform_(a=sqrt(5))` -- the same fan-in-based
+      default PyTorch's own `Linear`/`Conv*.reset_parameters()` use.
+    - ndim == 1 and the name ends in `.bias`: `zeros_` -- the conventional,
+      task-sanctioned choice for biases.
+    - ndim == 1 otherwise (a free-standing embedding-style vector, e.g.
+      `mask_emb`'s (768,), which is not a bias and has no fan-in/out):
+      `normal_(mean=0, std=0.02)`, the small-scale init widely used for
+      embedding/token vectors in the transformer literature (e.g. BERT's
+      `initializer_range=0.02`).
+    """
+    with torch.no_grad():
+        if p.dim() >= 2:
+            torch.nn.init.kaiming_uniform_(p, a=5 ** 0.5)
+        elif name.endswith(".bias"):
+            torch.nn.init.zeros_(p)
+        else:
+            torch.nn.init.normal_(p, mean=0.0, std=0.02)
+
+
+def _reinit_ecg_fm_random_init(model: torch.nn.Module, seed: int = 0) -> torch.nn.Module:
+    """Genuine, seeded, FULL reinit for ECG-FM's random-init negative
+    control -- every parameter, not just the ones owned by a
+    `reset_parameters`-having module.
 
     fairseq_signals has no from-config constructor as clean as transformers'
     `AutoModel.from_config`: `Wav2Vec2CMSCModel.__init__` wants a full fairseq
     `cfg` + `task` object, not just the values recoverable from a checkpoint
     dict, so we cannot cheaply build an untrained model from scratch the way
     the hubert_ecg branch does. Instead: build the REAL pretrained model (so
-    the module tree and shapes exactly match production), then call
-    `reset_parameters()` on every submodule that defines it -- torch's own
-    convention for "this module knows how to redraw its own weights from
-    scratch" (nn.Linear, nn.Conv1d, nn.LayerNorm, nn.GroupNorm, nn.Embedding,
-    ...). wav2vec2-style conv feature extractors and transformer encoders --
-    i.e. exactly the path that produces `out["x"]` under the pipeline's
-    mandatory `features_only=True` call mode (see the module docstring's R22
-    section -- `out["x"]` is the TRANSFORMER output only under that mode, and
-    it is the only tensor this pipeline ever reads, see `pool_output`) -- are
-    built almost entirely out of these standard modules, so this sweep
-    reinitialises the entire encoder path this study actually uses.
+    the module tree and shapes exactly match production), then re-randomise
+    it in place in two passes.
 
-    HONEST GAP (stated explicitly, not hidden): any learnable tensor that is a
-    raw `nn.Parameter` NOT owned by a `reset_parameters`-having module (for
-    example a conv positional-embedding weight-norm parameter, or a
-    Gumbel/product-quantizer's raw codebook tensor, both common in fairseq's
-    wav2vec2 family) is left at its pretrained value by this sweep. As far as
-    verified, those live only in the contrastive/quantizer head -- a
-    DIFFERENT part of the model that only activates under the default
-    `features_only=False` forward path (where, confusingly, it is also keyed
-    `out["x"]` -- the same dict key means a different tensor depending on
-    call mode, see R22). This pipeline always calls with
-    `features_only=True` (`ModelSpec.forward_kwargs`), so that head's raw
-    parameters are never exercised in anything this pipeline reads, reset or
-    not. If a future change ever calls with `features_only=False` and reads
-    anything from that head, this reinit is NOT sufficient for it and must
-    be revisited -- do not assume this function makes the whole checkpoint
-    object untrained, only the encoder path we consume.
+    MEASURED GAP THIS CLOSES (2026-08-2x, real 90.9M-param checkpoint): a
+    `reset_parameters()`-only sweep (pass 1 below) left 4,801,408 params
+    (5.28%) at their PRETRAINED values, because `torch.nn.utils.parametrize`
+    stores weight-norm's underlying tensors as raw `nn.Parameter`s
+    (`...parametrizations.weight.original0/original1`) owned by a
+    parametrization object, not by the wrapped module itself --
+    `Conv1d.reset_parameters()` never touches them. The dominant one,
+    conv_pos's positional convolution (4,718,720 params, 5.19% of the
+    model), sits directly on this pipeline's forward path (see the module
+    docstring's R22 section: it is used in every call under the mandatory
+    `features_only=True` contract). `quantizer.vars` and `mask_emb` are the
+    other two -- inert under this pipeline's forward contract (quantizer is
+    bypassed by `features_only=True`, `mask_emb` by `mask=False`) but still
+    part of the measured "how clean is the negative control" number, so
+    pass 2 below reinitialises them too rather than leaving an asterisk on
+    the 94.72% figure.
+
+    APPROACH CHOSEN, of the two the task considered viable: pass 2 finds
+    what pass 1 missed STRUCTURALLY -- by parameter OWNERSHIP, not by
+    comparing values before/after. Concretely: before sweeping, record the
+    `id()` of every `nn.Parameter` that is a DIRECT parameter (`module.
+    _parameters`, non-recursive) of some module with a callable
+    `reset_parameters`; after the sweep, any `named_parameters()` entry
+    whose `id()` is not in that set was never reachable by pass 1 at all
+    (its owning module -- e.g. `torch.nn.utils.parametrize`'s internal
+    `ParametrizationList`, which owns `original0`/`original1` -- has no
+    `reset_parameters` of its own) and pass 2 hand-reinitialises it.
+
+    This was chosen over the value-comparison variant ("re-init whatever is
+    still bit-identical to a pre-sweep snapshot") because value comparison
+    has a real false-positive: a module's `reset_parameters()` can
+    legitimately reproduce a value a parameter already held (e.g.
+    `LayerNorm.reset_parameters()` deterministically sets `bias = 0`, which
+    coincidentally equals a zero-initialised parameter in a test stub, or
+    -- vanishingly rarely but not impossibly -- a checkpoint value that
+    happens to be exactly zero), which would make ownership-based pass 2
+    reinitialise a parameter pass 1 already handled correctly. Ownership is
+    exact regardless of what values happen to land where: it answers "did
+    ANY reset_parameters() call touch this parameter's owning module" via
+    the module tree, never via numeric coincidence. It still generalises
+    the same way -- catching `quantizer.vars`, `mask_emb`, and anything
+    else a future fairseq_signals version adds outside a
+    `reset_parameters`-having module -- without this function enumerating
+    fairseq_signals's internal attribute names, matching the "detect
+    structurally, don't special-case names" preference already used for
+    `pool_output`'s dict-key handling above. The one structural exception
+    is weight-norm pairs, which ARE grouped by name pattern
+    (`_weight_norm_group_key`) because `g` and `v` are coupled (g = ||v||)
+    and must be redrawn together, not element-independently, to land in a
+    self-consistent state (see `_reinit_weight_norm_pair`).
+
+    SEEDING: `torch.manual_seed(seed)` is set for the duration of this
+    function only -- the caller's global RNG state is snapshotted first and
+    restored in a `finally`, so calling this (or `load_model(...,
+    random_init=True)`) never perturbs unrelated code's RNG stream. The same
+    `seed` always produces the same random-init weights (repeatable
+    control); different seeds produce different weights (see
+    `tests/test_registry.py`).
     """
-    reset_count = 0
-    for module in model.modules():
-        reset_parameters = getattr(module, "reset_parameters", None)
-        if callable(reset_parameters):
-            reset_parameters()
-            reset_count += 1
-    if reset_count == 0:
-        raise RuntimeError(
-            "ecg_fm random_init reinit swept zero submodules with "
-            "reset_parameters -- the random-init negative control would "
-            "silently BE the pretrained model. This is a bug in "
-            "_reinit_ecg_fm_random_init (or an unexpected model structure), "
-            "not something to suppress or fall back past."
-        )
+    all_names_by_id = {id(p): name for name, p in model.named_parameters()}
+
+    rng_state = torch.random.get_rng_state()
+    try:
+        torch.manual_seed(seed)
+
+        # Pass 1: torch's own convention -- every module that knows how to
+        # redraw its own weights from scratch. Record which parameters are
+        # DIRECTLY owned by such a module (structural reach), then call
+        # reset_parameters() itself.
+        reached_ids: set[int] = set()
+        reset_count = 0
+        for module in model.modules():
+            reset_parameters = getattr(module, "reset_parameters", None)
+            if callable(reset_parameters):
+                reached_ids.update(
+                    id(p) for p in module._parameters.values() if p is not None
+                )
+                reset_parameters()
+                reset_count += 1
+        if reset_count == 0:
+            raise RuntimeError(
+                "ecg_fm random_init reinit swept zero submodules with "
+                "reset_parameters -- the random-init negative control would "
+                "silently BE the pretrained model. This is a bug in "
+                "_reinit_ecg_fm_random_init (or an unexpected model "
+                "structure), not something to suppress or fall back past."
+            )
+
+        # Pass 2: catch every parameter pass 1's modules never owned --
+        # e.g. weight-norm's original0/original1, owned by a
+        # ParametrizationList, which has no reset_parameters of its own.
+        unreached = [
+            (name, p) for name, p in model.named_parameters()
+            if id(p) not in reached_ids
+        ]
+
+        weight_norm_groups: dict[str, dict[str, torch.nn.Parameter]] = {}
+        singles: list[tuple[str, torch.nn.Parameter]] = []
+        for name, p in unreached:
+            key = _weight_norm_group_key(name)
+            if key is None:
+                singles.append((name, p))
+            else:
+                part = "original0" if name.endswith("original0") else "original1"
+                weight_norm_groups.setdefault(key, {})[part] = p
+
+        for key, parts in weight_norm_groups.items():
+            if "original0" not in parts or "original1" not in parts:
+                raise RuntimeError(
+                    f"weight-norm pair at {key!r} is only partially "
+                    f"present (found {sorted(parts)}); cannot "
+                    f"reinitialise g without v or vice versa -- this "
+                    f"indicates an unexpected module structure, not "
+                    f"something to guess past."
+                )
+            _reinit_weight_norm_pair(parts["original0"], parts["original1"])
+
+        for name, p in singles:
+            _reinit_single_parameter(name, p)
+
+        # Final check: every parameter in the model must have been reached
+        # by pass 1 OR handled by pass 2. If names_by_id was built before
+        # any reinitialisation and some name is in neither set, this
+        # function has a real gap and must raise rather than silently ship
+        # a negative control that is not fully clean.
+        handled_ids = reached_ids | {id(p) for _, p in unreached}
+        missed = [
+            name for pid, name in all_names_by_id.items() if pid not in handled_ids
+        ]
+        if missed:
+            raise RuntimeError(
+                "ecg_fm random_init reinit left "
+                f"{len(missed)} parameter(s) neither reset by a "
+                f"reset_parameters()-having module nor handled by the "
+                f"leftover pass: {missed}. This is a bug in "
+                f"_reinit_ecg_fm_random_init, not something to ship as a "
+                f"clean negative control."
+            )
+    finally:
+        torch.random.set_rng_state(rng_state)
+
     return model
 
 
-def load_model(spec: ModelSpec, random_init: bool = False):
+def random_init_coverage(
+    pretrained: torch.nn.Module, other: torch.nn.Module
+) -> tuple[float, list[str]]:
+    """Verification helper for the random-init negative control.
+
+    Returns `(fraction_differing, unchanged_names)`:
+      - `fraction_differing`: the fraction of total parameter ELEMENTS
+        (summed `numel()`, matching how the "94.72% clean" / "5.28% still
+        pretrained" figures were originally measured) whose values differ
+        between `pretrained` and `other`.
+      - `unchanged_names`: sorted `named_parameters()` keys of any tensor
+        that is still bit-identical between the two models -- empty means
+        fully clean.
+
+    Call this on the cluster as
+    `random_init_coverage(load_model(spec), load_model(spec,
+    random_init=True))` to check the negative control: `fraction_differing
+    == 1.0` and `unchanged_names == []` is the "no gap left" claim this
+    reinit closes. `pretrained` and `other` must be two instances of the
+    SAME architecture (same `named_parameters()` keys/shapes) -- anything
+    else raises rather than silently comparing a subset.
+    """
+    pretrained_params = dict(pretrained.named_parameters())
+    other_params = dict(other.named_parameters())
+    if set(pretrained_params) != set(other_params):
+        only_pretrained = sorted(set(pretrained_params) - set(other_params))
+        only_other = sorted(set(other_params) - set(pretrained_params))
+        raise ValueError(
+            "random_init_coverage compares two instances of the SAME "
+            "architecture, but the parameter names differ -- a mismatch "
+            "here means these are not comparable, and any coverage number "
+            "computed anyway would be meaningless.\n"
+            f"only in pretrained: {only_pretrained}\nonly in other: {only_other}"
+        )
+
+    total = 0
+    unchanged_elements = 0
+    unchanged_names: list[str] = []
+    for name, p_pre in pretrained_params.items():
+        p_other = other_params[name]
+        if p_pre.shape != p_other.shape:
+            raise ValueError(
+                f"shape mismatch for parameter {name!r}: "
+                f"{tuple(p_pre.shape)} vs {tuple(p_other.shape)}"
+            )
+        n = p_pre.numel()
+        total += n
+        if torch.equal(p_pre.detach(), p_other.detach()):
+            unchanged_elements += n
+            unchanged_names.append(name)
+
+    if total == 0:
+        raise RuntimeError(
+            "pretrained model has zero parameters -- nothing to compare"
+        )
+
+    fraction_differing = 1.0 - (unchanged_elements / total)
+    return fraction_differing, sorted(unchanged_names)
+
+
+def load_model(spec: ModelSpec, random_init: bool = False, seed: int = 0):
+    """`seed` only affects ecg_fm's `random_init=True` path (forwarded to
+    `_reinit_ecg_fm_random_init` for a seeded, reproducible negative
+    control -- same seed -> same weights, different seed -> different
+    weights). It is accepted but unused for hubert_ecg (whose random-init
+    already goes through `AutoModel.from_config`, untouched by this change)
+    and for every pretrained (`random_init=False`) path, both of which are
+    otherwise byte-identical to before this parameter was added.
+    """
     if spec.name == "hubert_ecg":
         from transformers import AutoConfig, AutoModel
         if random_init:
@@ -207,7 +459,7 @@ def load_model(spec: ModelSpec, random_init: bool = False):
 
         model = build_model_from_checkpoint(str(checkpoint_path))
         if random_init:
-            model = _reinit_ecg_fm_random_init(model)
+            model = _reinit_ecg_fm_random_init(model, seed=seed)
         return model.eval()
     raise KeyError(spec.name)
 

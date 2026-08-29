@@ -19,6 +19,7 @@ from ecgcontam.models.registry import (
     _reinit_ecg_fm_random_init,
     load_model,
     pool_output,
+    random_init_coverage,
     to_model_input,
 )
 
@@ -261,6 +262,279 @@ def test_reinit_helper_reinitialises_every_resettable_submodule():
     # pin it exactly rather than only checking "something changed".
     assert torch.all(model[1].weight == 1.0)
     assert torch.all(model[1].bias == 0.0)
+
+
+# --- weight-norm gap regression (the measured 94.72%-clean bug) -----------
+
+def _weight_norm_conv_stub() -> torch.nn.Module:
+    """A stub reproducing the real ECG-FM bug's shape: a Conv1d wrapped in
+    `torch.nn.utils.parametrizations.weight_norm`, exactly the mechanism
+    that left `conv_pos.pos_conv.0.parametrizations.weight.original0/1`
+    (4,718,720 params, 5.19% of the real checkpoint) at their PRETRAINED
+    values under a `reset_parameters()`-only sweep -- because
+    `Conv1d.reset_parameters()` never touches the parametrization's own
+    `original0`/`original1` tensors. `dim=2` mirrors fairseq's own
+    `pos_conv` weight_norm call (kernel-dim-preserving), but the fix does
+    not depend on that specific dim -- see the dim=0-default variant in
+    `test_reinit_reconstructs_weight_norm_pair_with_dim0_default` below.
+    """
+    class WeightNormConv(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            conv = torch.nn.Conv1d(16, 16, kernel_size=8, groups=4)
+            self.pos_conv = torch.nn.utils.parametrizations.weight_norm(
+                conv, name="weight", dim=2)
+
+        def forward(self, x):
+            return self.pos_conv(x)
+
+    return WeightNormConv()
+
+
+def test_reinit_changes_weight_norm_original0_and_original1_tensors():
+    """Regression test for the measured bug (Controller measurement,
+    conv_pos: 94.72% clean, 5.28% still pretrained). MUST FAIL against a
+    `reset_parameters()`-only sweep -- verified by temporarily reverting
+    `_reinit_ecg_fm_random_init` to that old body and re-running this test,
+    see the task report for the failure transcript.
+    """
+    model = _weight_norm_conv_stub()
+    pretrained = {
+        name: p.detach().clone() for name, p in model.named_parameters()
+    }
+
+    _reinit_ecg_fm_random_init(model, seed=0)
+
+    g_name = "pos_conv.parametrizations.weight.original0"
+    v_name = "pos_conv.parametrizations.weight.original1"
+    params = dict(model.named_parameters())
+    assert g_name in params and v_name in params, (
+        "stub's weight_norm parameter names changed unexpectedly -- "
+        "update this test's names to match torch's actual naming scheme"
+    )
+    assert not torch.equal(params[g_name].detach(), pretrained[g_name]), (
+        "original0 (g, the weight-norm magnitude) was left at its "
+        "pretrained value -- this is the exact bug being fixed"
+    )
+    assert not torch.equal(params[v_name].detach(), pretrained[v_name]), (
+        "original1 (v, the weight-norm direction) was left at its "
+        "pretrained value -- this is the exact bug being fixed"
+    )
+
+
+def test_reinit_reconstructs_weight_norm_pair_with_dim0_default():
+    """Same regression, but with weight_norm's own DEFAULT dim (dim=0,
+    per-output-channel magnitude) rather than conv_pos's dim=2, to confirm
+    the fix's dim-detection is structural and not hardcoded to dim=2."""
+    conv = torch.nn.Conv1d(6, 6, kernel_size=3)
+    module = torch.nn.utils.parametrizations.weight_norm(conv, name="weight")
+    pretrained = {name: p.detach().clone() for name, p in module.named_parameters()}
+
+    _reinit_ecg_fm_random_init(module, seed=0)
+
+    params = dict(module.named_parameters())
+    g_name = "parametrizations.weight.original0"
+    v_name = "parametrizations.weight.original1"
+    assert not torch.equal(params[g_name].detach(), pretrained[g_name])
+    assert not torch.equal(params[v_name].detach(), pretrained[v_name])
+    # self-consistency: g should equal ||v|| along the kept (dim=0) axis,
+    # matching what a freshly-applied weight_norm would compute for g.
+    expected_g = params[v_name].detach().norm(
+        p=2, dim=[1, 2], keepdim=True)
+    assert torch.allclose(params[g_name].detach(), expected_g, atol=1e-5)
+
+
+def test_reinit_still_re_randomises_plain_reset_parameters_modules():
+    """No-regression guard: modules with a normal `reset_parameters()` (no
+    weight_norm involved) must still be swept, same as before this fix."""
+    model = torch.nn.Sequential(
+        torch.nn.Linear(8, 8), torch.nn.LayerNorm(8), torch.nn.Linear(8, 4))
+    for p in model.parameters():
+        torch.nn.init.zeros_(p)
+    _reinit_ecg_fm_random_init(model, seed=0)
+    assert not all(torch.all(p == 0.0) for p in model.parameters())
+    assert torch.all(model[1].weight == 1.0)
+    assert torch.all(model[1].bias == 0.0)
+
+
+def test_reinit_leftover_non_weight_norm_parameter_is_also_reinitialised():
+    """A raw nn.Parameter that is neither owned by a reset_parameters()
+    module NOR part of a weight-norm pair (standing in for mask_emb /
+    quantizer.vars) must still be reinitialised by the structural
+    "still equal to pretrained snapshot" sweep."""
+    class HasStrayParameter(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.lin = torch.nn.Linear(4, 4)
+            self.mask_emb = torch.nn.Parameter(torch.full((6,), 3.0))
+
+    model = HasStrayParameter()
+    pretrained_mask_emb = model.mask_emb.detach().clone()
+
+    _reinit_ecg_fm_random_init(model, seed=0)
+
+    assert not torch.equal(model.mask_emb.detach(), pretrained_mask_emb), (
+        "a stray raw nn.Parameter (standing in for mask_emb) was left at "
+        "its pretrained value"
+    )
+
+
+# --- seeded reproducibility -------------------------------------------------
+
+def test_reinit_is_reproducible_under_a_fixed_seed():
+    def fresh():
+        return _weight_norm_conv_stub()
+
+    m1, m2 = fresh(), fresh()
+    _reinit_ecg_fm_random_init(m1, seed=42)
+    _reinit_ecg_fm_random_init(m2, seed=42)
+    for p1, p2 in zip(m1.parameters(), m2.parameters()):
+        assert torch.equal(p1, p2), (
+            "same seed must give bit-identical random-init weights -- the "
+            "negative control must be repeatable"
+        )
+
+
+def test_reinit_differs_across_seeds():
+    def fresh():
+        return _weight_norm_conv_stub()
+
+    m1, m2 = fresh(), fresh()
+    _reinit_ecg_fm_random_init(m1, seed=1)
+    _reinit_ecg_fm_random_init(m2, seed=2)
+    assert any(
+        not torch.equal(p1, p2) for p1, p2 in zip(m1.parameters(), m2.parameters())
+    ), "different seeds must give different random-init weights"
+
+
+def test_reinit_does_not_leak_global_rng_state():
+    """The seeding must be local to the reinit call -- it must not perturb
+    the caller's global torch RNG stream for unrelated code."""
+    model = _weight_norm_conv_stub()
+    torch.manual_seed(777)
+    before = torch.random.get_rng_state()
+    _reinit_ecg_fm_random_init(model, seed=0)
+    after = torch.random.get_rng_state()
+    assert torch.equal(before, after)
+
+
+# --- random_init_coverage verification helper -------------------------------
+
+def test_random_init_coverage_returns_1_0_for_fully_re_randomised_stub():
+    model = _weight_norm_conv_stub()
+    pretrained = _weight_norm_conv_stub()
+    pretrained.load_state_dict(model.state_dict())  # start identical
+
+    _reinit_ecg_fm_random_init(model, seed=0)
+
+    frac, unchanged = random_init_coverage(pretrained, model)
+    assert frac == 1.0
+    assert unchanged == []
+
+
+def test_random_init_coverage_names_the_unchanged_tensors_when_partial():
+    """Simulates exactly the measured bug: a partially re-randomised model
+    where the weight-norm pair was (hypothetically) never touched."""
+    model = _weight_norm_conv_stub()
+    pretrained = _weight_norm_conv_stub()
+    pretrained.load_state_dict(model.state_dict())
+
+    # Only reset the plain-reset_parameters()-having submodule, leaving the
+    # weight-norm pair untouched -- reproduces the old, buggy behaviour
+    # without going through the (now-fixed) helper.
+    model.pos_conv.reset_parameters()
+
+    frac, unchanged = random_init_coverage(pretrained, model)
+    assert 0.0 < frac < 1.0
+    assert unchanged == sorted([
+        "pos_conv.parametrizations.weight.original0",
+        "pos_conv.parametrizations.weight.original1",
+    ])
+
+
+def test_random_init_coverage_weighted_by_parameter_element_count():
+    """Coverage must be weighted by numel (matching how 94.72% was
+    originally measured), not by tensor count -- a huge unchanged tensor
+    should dominate a tiny changed one."""
+    pretrained = torch.nn.Module()
+    pretrained.big = torch.nn.Parameter(torch.zeros(100))
+    pretrained.small = torch.nn.Parameter(torch.zeros(4))
+
+    other = torch.nn.Module()
+    other.big = torch.nn.Parameter(torch.zeros(100))       # left unchanged
+    other.small = torch.nn.Parameter(torch.ones(4))        # changed
+
+    frac, unchanged = random_init_coverage(pretrained, other)
+    assert frac == pytest.approx(4 / 104)
+    assert unchanged == ["big"]
+
+
+def test_random_init_coverage_raises_on_mismatched_parameter_names():
+    a = torch.nn.Module()
+    a.p = torch.nn.Parameter(torch.zeros(2))
+    b = torch.nn.Module()
+    b.q = torch.nn.Parameter(torch.zeros(2))
+    with pytest.raises(ValueError, match="parameter names differ"):
+        random_init_coverage(a, b)
+
+
+# --- load_model(..., random_init=True) is seeded/reproducible end-to-end ---
+
+def test_load_model_ecg_fm_random_init_is_reproducible_and_seed_sensitive(
+        monkeypatch, tmp_path):
+    checkpoint = tmp_path / "custom.pt"
+    checkpoint.write_bytes(b"stub")
+
+    def fake_build(path):
+        conv = torch.nn.Conv1d(8, 8, kernel_size=4, groups=2)
+        wrapped = torch.nn.utils.parametrizations.weight_norm(
+            conv, name="weight", dim=2)
+        torch.nn.init.zeros_(wrapped.bias)
+        return wrapped
+
+    _install_fake_fairseq_signals(monkeypatch, fake_build)
+    monkeypatch.setenv(ECGFM_CHECKPOINT_ENV, str(checkpoint))
+
+    m1 = load_model(ECG_FM_SPEC, random_init=True, seed=5)
+    m2 = load_model(ECG_FM_SPEC, random_init=True, seed=5)
+    m3 = load_model(ECG_FM_SPEC, random_init=True, seed=6)
+
+    for p1, p2 in zip(m1.parameters(), m2.parameters()):
+        assert torch.equal(p1, p2), "same seed must reproduce identical weights"
+    assert any(
+        not torch.equal(p1, p3) for p1, p3 in zip(m1.parameters(), m3.parameters())
+    ), "different seed must give different weights"
+
+
+# --- pretrained path is untouched by this change ----------------------------
+
+def test_load_model_ecg_fm_pretrained_path_is_reproducible_across_loads(
+        monkeypatch, tmp_path):
+    """load_model(spec) (no random_init) must give identical parameters
+    every time -- it always loads the same checkpoint bytes, and this
+    change must not have perturbed that path at all."""
+    checkpoint = tmp_path / "custom.pt"
+    checkpoint.write_bytes(b"stub")
+
+    def fake_build(path):
+        # Fixed (non-random) values -- stands in for "reading the same
+        # checkpoint bytes off disk every time", which is what the real
+        # `build_model_from_checkpoint` does. Using `torch.nn.init.normal_`
+        # here would be testing the wrong thing (RNG-draw equality, not
+        # checkpoint-load determinism) and would fail spuriously.
+        m = torch.nn.Linear(6, 6)
+        with torch.no_grad():
+            m.weight.copy_(torch.arange(36, dtype=torch.float32).reshape(6, 6))
+            m.bias.copy_(torch.arange(6, dtype=torch.float32))
+        return m
+
+    _install_fake_fairseq_signals(monkeypatch, fake_build)
+    monkeypatch.setenv(ECGFM_CHECKPOINT_ENV, str(checkpoint))
+
+    m1 = load_model(ECG_FM_SPEC)
+    m2 = load_model(ECG_FM_SPEC)
+    assert torch.equal(m1.weight, m2.weight)
+    assert torch.equal(m1.bias, m2.bias)
 
 
 # --- kwarg dispatch (extract_embeddings <-> ModelSpec.forward_kwarg) -------
