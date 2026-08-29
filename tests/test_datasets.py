@@ -3,7 +3,10 @@ import pytest
 import wfdb
 
 from ecgcontam.datasets.challenge import load_challenge
-from ecgcontam.datasets.ptbxl_meta import build_ptbxl_patient_id_map
+from ecgcontam.datasets.ptbxl_meta import (
+    build_ptbxl_patient_id_map,
+    parse_challenge_ptbxl_stem,
+)
 from ecgcontam.datasets.registry import Batch, DatasetSpec
 from ecgcontam.preprocess import STANDARD_LEADS
 
@@ -146,7 +149,7 @@ def _write_fake_wfdb_record(write_dir, record_name, dx="164889003,426177001"):
 
 
 def test_load_challenge_raises_when_patient_ids_available_but_no_map(tmp_path):
-    _write_fake_wfdb_record(tmp_path, "00001_hr")
+    _write_fake_wfdb_record(tmp_path, "HR00001")
     spec = DatasetSpec(name="ptbxl_fake", root=tmp_path,
                        patient_ids_available=True, native_fs=500)
     with pytest.raises(ValueError, match="ptbxl_fake"):
@@ -154,18 +157,38 @@ def test_load_challenge_raises_when_patient_ids_available_but_no_map(tmp_path):
 
 
 def test_load_challenge_uses_real_patient_ids_when_map_supplied(tmp_path):
-    _write_fake_wfdb_record(tmp_path, "00001_hr")
-    _write_fake_wfdb_record(tmp_path, "00002_hr")
+    """Two Challenge records sharing one real patient -- the whole point of
+    the ecg_id -> patient_id mapping (Controller Ruling R25)."""
+    _write_fake_wfdb_record(tmp_path, "HR00001")
+    _write_fake_wfdb_record(tmp_path, "HR00002")
     spec = DatasetSpec(name="ptbxl_fake", root=tmp_path,
                        patient_ids_available=True, native_fs=500)
-    # Both records belong to the same real patient.
-    patient_id_map = {"00001_hr": "1000", "00002_hr": "1000"}
+    # Both ecg_ids (1, 2) belong to the same real patient. Keyed by ecg_id
+    # (int) -- NOT by any filename_hr/filename_lr stem.
+    patient_id_map = {1: "1000", 2: "1000"}
 
     batch = load_challenge(spec, fs_out=100, seconds=10, patient_id_map=patient_id_map)
 
     assert batch.patient_ids.shape == (2,)
     assert set(batch.patient_ids) == {"ptbxl_fake:1000"}
     assert len(set(batch.patient_ids)) < len(batch.patient_ids)   # real repeat preserved
+
+
+def test_old_filename_stem_keyed_map_is_pinned_dead(tmp_path):
+    """Regression pin for Controller Ruling R25's motivating bug: a map keyed
+    by PTB-XL's native filename_hr/filename_lr stem (e.g. '00001_hr') must NOT
+    satisfy a lookup against a Challenge-redistribution 'HR00001' record --
+    that exact mismatch is what made 21837/21837 staged records fail. Every
+    record in this fixture is therefore unmappable under the old-style key,
+    which the drop-threshold guard turns into a loud raise rather than a
+    silent (and misleadingly 'working') empty batch."""
+    _write_fake_wfdb_record(tmp_path, "HR00001")
+    spec = DatasetSpec(name="ptbxl_fake", root=tmp_path,
+                       patient_ids_available=True, native_fs=500)
+    old_style_map = {"00001_hr": "1000"}   # old (broken) key: native filename stem
+
+    with pytest.raises(ValueError, match="ptbxl_fake"):
+        load_challenge(spec, fs_out=100, seconds=10, patient_id_map=old_style_map)
 
 
 def test_load_challenge_patient_ids_available_false_still_synthesizes(fake_challenge_record):
@@ -191,18 +214,37 @@ def test_build_ptbxl_patient_id_map_from_native_metadata(tmp_path):
 
     mapping = build_ptbxl_patient_id_map(tmp_path / "ptbxl_database.csv")
 
-    assert mapping == {
-        "00001_hr": "1000",
-        "00002_hr": "1000",
-        "00003_hr": "2000",
-    }
+    # Keyed by ecg_id (int) -- NOT by any filename_hr/filename_lr stem.
+    assert mapping == {1: "1000", 2: "1000", 3: "2000"}
+
+
+def test_parse_challenge_ptbxl_stem_maps_hr00001_to_ecg_id_1():
+    assert parse_challenge_ptbxl_stem("HR00001") == 1
+    assert parse_challenge_ptbxl_stem("HR21837") == 21837
+
+
+def test_parse_challenge_ptbxl_stem_raises_on_malformed_stem():
+    for bad in ["00001_hr", "HRabc", "hr00001", "HR", "HR-1", "records500_00001"]:
+        with pytest.raises(ValueError, match="HR"):
+            parse_challenge_ptbxl_stem(bad)
+
+
+def test_load_challenge_raises_on_malformed_stem_rather_than_skipping(tmp_path):
+    """A stem that isn't shaped like 'HR' + digits is an error, not something
+    silently dropped -- silently skipping malformed stems is exactly how a
+    wholesale key mismatch would hide (Controller Ruling R25)."""
+    _write_fake_wfdb_record(tmp_path, "weird_name")
+    spec = DatasetSpec(name="ptbxl_fake", root=tmp_path,
+                       patient_ids_available=True, native_fs=500)
+    with pytest.raises(ValueError, match="HR"):
+        load_challenge(spec, fs_out=100, seconds=10, patient_id_map={1: "1000"})
 
 
 def test_load_challenge_wired_end_to_end_with_ptbxl_meta_builder(tmp_path):
     """The mapping builder's output plugs directly into load_challenge."""
     import pandas as pd
-    _write_fake_wfdb_record(tmp_path, "00001_hr")
-    _write_fake_wfdb_record(tmp_path, "00002_hr")
+    _write_fake_wfdb_record(tmp_path, "HR00001")
+    _write_fake_wfdb_record(tmp_path, "HR00002")
     pd.DataFrame({
         "ecg_id": [1, 2],
         "patient_id": [1000, 1000],
@@ -217,3 +259,102 @@ def test_load_challenge_wired_end_to_end_with_ptbxl_meta_builder(tmp_path):
 
     assert len(set(batch.patient_ids)) == 1
     assert batch.patient_ids.shape == (2,)
+
+
+def _write_constant_wfdb_record(write_dir, record_name, value, dx):
+    """A 12-lead WFDB record whose signal is a constant marker value, and
+    whose Dx encodes a distinguishable label -- for detecting misalignment
+    after a drop, not just checking shapes."""
+    sig = np.full((5000, 12), float(value), dtype=np.float32)
+    wfdb.wrsamp(record_name, fs=500, units=["mV"] * 12, sig_name=STANDARD_LEADS,
+                p_signal=sig, write_dir=str(write_dir), fmt=["16"] * 12,
+                comments=["Age: 61", "Sex: Male", f"Dx: {dx}"])
+
+
+def test_load_challenge_drop_keeps_batch_index_aligned(tmp_path, monkeypatch):
+    """A record whose ecg_id is absent from patient_id_map is dropped, and
+    the surviving signals/labels/patient_ids stay aligned by position --
+    getting this wrong is the same class of bug as the CODE-15% ordering
+    defect (Controller Ruling R5)."""
+    import ecgcontam.datasets.challenge as challenge_mod
+    # HR00002 (ecg_id 2) is the dropped record; 1 unmappable / 3 records is
+    # 33%, which would trip the real 1% threshold -- raise it here so this
+    # test isolates ALIGNMENT, not the threshold guard (covered separately
+    # by test_load_challenge_unmappable_fraction_exceeding_threshold_raises).
+    monkeypatch.setattr(challenge_mod, "_UNMAPPABLE_DROP_THRESHOLD", 0.5)
+
+    _write_constant_wfdb_record(tmp_path, "HR00001", 1.0, "164889003")            # AF
+    _write_constant_wfdb_record(tmp_path, "HR00002", 2.0, "426177001")            # SB (dropped)
+    _write_constant_wfdb_record(tmp_path, "HR00003", 3.0, "164889003,426177001")  # AF+SB
+
+    spec = DatasetSpec(name="ptbxl_fake", root=tmp_path,
+                       patient_ids_available=True, native_fs=500)
+    patient_id_map = {1: "1000", 3: "2000"}   # ecg_id 2 has no entry -> dropped
+
+    batch = load_challenge(spec, fs_out=100, seconds=10, patient_id_map=patient_id_map)
+
+    assert batch.signals.shape[0] == 2
+    assert batch.patient_ids.shape == (2,)
+    # Resampling leaves a brief filter-edge transient at the start/end of
+    # each row (scipy resample_poly's boundary effect) even for a genuinely
+    # constant input, so compare the interior of the row -- the median is
+    # unaffected by a handful of edge samples either way.
+    # Row 0 must be HR00001/ecg_id 1: constant signal 1.0, AF-only, patient 1000.
+    assert np.median(batch.signals[0]) == pytest.approx(1.0, abs=1e-3)
+    assert batch.patient_ids[0] == "ptbxl_fake:1000"
+    # Row 1 must be HR00003/ecg_id 3: constant signal 3.0, AF+SB, patient 2000.
+    # If the drop instead removed a different record, or shifted labels/pids
+    # relative to signals, this row's signal/label/patient combination would
+    # not match any single original record.
+    assert np.median(batch.signals[1]) == pytest.approx(3.0, abs=1e-3)
+    assert batch.patient_ids[1] == "ptbxl_fake:2000"
+    from ecgcontam.labels import CLASSES
+    af_idx, sb_idx = CLASSES.index("AF"), CLASSES.index("SB")
+    assert batch.labels[0, af_idx] == 1.0 and batch.labels[0, sb_idx] == 0.0
+    assert batch.labels[1, af_idx] == 1.0 and batch.labels[1, sb_idx] == 1.0
+
+
+def test_load_challenge_unmappable_fraction_exceeding_threshold_raises(tmp_path):
+    """More than 1% of a batch's records being unmappable is the signature
+    of a broken mapping, not orphan records -- raise loudly rather than
+    dropping (Controller Ruling R25). This is the exact shape of the bug
+    this ruling fixes: with the wrong key, ALL records are unmappable."""
+    _write_fake_wfdb_record(tmp_path, "HR00001")
+    _write_fake_wfdb_record(tmp_path, "HR00002")
+    spec = DatasetSpec(name="ptbxl_fake", root=tmp_path,
+                       patient_ids_available=True, native_fs=500)
+    patient_id_map = {1: "1000"}   # ecg_id 2 unmappable: 1/2 = 50% > 1% threshold
+
+    with pytest.raises(ValueError, match="ptbxl_fake") as exc_info:
+        load_challenge(spec, fs_out=100, seconds=10, patient_id_map=patient_id_map)
+    msg = str(exc_info.value)
+    assert "1/2" in msg
+    assert "50" in msg   # the fraction is named, not just "some records failed"
+
+
+def test_load_challenge_below_threshold_drop_is_logged(tmp_path, monkeypatch, caplog):
+    """Below the drop threshold, dropped records are logged at INFO level
+    (dataset, count, and the specific ecg_ids) so the drop is visible and
+    reproducible rather than invisible."""
+    import ecgcontam.datasets.challenge as challenge_mod
+    # Patch the threshold up so this small fixture's drop fraction (1/4 =
+    # 25%) stays "below threshold" without needing ~100 synthetic records to
+    # exercise the real 1% cutoff -- the RAISE-path test above already
+    # exercises the real 1% threshold value directly.
+    monkeypatch.setattr(challenge_mod, "_UNMAPPABLE_DROP_THRESHOLD", 0.5)
+
+    _write_fake_wfdb_record(tmp_path, "HR00001")
+    _write_fake_wfdb_record(tmp_path, "HR00002")
+    _write_fake_wfdb_record(tmp_path, "HR00003")
+    _write_fake_wfdb_record(tmp_path, "HR00004")
+    spec = DatasetSpec(name="ptbxl_fake", root=tmp_path,
+                       patient_ids_available=True, native_fs=500)
+    patient_id_map = {1: "1000", 2: "1000", 3: "1000"}   # ecg_id 4 unmappable
+
+    with caplog.at_level("INFO", logger="ecgcontam.datasets.challenge"):
+        batch = load_challenge(spec, fs_out=100, seconds=10, patient_id_map=patient_id_map)
+
+    assert batch.signals.shape[0] == 3   # the unmappable record was dropped, not kept
+    assert "dropping 1/4" in caplog.text
+    assert "ptbxl_fake" in caplog.text
+    assert "[4]" in caplog.text   # the specific dropped ecg_id is named, not just a count

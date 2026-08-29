@@ -61,7 +61,7 @@ def test_code15_missing_exams_csv_fails_with_specific_message(tmp_path):
 
 
 def test_ptbxl_missing_native_csv_fails_naming_r9_and_the_env_var(tmp_path):
-    _write_wfdb_record(tmp_path, "00001_hr")
+    _write_wfdb_record(tmp_path, "HR00001")
     spec = DatasetSpec("ptbxl", tmp_path, patient_ids_available=True, native_fs=500)
     with pytest.raises(DatasetCheckFailed, match="PTBXL_NATIVE_CSV"):
         check_dataset("ptbxl", spec, limit=4)
@@ -98,8 +98,11 @@ def test_challenge_dataset_limit_bounds_the_smoke_test_sample(tmp_path):
 
 
 def test_ptbxl_reports_real_patient_counts_from_native_csv(tmp_path):
-    _write_wfdb_record(tmp_path, "00001_hr")
-    _write_wfdb_record(tmp_path, "00002_hr")
+    """Records are named the way the Challenge redistribution actually names
+    them ('HR#####'), and mapped by ecg_id -- NOT by any filename_hr/
+    filename_lr stem (Controller Ruling R25)."""
+    _write_wfdb_record(tmp_path, "HR00001")
+    _write_wfdb_record(tmp_path, "HR00002")
     pd.DataFrame({
         "ecg_id": [1, 2], "patient_id": [1000, 1000],
         "filename_lr": ["records100/00000/00001_lr", "records100/00000/00002_lr"],
@@ -112,6 +115,35 @@ def test_ptbxl_reports_real_patient_counts_from_native_csv(tmp_path):
     assert report["record_count"] == 2
     assert report["patient_count"] == 1   # two records, one real patient
     assert report["sample_patient_count"] == 1
+
+
+def test_ptbxl_drops_unmappable_ecg_ids_within_threshold(tmp_path, monkeypatch):
+    """Regression test for Controller Ruling R25's motivating bug: a Challenge
+    ecg_id absent from ptbxl_database.csv (e.g. one of the 38 real
+    PTB-XL records the Challenge redistribution ships that canonical PTB-XL
+    v1.0.3 dropped) is excluded from the loader smoke test's sample rather
+    than raising, as long as it's within the drop threshold. This fixture's
+    drop fraction (1/3) is well above the real 1% threshold, so the
+    threshold is patched up here -- the real 1% cutoff's RAISE behaviour is
+    covered directly in tests/test_datasets.py."""
+    import ecgcontam.datasets.challenge as challenge_mod
+    monkeypatch.setattr(challenge_mod, "_UNMAPPABLE_DROP_THRESHOLD", 0.5)
+
+    _write_wfdb_record(tmp_path, "HR00001")
+    _write_wfdb_record(tmp_path, "HR00002")
+    _write_wfdb_record(tmp_path, "HR00003")   # ecg_id 3 has no CSV entry -> dropped
+    pd.DataFrame({
+        "ecg_id": [1, 2], "patient_id": [1000, 2000],
+        "filename_lr": ["records100/00000/00001_lr", "records100/00000/00002_lr"],
+        "filename_hr": ["records500/00000/00001_hr", "records500/00000/00002_hr"],
+    }).to_csv(tmp_path / "ptbxl_database.csv", index=False)
+    spec = DatasetSpec("ptbxl", tmp_path, patient_ids_available=True, native_fs=500)
+
+    report = check_dataset("ptbxl", spec, limit=10)
+
+    assert report["record_count"] == 3        # full inventory includes the unmappable record
+    assert report["sample_size"] == 2          # but the smoke-test batch dropped it
+    assert report["sample_patient_count"] == 2
 
 
 def _write_code15_fixture(tmp_path, n_shards_hdf5):

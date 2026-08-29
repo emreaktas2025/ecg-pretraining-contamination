@@ -36,7 +36,10 @@ import pandas as pd
 
 from ecgcontam.datasets.challenge import load_challenge
 from ecgcontam.datasets.code15 import load_code15
-from ecgcontam.datasets.ptbxl_meta import build_ptbxl_patient_id_map
+from ecgcontam.datasets.ptbxl_meta import (
+    build_ptbxl_patient_id_map,
+    parse_challenge_ptbxl_stem,
+)
 from ecgcontam.datasets.registry import DATASETS, DatasetSpec
 from ecgcontam.labels import CLASSES
 
@@ -85,10 +88,18 @@ def _inventory_code15(spec: DatasetSpec) -> tuple[int, pd.DataFrame]:
 
 
 def _patient_counts_challenge(spec: DatasetSpec,
-                              stems: list[str]) -> tuple[int, dict[str, str] | None]:
+                              stems: list[str]) -> tuple[int, dict[int, str] | None]:
     """Returns (patient_count, patient_id_map_or_None). Cheap: filesystem
     record stems plus, for ptbxl, the native metadata CSV -- never loads a
-    single signal."""
+    single signal.
+
+    Mapping (Controller Ruling R25): each stem is parsed via
+    `parse_challenge_ptbxl_stem` into PTB-XL's native `ecg_id` (the Challenge
+    redistribution's `HR#####` naming, NOT any transformation of PTB-XL's own
+    `filename_hr`/`filename_lr`), then looked up by ecg_id in `pid_map`. A
+    malformed stem raises immediately -- same as `load_challenge` -- rather
+    than being silently excluded from this inventory count.
+    """
     if not spec.patient_ids_available:
         return len(stems), None   # every record is its own patient (see docstring above)
     csv_path = spec.root / "ptbxl_database.csv"
@@ -96,7 +107,7 @@ def _patient_counts_challenge(spec: DatasetSpec,
         raise DatasetCheckFailed(
             f"{spec.name!r} has patient_ids_available=True but "
             f"{csv_path} is missing. This is PTB-XL's NATIVE metadata "
-            f"(patient_id + filename_hr columns) -- it does NOT ship with "
+            f"(patient_id + ecg_id columns) -- it does NOT ship with "
             f"the Challenge redistribution and is required to map records "
             f"to real patient ids (Controller Ruling R9). "
             f"scripts/slurm/stage_challenge2021.sh copies it in from "
@@ -104,12 +115,13 @@ def _patient_counts_challenge(spec: DatasetSpec,
             f"manually if PTBXL_NATIVE_CSV is unset/wrong on this cluster."
         )
     pid_map = build_ptbxl_patient_id_map(csv_path)
-    known = [s for s in stems if s in pid_map]
-    missing = len(stems) - len(known)
+    ecg_ids = [parse_challenge_ptbxl_stem(s) for s in stems]
+    known = [e for e in ecg_ids if e in pid_map]
+    missing = len(ecg_ids) - len(known)
     if missing:
         print(f"    warning: {missing}/{len(stems)} staged records have no "
-              f"entry in {csv_path.name} (record stem not found)")
-    return len({pid_map[s] for s in known}), pid_map
+              f"entry in {csv_path.name} (ecg_id not found)")
+    return len({pid_map[e] for e in known}), pid_map
 
 
 def _label_prevalence(labels: np.ndarray) -> dict[str, float]:
