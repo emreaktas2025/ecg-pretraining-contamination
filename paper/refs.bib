@@ -6,6 +6,20 @@
 % "TODO" string rather than a plausible guess.  Grep for TODO before the
 % internal freeze on 2026-09-08; a compiled PDF containing the literal
 % string TODO must not be submitted.
+%
+% SECOND RULE, added 2026-08-29: `note` fields ARE PRINTED by plainnat.
+% Anything a reader should not see -- drafting history, corrections, audit
+% trail -- goes in a `%` comment above the entry, NEVER in `note`.  Keep
+% `note` short and reader-facing.
+%
+% CORRECTION TRAIL (R28, 2026-08-29).  The four benchmark entries and the EEG
+% entry were re-filled from benchmark-papers-evidence.md, which records
+% verbatim quotes and metadata from the retrieved full text of each paper.
+% Removed from all four benchmark entries: the printed note "Benchmark paper;
+% does not audit pretraining/evaluation overlap."  That claim was false for
+% FOUND-AF (which audits overlap and screens its datasets on it) and for
+% Filice et al. (which acknowledges overlap in its Conclusion), and unfair to
+% Wan et al. (which pretrains its own encoders and runs leave-one-dataset-out).
 % =====================================================================
 
 % ---------------------------------------------------------------------
@@ -14,106 +28,158 @@
 
 @article{ecgfm,
   title   = {TODO: verify exact title of the ECG-FM paper},
-  author  = {{TODO: verify full author list (Wang lab)}},
+  author  = {{TODO: verify full author list (McKeen et al.)}},
   journal = {JAMIA Open},
   year    = {2025},
-  note    = {PMC12530324. Primary source for ECG-FM's pretraining corpus
-             (PhysioNet/CinC Challenge 2021 v1.0.3 + MIMIC-IV-ECG v1.0),
-             for the exclusion of PTB and St Petersburg INCART on sampling-rate
-             grounds, for the MIMIC-IV-ECG evaluation being in-corpus with a
-             patient-level split, and for the deliberate hold-out of UHN-ECG.
-             TODO: volume, issue, pages, DOI.},
+  note    = {PMC12530324. TODO: journal, volume, issue, pages, DOI and year
+             are not yet verified against the primary source.},
   url     = {https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12530324/}
 }
+% Primary source for ECG-FM's pretraining corpus (PhysioNet/CinC Challenge
+% 2021 v1.0.3 + MIMIC-IV-ECG v1.0), for the exclusion of PTB and
+% St Petersburg INCART on sampling-rate grounds, for the MIMIC-IV-ECG
+% evaluation being in-corpus with a patient-level split, and for the
+% deliberate hold-out of UHN-ECG.
 
 @misc{hubertecg,
   title        = {TODO: verify exact title of the HuBERT-ECG preprint},
   author       = {{TODO: verify full author list}},
   howpublished = {medRxiv preprint},
   year         = {2025},
-  note         = {TODO: medRxiv DOI and posting date. Full text is served
+  note         = {TODO: medRxiv DOI and posting date. The full text is served
                   behind a bot challenge and could not be retrieved
                   automatically; the abstract reports 9.1M 12-lead ECGs from
-                  four countries and 164 conditions, with no dataset list.
-                  The self-supervised pretraining composition is consequently
-                  UNSTATED in Table 1. Equally primary reachable source: the
-                  authors' repository, Edoar-do/HuBERT-ECG, whose
-                  reproducibility/ README documents FINE-TUNING splits (not
-                  the SSL corpus) and names "the Ribeiro dataset" as part of
-                  Cardio-Learning. Checkpoint used:
-                  Edoardo-BS/hubert-ecg-base on Hugging Face.}
+                  four countries, with no dataset list, so the self-supervised
+                  pretraining composition is recorded as unstated in Table 1.
+                  Reachable equally-primary source: the authors' repository,
+                  Edoar-do/HuBERT-ECG, whose reproducibility/ README documents
+                  fine-tuning splits (not the SSL corpus) and names "the
+                  Ribeiro dataset" as part of Cardio-Learning. Checkpoint
+                  probed here: Edoardo-Coppola/hubert-ecg-base.}
 }
+% Checkpoint id corrected 2026-08-29: earlier drafts said Edoardo-BS/
+% hubert-ecg-base, which 307-redirects and was never loaded.  The id above is
+% the one src/ecgcontam/models/registry.py actually passes to
+% AutoModel.from_pretrained.
+% Also dropped: the "164 conditions" figure earlier drafts attributed to the
+% abstract.  It is not in the E1 research record; only the 9.1M / four
+% countries headline is.  Restore only if verified against the preprint.
 
 % ---------------------------------------------------------------------
-% The benchmarking wave this paper audits
+% The benchmarking wave this paper builds on
 % ---------------------------------------------------------------------
 
 @misc{openecg,
-  title        = {OpenECG. TODO: verify full title and author list},
-  author       = {{TODO: verify full author list}},
+  title        = {{OpenECG}: Benchmarking {ECG} Foundation Models with Public
+                  1.2 Million Records},
+  author       = {Wan, Zhijiang and Yu, Qianhao and Mao, Jia and Duan, Wenfeng
+                  and Ding, Cheng},
   year         = {2025},
   eprint       = {2503.00711},
   archivePrefix= {arXiv},
-  note         = {Benchmark paper; does not audit pretraining/evaluation
-                  overlap.},
   url          = {https://arxiv.org/abs/2503.00711}
 }
+% Submitted 2025-03-02; v1 only, no venue.  Structurally different from the
+% other three: it pretrains its own encoders rather than benchmarking released
+% third-party models, and its iterative leave-one-dataset-out protocol excludes
+% each evaluation dataset from pretraining in turn.  It does NOT evaluate
+% ECG-FM.  Do not cite it as an example of unaudited overlap.
 
-@misc{realitycheck,
-  title        = {Benchmarking {ECG} Foundational Models: A Reality Check},
-  author       = {{TODO: verify full author list}},
-  year         = {2025},
+@inproceedings{realitycheck,
+  title        = {Benchmarking {ECG} {FMs}: A Reality Check Across Clinical
+                  Tasks},
+  author       = {Al-Masud, M A and Lopez Alcaraz, Juan Miguel and Strodthoff,
+                  Nils},
+  booktitle    = {International Conference on Learning Representations (ICLR)},
+  year         = {2026},
   eprint       = {2509.25095},
   archivePrefix= {arXiv},
-  note         = {Benchmark paper; does not audit pretraining/evaluation
-                  overlap.},
+  note         = {arXiv:2509.25095; OpenReview xXRqWpt3Xr. TODO: page numbers
+                  once proceedings pagination is final.},
   url          = {https://arxiv.org/abs/2509.25095}
 }
+% Accepted at ICLR 2026.  Submitted 2025-09-29, updated 2026-03-04; the
+% evidence audit used v2.  Its Table 1 documents each evaluated model's
+% pretraining datasets (footnote e is ECG-FM's corpus), so the information is
+% on the page; its Limitations raise heterogeneous pretraining corpora as a
+% confound for ATTRIBUTING performance differences between models, not as a
+% threat that scores are inflated by in-corpus evaluation.  Cite it for the
+% former, never for the latter.
 
 @misc{holistic,
   title        = {Looking Beyond Accuracy: A Holistic Benchmark of {ECG}
                   Foundation Models},
-  author       = {{TODO: verify full author list}},
+  author       = {Filice, Francesca and De Rose, Edoardo and Bartucci, Simone
+                  and Calimeri, Francesco and Perri, Simona},
   year         = {2026},
   eprint       = {2601.21830},
   archivePrefix= {arXiv},
-  note         = {Benchmark paper; does not audit pretraining/evaluation
-                  overlap.},
   url          = {https://arxiv.org/abs/2601.21830}
 }
+% Submitted 2026-01-29; v1 only, no venue.  Its Conclusion explicitly
+% acknowledges pretraining/evaluation overlap -- "some of the evaluated FMs
+% were pretrained on part of the datasets employed in this benchmark. However,
+% avoiding this overlap was not feasible..." -- and defers the problem to
+% future work.  It also reports that embeddings preserving dataset-related
+% structure show limited label separability.  Other uses of "overlap" in that
+% paper refer to SHAP feature overlap; do not cite those.
 
 @misc{foundaf,
-  title        = {FOUND-AF. TODO: verify full title and author list},
-  author       = {{TODO: verify full author list}},
+  title        = {{FOUND-AF}: Benchmarking {ECG} Foundation Models for Atrial
+                  Fibrillation Detection},
+  author       = {Taleshinosrati, Amirhossein and Wang, Yangyang and Phoemsuk,
+                  Atitaya and Abolghasemi, Vahid and Motlagh, Naser Hossein and
+                  Puthusserypady, Sadasivan and Teichmann, Daniel and
+                  Peimankar, Abdolrahman},
   year         = {2026},
   eprint       = {2608.03597},
   archivePrefix= {arXiv},
-  note         = {Benchmark paper; does not audit pretraining/evaluation
-                  overlap.},
   url          = {https://arxiv.org/abs/2608.03597}
 }
+% Submitted 2026-08-04; no journal ref.  Performs an explicit
+% pretraining-overlap audit in its Discussion and ACTS on it, screening its
+% four downstream datasets (AFDB, CinC2017, CPSC2021, LTAFDB) against the
+% pretraining corpora of the nine models it evaluates, and stating that
+% "complete exclusion of overlap cannot be guaranteed unless detailed data
+% origin and history are available".  Its "leakage-controlled" abstract
+% framing refers to recording-level grouped CV, a DIFFERENT axis -- do not
+% conflate the two.  Does not evaluate ECG-FM.  A narrower preliminary version
+% was accepted at IEEE EMBC 2026 (Peimankar et al., 2026); that is a different
+% paper and is deliberately not cited here.
 
 % ---------------------------------------------------------------------
 % Methodological precedent (the protocol this paper ports to ECG)
 % ---------------------------------------------------------------------
 
 @misc{eegstress,
-  title        = {Stress-Testing {EEG} Foundation Models for Clinical Decoding:
-                  Dataset Identity and Targeted Negative Controls},
-  author       = {{TODO: verify full author list}},
+  title        = {A Negative-Control Protocol for Clinical {EEG}
+                  Foundation-Model Benchmarks: Dataset Identity and
+                  External-Cohort Stress Testing},
+  author       = {Zare, Marzieh},
   year         = {2026},
   eprint       = {2607.24519},
   archivePrefix= {arXiv},
-  note         = {Source of the protocol ported here: dataset-identity linear
-                  probes on PCA-50 embeddings, compared against decodability of
-                  the clinical label under the same pipeline, plus
-                  random-initialisation and label-permutation negative controls.
-                  Reported dataset identity at AUROC 1.000 vs. clinical target
-                  at 0.528, and a randomly-initialised encoder outperforming
-                  the pretrained one by 9 percentage points on cross-population
-                  transfer.},
+  note         = {v3, updated 2026-08-13.},
   url          = {https://arxiv.org/abs/2607.24519}
 }
+% Sole author.  CITE THE v3 TITLE ABOVE: v1 was "Stress-Testing EEG Foundation
+% Models for Clinical Decoding: Dataset Identity and Targeted Negative
+% Controls", which earlier drafts of this file cited.
+% Source of the protocol ported here: dataset-identity linear probes on PCA-50
+% embeddings, compared against decodability of the clinical label under the
+% same pipeline, plus random-initialisation and label-permutation controls.
+% VERIFIED figures this paper may quote:
+%   - dataset-membership AUROC 1.000 for every encoder, in full space and
+%     after in-fold PCA-50.  The paper explicitly disclaims a causal reading
+%     ("does not explain the clinical-task deficit causally"); carry that.
+%   - matched three-class clinical task: 0.527 (LaBraM) to 0.568 (REVE),
+%     against 0.734 for a classical comparator.  Always name the model.
+% DO NOT QUOTE: "0.528".  That figure appears nowhere in the paper; earlier
+% drafts of this file asserted it.
+% DIRECTIONAL, quote both ways or not at all: fully random REVE was
+% DESCRIPTIVELY higher than pretrained REVE in one repeated-split control
+% (0.667 vs 0.570, i.e. +9.7 pp, not "9 pp"), while elsewhere the paper
+% reports a +19.3 pp pretrained-minus-random separation.
 
 % ---------------------------------------------------------------------
 % Datasets
@@ -125,15 +191,23 @@
                   TODO: verify exact title and author list},
   author       = {{TODO: verify full author list}},
   year         = {2021},
-  note         = {Version 1.0.3 used here. The release pools nine previously
-                  separate databases; the six relevant to this paper are CPSC,
-                  CPSC-Extra, PTB-XL, Georgia, Ningbo and Chapman-Shaoxing.
-                  131,149 annotated recordings across nine databases in total.
-                  TODO: cite both the PhysioNet data landing page and the CinC
-                  proceedings paper (CinC2021-134) as separate entries if the
-                  style guide prefers it.},
+  note         = {Version 1.0.3. The training release pools eight previously
+                  separate databases; the six relevant to this paper are what
+                  remains after ECG-FM's exclusion of PTB and
+                  St Petersburg INCART.},
   url          = {https://physionet.org/content/challenge-2021/1.0.3/}
 }
+% "Eight" is measured, not quoted: data/dx_mapping_scored.csv (tracked in this
+% repo) has eight database columns -- CPSC, CPSC_Extra, StPetersburg, PTB,
+% PTB_XL, Georgia, Chapman_Shaoxing, Ningbo -- and the staged v1.0.3 training
+% tree holds the same eight source directories.  Earlier drafts said "nine",
+% which broke the paper's own arithmetic (nine minus two is seven, not six).
+% TODO: the "131,149 annotated recordings" figure earlier drafts carried came
+% from a CinC proceedings PDF for v1.0.2, not v1.0.3, and that paper may tally
+% databases differently from the training tree.  Verify against the v1.0.3
+% landing page before quoting either number; it is currently quoted nowhere.
+% TODO: cite the PhysioNet landing page and the CinC proceedings paper
+% (CinC2021-134) as separate entries if the style guide prefers it.
 
 @misc{code15,
   title        = {{CODE-15\%}: A Large Scale Annotated Dataset of 12-lead {ECGs}.
@@ -144,10 +218,14 @@
   doi          = {10.5281/zenodo.4916206},
   note         = {345,779 exams from 233,770 patients, collected by the
                   Telehealth Network of Minas Gerais. 6 of 18 shards used here
-                  (120,000 exams / 102,385 patients). TODO: decide whether to
-                  additionally cite the CODE cohort's own paper.},
+                  (120,000 exams / 102,385 patients).},
   url          = {https://doi.org/10.5281/zenodo.4916206}
 }
+% Exam and patient totals measured directly from the downloaded exams.csv.
+% TODO: decide whether to additionally cite the CODE cohort's own paper.
+% TODO: SaMi-Trop shares the TNMG collection pipeline with CODE and is named
+% in HuBERT-ECG's repository listing; the Limitations section makes this
+% point.  If SaMi-Trop is cited by name there, add an entry for it.
 
 @misc{mimicivecg,
   title        = {{MIMIC-IV-ECG}: Diagnostic Electrocardiogram Matched Subset.
