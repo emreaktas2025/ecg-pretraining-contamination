@@ -1,0 +1,449 @@
+% =====================================================================
+%  ML4H 2026 -- Findings track (4 pages main text, unlimited refs/appendix)
+%  Deadline 2026-09-10.  Submission is ANONYMOUS.
+%
+%  TEMPLATE SWAP INSTRUCTIONS (no network here, so this file uses plain
+%  `article` as a stand-in).  When the official ML4H 2026 style arrives:
+%    1. Replace the \documentclass line and the geometry/margin settings
+%       below with the template's \documentclass{jmlr} (PMLR-style) preamble.
+%    2. Delete the "STANDALONE PREAMBLE" block (marked below) wholesale --
+%       the template supplies title/author/abstract machinery of its own.
+%    3. Keep everything from \begin{document} onward, plus the macro block
+%       marked "PAPER MACROS -- KEEP", which the template does not provide.
+%    4. The template ships its own bibliography style; drop the
+%       \bibliographystyle line if it conflicts.
+%    5. Anonymous mode: the template has an \editors/\author anonymisation
+%       switch.  Ensure it is ON, and check that no repository URL or
+%       institution name survives in captions or the data statement.
+% =====================================================================
+
+\documentclass[11pt]{article}
+
+% ---------------- STANDALONE PREAMBLE (delete on template swap) -------
+\usepackage[margin=1in]{geometry}
+\usepackage{times}
+% ----------------------------------------------------------------------
+
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[numbers]{natbib}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+% ---------------- PAPER MACROS -- KEEP ON TEMPLATE SWAP ---------------
+% Every number that is not yet licensed for reporting is wrapped in
+% \resultTODO so that an unfilled placeholder is impossible to miss in a
+% compiled PDF.  Grep for "resultTODO" before submitting.
+\newcommand{\resultTODO}[1]{\textcolor{red}{\textbf{[RESULT TBD: #1]}}}
+% \needscite marks a factual claim about prior work that the authors have
+% NOT yet verified against a primary source.  It must be empty at freeze.
+\newcommand{\needscite}[1]{\textcolor{red}{\textbf{[NEEDS CITE: #1]}}}
+
+% Contamination-map cell symbols (Table 1).
+\newcommand{\cellPre}{$\bullet$}      % pretrained on
+\newcommand{\cellBoth}{$\otimes$}     % pretrained on AND evaluated on
+\newcommand{\cellNeither}{--}         % verified absent from the corpus
+\newcommand{\cellUnstated}{?}         % not disclosed in any primary source
+% ----------------------------------------------------------------------
+
+\title{Benchmarking ECG Foundation Models on Their Own Pretraining Data:\\
+A Contamination Map and What It Costs}
+\author{Anonymous}
+\date{}
+
+% ---------------------------------------------------------------------
+% LENGTH BUDGET (measured 2026-08-29, before Results prose is written).
+% Main text is ~2.75k words plus Table 1 and two ~2.6in figures, which in a
+% PMLR-style single column is roughly 5 pages -- OVER the 4-page Findings
+% limit, and Section 5 (Results) is still a 220-word skeleton that will grow.
+% Cut order recommended, cheapest first:
+%   1. Put Figures 1 and 2 side by side at 0.48\linewidth (~0.5 page).
+%   2. Move the data-and-ethics paragraph to the appendix if the ML4H
+%      template's page limit counts it (~80 words).
+%   3. Move the Pre-registration paragraph (Sec. 3) to the appendix, leaving
+%      one sentence and a pointer (~120 words).
+%   4. Compress Section 2's third paragraph; the MIMIC-IV-ECG point can be
+%      two sentences (~70 words).
+% Do NOT buy space out of Section 6 (Limitations): the single-held-out-corpus
+% and distribution-shift paragraphs are the paper's credibility.
+% ---------------------------------------------------------------------
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Four ECG foundation-model benchmark papers appeared in the last twelve months.
+None of them reports whether the datasets they evaluate on are inside the
+pretraining corpora of the models they compare. We build the missing audit.
+For every (model, dataset) pair in this literature we record, from the model's
+own primary sources, whether the dataset was pretrained on, evaluated on, both,
+verifiably neither, or simply not disclosed. The result is structural rather
+than incidental: ECG-FM pretrains on PhysioNet/CinC Challenge 2021~v1.0.3,
+which \emph{is} the pooled union of CPSC, CPSC-Extra, PTB-XL, Georgia, Ningbo
+and Chapman-Shaoxing, so all six of the public datasets the 2026 benchmarking
+wave scores it on lie inside its pretraining corpus. Separately, half of the
+cells in our map are not disclosed at all: HuBERT-ECG's self-supervised
+pretraining composition is not stated in any reachable primary source, which we
+report as a transparency finding rather than guessing at it. We then measure
+what the overlap costs, porting a published EEG stress-testing protocol
+\citep{eegstress} to ECG: frozen-embedding linear probes on six shared rhythm
+and conduction classes, against a supervised per-dataset baseline, comparing
+in-corpus datasets against held-out CODE-15\%, with dataset-identity probes and
+pre-registered negative controls. \resultTODO{one-sentence results clause: the
+pre-registered in-corpus-minus-held-out advantage gap with its patient-level
+bootstrap CI, and the dataset-identity vs.\ diagnosis AUROC contrast. Pending
+the E4 permutation control; per our pre-registration no E2/E3 number may be
+reported until permuted labels score at chance.}
+\end{abstract}
+
+% =====================================================================
+\section{Introduction}
+% Target: 1/2 page.
+% =====================================================================
+
+ECG foundation models are now numerous enough to be benchmarked against one
+another, and in the last twelve months at least four papers have done so:
+OpenECG \citep{openecg}, ``Benchmarking ECG Foundational Models: A Reality
+Check'' \citep{realitycheck}, ``Looking Beyond Accuracy: A Holistic Benchmark of
+ECG Foundation Models'' \citep{holistic}, and FOUND-AF \citep{foundaf}. They differ in
+scope, in task selection and in how they normalise fine-tuning budgets. They
+agree on one thing: the evaluation corpora are the standard public ECG datasets
+--- PTB-XL, CPSC, Chapman-Shaoxing, Georgia, Ningbo.
+
+None of them reports which of those datasets the compared models were
+pretrained on.
+
+This is a validity question, not an accuracy question, and it is answerable
+without new experiments: a model's pretraining corpus is either stated in its own
+paper or it is not, and where it is stated the overlap with the benchmark suite
+can be read off directly. We do that first (Section~\ref{sec:map}), and the
+overlap is not marginal. It is also not the fault of the models being
+benchmarked.
+
+We want to be explicit about that, early. \textbf{ECG-FM is not the villain
+here.} Its authors state their pretraining corpus precisely, name the version of
+each source, explain which sources they dropped and why, and deliberately held
+out an institutional dataset (UHN-ECG) so that a genuinely external evaluation
+would exist \citep{ecgfm}. That is better disclosure practice than most of the
+field. The failure is downstream, in benchmark papers that place several models
+on PTB-XL and rank them without recording that one of those models was
+pretrained on PTB-XL. A model's own paper can be scrupulous about its corpus and
+a benchmark can still produce a misleading ranking by ignoring what it says.
+
+The sibling modality has already run this analysis. \citet{eegstress}
+stress-tested EEG foundation models with dataset-identity probes and targeted
+negative controls, and found dataset identity linearly decodable at AUROC
+$1.000$ from PCA-50 embeddings while the clinical target of interest decoded at
+$0.528$; a randomly-initialised encoder beat the pretrained one by 9 percentage
+points on cross-population transfer. We port that protocol rather than invent
+one, which is the point: this is a known, reviewer-legible method applied to a
+modality where it was skipped, and where the dataset ecosystem is \emph{more}
+entangled than EEG's because of PhysioNet Challenge pooling.
+
+Our contributions are (i) a verifiable contamination map for the ECG
+foundation-model benchmarking literature, including a measured non-disclosure
+rate, and (ii) a pre-registered measurement of how much of the reported
+advantage over a supervised baseline survives on genuinely held-out data.
+
+% =====================================================================
+\section{The contamination map}
+\label{sec:map}
+% Target: 3/4 page.  Table 1 + the pooling mechanism + the unstated rate.
+% =====================================================================
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lcccccccc}
+\toprule
+Model & Chapman & CPSC & CPSC-E & Georgia & Ningbo & PTB-XL & MIMIC-IV & CODE-15\% \\
+\midrule
+ECG-FM      & \cellPre & \cellPre & \cellPre & \cellPre & \cellPre & \cellPre & \cellBoth & \cellNeither \\
+HuBERT-ECG  & \cellUnstated & \cellUnstated & \cellUnstated & \cellUnstated & \cellUnstated & \cellUnstated & \cellUnstated & \cellUnstated \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{The contamination map.} \cellPre{} = the dataset is in the
+model's pretraining corpus; \cellBoth{} = the model both pretrains on and
+evaluates on it; \cellNeither{} = \emph{verified absent} from the pretraining
+corpus (not ``no data''); \cellUnstated{} = the model's pretraining composition
+for this dataset is not disclosed in any primary source we could reach. Every
+cell is taken from the model's own paper, or, where that paper's full text is
+unreachable to automated retrieval, from an equally primary source (the authors'
+own repository). Half of the cells (8/16) are \cellUnstated{}. Columns are the
+six PhysioNet/CinC~2021 sources plus MIMIC-IV-ECG and our held-out corpus.}
+\label{tab:map}
+\end{table}
+
+Table~\ref{tab:map} is the audit. It is bookkeeping; its value is that nobody
+had written it down.
+
+\paragraph{The overlap is structural, not accidental.}
+ECG-FM pretrains on PhysioNet/CinC Challenge 2021~v1.0.3 together with
+MIMIC-IV-ECG~v1.0 \citep{mimicivecg}, and says so in its own paper \citep{ecgfm}. The Challenge
+2021 release is not a dataset in its own right: it is a \emph{pool} of nine
+previously separate databases redistributed under one banner
+\citep{challenge2021}. After ECG-FM's stated exclusion of PTB and St~Petersburg
+INCART for inconsistent sampling rates, the six that remain are exactly CPSC,
+CPSC-Extra, PTB-XL, Georgia, Ningbo and Chapman-Shaoxing --- which is to say,
+exactly the set of public datasets on which the benchmarking wave evaluates
+ECG-FM. A single sentence in a pretraining section (``PhysioNet 2021 v1.0.3'')
+therefore consumes six benchmark datasets at once. The pooling is what makes
+this systemic: a reader auditing corpus overlap by dataset name will not see
+``PTB-XL'' in ECG-FM's corpus description, because it is spelled ``Challenge
+2021''.
+
+The same paper also evaluates ECG-FM on MIMIC-IV-ECG, which is inside its own
+pretraining set, with a patient-level split as the only separation. That is
+disclosed, and a patient-disjoint split is the right thing to do, but it is a
+different claim from held-out generalisation and benchmark papers that reuse the
+number should say which one they are quoting.
+
+\paragraph{Non-disclosure is itself a finding.}
+We could not determine HuBERT-ECG's \citep{hubertecg} self-supervised pretraining
+composition from
+any primary source we could reach. Its preprint's full text is served behind a
+bot challenge that refuses automated retrieval; its abstract reports only
+``9.1 million 12-lead ECGs from four countries'' with no dataset list. The
+authors' own repository is reachable and does contain per-dataset directories
+for the six Challenge sources, but its README states that those are
+\emph{fine-tuning} splits, not the pretraining corpus --- and our probes run
+against the frozen self-supervised checkpoint, so only the pretraining corpus
+can contaminate them. The same README names ``the Ribeiro dataset'' --- i.e.\
+CODE, the same collection project as our held-out CODE-15\% --- as a significant
+part of its Cardio-Learning training data, withheld under a data-use agreement.
+That rules out recording CODE-15\% as verified-absent for this model, without
+licensing us to record it as present.
+
+We therefore mark every HuBERT-ECG cell \cellUnstated{}, and the measured
+non-disclosure rate across the map is \textbf{50\% (8 of 16 cells)}. We report this as a result in its own right: a benchmark cannot control for
+contamination it cannot see, and for one of the two models here the information
+required simply is not published. Under our pre-registered rule, a model whose
+corpus cannot be verified is reported as unstated and excluded from the
+quantitative arm rather than guessed at --- which is why
+Section~\ref{sec:results} covers one model.
+
+% =====================================================================
+\section{Methods}
+\label{sec:methods}
+% Target: 1/2 page.  Lean on the EEG protocol citation.
+% =====================================================================
+
+\paragraph{Datasets and label space.}
+In-corpus: the six PhysioNet/CinC~2021 sources, as staged and verified ---
+Chapman-Shaoxing 10{,}247; CPSC 6{,}877; CPSC-Extra 3{,}453; Georgia 10{,}341;
+Ningbo 34{,}889; PTB-XL 21{,}837 records over 18{,}869 patients. Held-out:
+CODE-15\% \citep{code15}, 120{,}000 exams from 102{,}385 patients (6 of the
+dataset's 18 shards; shards are effectively random, with an across-shard
+class-prevalence spread of only 0.37--0.93 percentage points). CODE-15\% appears
+in no verified pretraining corpus in Table~\ref{tab:map}.
+
+Datasets do not share a label vocabulary --- Challenge sources are SNOMED-CT
+coded, CODE-15\% ships six abnormality flags --- so we evaluate in the six-class
+space that binds: 1dAVb, RBBB, LBBB, SB, AF and ST. All six appear in the
+Challenge 2021 scored set, and every dataset is mapped into this multi-label
+space through SNOMED-CT. Records with no positive label are retained as
+all-negative rather than dropped.
+
+\paragraph{Probes, baseline and estimand.}
+We follow the protocol of \citet{eegstress} directly. Embeddings are extracted
+from frozen encoders and probed with $\ell_2$-regularised logistic regression
+under 5-fold cross-validation grouped by patient; both arms of
+Figure~\ref{fig:identity} share one pipeline (standardisation $\rightarrow$
+PCA-50 $\rightarrow$ logistic regression), so that comparison measures
+decodability and not preprocessing. The comparator is an ordinary, deliberately
+untuned supervised 1D CNN trained per dataset on a patient-disjoint 20\% holdout
+over five seeds; the reported baseline score is the mean over seeds of each
+seed's own AUROC, never one AUROC over predictions pooled across seeds, whose
+scale is not comparable between independently trained networks.
+\emph{Advantage} is computed per class over the intersection of classes scorable
+by both arms and then averaged, so probe and baseline macro-AUROCs are never
+compared over different class sets.
+
+The pre-registered primary estimand is
+\[
+\Delta \;=\; \operatorname{mean}\bigl(\text{advantage} \mid \text{in-corpus}\bigr)
+\;-\; \operatorname{mean}\bigl(\text{advantage} \mid \text{held-out}\bigr),
+\]
+with $\Delta > 0$ meaning contamination inflates reported gains. Intervals are
+patient-level bootstraps ($b = 2000$) resampling patients over cached
+out-of-fold predictions, with no refitting.
+
+\paragraph{Pre-registration.}
+Committed before any quantitative number was inspected: $\Delta$ is the single
+primary estimand and every other comparison in this paper is descriptive, with
+no attached $p$-values; the in-corpus/held-out partition is fixed by
+Table~\ref{tab:map} before probes are run and no dataset moves columns
+afterwards; all splits, including probe cross-validation folds, are
+patient-disjoint; and if the interval for $\Delta$ covers zero we report that as
+the finding and lead with the map and the identity probes rather than re-cutting
+the estimand.
+
+\paragraph{Negative controls.}
+Three, all pre-committed. (i) A randomly-initialised encoder of the same
+architecture: if it matches the pretrained one, pretraining is not what is being
+measured. (ii) Label permutation: probes must collapse to chance, in
+$[0.45,0.55]$. (iii) Patient-level aggregation everywhere, since repeated
+records per patient inflate any record-level split.
+\textbf{The permutation control gates the rest of the paper}: if permuted labels
+score above chance the pipeline leaks, and no probe number may be reported.
+
+% =====================================================================
+\section{Results}
+\label{sec:results}
+% SKELETON.  Numbers land here only after the E4 permutation control returns
+% inside [0.45, 0.55].  Do not remove a \resultTODO without the corresponding
+% number in results/e2/probes.json, results/e3/identity.json or
+% results/e4/controls.json.
+% =====================================================================
+
+\paragraph{Negative controls first.}
+\resultTODO{permutation-control macro-AUROC, which must lie in $[0.45,0.55]$;
+random-init encoder macro-AUROC against the pretrained encoder. State these
+\emph{before} any probe number, because they license it. Full per-dataset
+control table goes in the appendix.}
+
+\paragraph{In-corpus versus held-out advantage (Figure~\ref{fig:advantage}).}
+\resultTODO{$\Delta$ with its patient-level bootstrap 95\% CI; the per-dataset
+in-corpus advantages and the held-out advantage; one sentence on whether the CI
+excludes zero, and, if it does not, the pre-registered null statement.}
+
+\paragraph{Dataset identity versus diagnosis (Figure~\ref{fig:identity}).}
+\resultTODO{median identity AUROC and median diagnosis AUROC over the same
+embeddings under the same PCA-50 pipeline, plus the count of non-finite cells
+excluded. This is the arm that separates contamination from distribution shift,
+so state the contrast explicitly.}
+
+% SPACE NOTE: each figure renders at 5.5x3.2in, i.e. ~2.6in tall at
+% 0.72\linewidth.  If the main text overruns 4 pages, the cheapest fix is to
+% put Figures 1 and 2 side by side in ONE figure environment at
+% 0.48\linewidth each (saves roughly half a page) before cutting prose.
+\begin{figure}[t]
+\centering
+% SWAP IN: \includegraphics[width=0.72\linewidth]{../results/figures/figure1.pdf}
+\fbox{\begin{minipage}[c][2.6in][c]{0.72\linewidth}\centering
+\resultTODO{Figure 1 --- macro-AUROC advantage over the supervised baseline,
+one point per dataset, in-corpus (open circles) vs.\ held-out (filled
+triangles). Generated by scripts/make\_figures.py; grayscale-safe by marker
+shape.}\end{minipage}}
+\caption{Advantage over a per-dataset supervised baseline, split by the
+Table~\ref{tab:map} partition. \resultTODO{one-line takeaway}}
+\label{fig:advantage}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+% SWAP IN: \includegraphics[width=0.72\linewidth]{../results/figures/figure2.pdf}
+\fbox{\begin{minipage}[c][2.6in][c]{0.72\linewidth}\centering
+\resultTODO{Figure 2 --- distribution of AUROC for decoding dataset identity
+vs.\ decoding diagnosis from the same frozen embeddings under the same
+standardisation $\rightarrow$ PCA-50 $\rightarrow$ logistic-regression pipeline.
+Dashed line at chance.}\end{minipage}}
+\caption{Dataset identity versus clinical label, same embeddings, same pipeline.
+\resultTODO{one-line takeaway}}
+\label{fig:identity}
+\end{figure}
+
+% =====================================================================
+\section{Limitations}
+\label{sec:limitations}
+% Target: 3/4 page.  This section is the paper's credibility; do not trim it
+% to make room for results prose.
+% =====================================================================
+
+\paragraph{One held-out corpus, so the estimand cannot speak about held-out data
+in general.}
+This is the most important limitation and it constrains the claim directly. The
+estimand is a difference of two means over datasets, and the held-out arm
+contains exactly one dataset. The patient-level bootstrap resamples patients and
+therefore captures within-dataset sampling error; it \emph{cannot} capture
+between-dataset variability in the held-out arm, because there is none to
+capture. A narrow interval here is partly an artefact of that structure and
+should not be read as evidence that the effect would replicate across other
+external corpora. The claim this design supports is ``ECG-FM's advantage over
+the baseline is smaller on CODE-15\% than on its pretraining corpora'', and not
+``smaller on held-out data in general''. A second held-out corpus that no
+surveyed model trained on is the single most valuable extension of this work.
+
+\paragraph{Distribution shift is a competing explanation, and the identity
+probes are what separate it.}
+CODE-15\% differs from the in-corpus datasets on more axes than corpus
+membership: a different continent (Brazil vs.\ China, Germany, the United
+States), a different care setting (telehealth screening rather than hospital
+presentation), and a markedly different class prevalence (1.6--2.8\% for the six
+classes, far below the Challenge sources'). Any drop on the held-out arm is
+therefore confounded with distributional distance, and we concede that a
+contamination-only reading is unavailable from Figure~\ref{fig:advantage} alone.
+This is precisely why the dataset-identity probes are not optional: a model whose
+frozen embeddings linearly encode which corpus a recording came from is a model
+whose in-corpus advantage has an available mechanism beyond clinical signal.
+Relatedly, the low held-out prevalence makes per-class AUROC less stable on that
+arm than on the in-corpus arm.
+
+\paragraph{Six classes, not each benchmark's native label set.}
+We evaluate on the six rhythm and conduction classes shared by every dataset in
+the study. The benchmark papers we critique use richer, dataset-native label
+sets. Our numbers are therefore not directly comparable to theirs, and a
+contamination effect that is concentrated in labels outside this six-class space
+would be invisible to us. The compensating benefit is that a single number is
+comparable across all seven datasets, which the full-label alternative does not
+give.
+
+\paragraph{The quantitative arm covers one model.}
+By our own pre-registered rule, a model whose pretraining corpus cannot be
+verified from a primary source is reported as \cellUnstated{} and excluded from
+the measurement. HuBERT-ECG is excluded on exactly that ground. The consequence
+is that Section~\ref{sec:results} measures contamination for ECG-FM only. This
+is a real narrowing, and it is the honest one: including a model whose corpus
+might contain our held-out set would contaminate the held-out arm itself.
+
+\paragraph{Data handling.}
+Nineteen records (three in Georgia, sixteen in Ningbo; 0.02\% of the in-corpus
+total) were dropped because their raw signals contain non-finite samples, which
+propagate through the convolutional stack and yield entirely non-finite
+embeddings. All nineteen are in-corpus; none are in the held-out arm.
+Thirty-eight PTB-XL records (0.17\%) were dropped because they have no entry in
+canonical PTB-XL metadata \citep{ptbxl}: the Challenge redistribution froze an earlier PTB-XL
+release and ships 21{,}837 records against 21{,}799 in the canonical version, and
+without canonical metadata a record's patient is unknowable. Assigning those
+records synthetic per-record patient identifiers would have reintroduced exactly
+the patient-level leakage this paper objects to. CODE-15\% is used at 6 of its 18
+shards.
+
+\paragraph{Linear probes understate foundation models in absolute terms.}
+Frozen-embedding linear probes are not how these models are deployed, and full
+fine-tuning would score higher for every model here. We concede this and note
+that our claim is about the \emph{gap} between in-corpus and held-out evaluation
+under one fixed protocol applied identically to both arms, not about ceiling
+performance. A protocol that is uniformly pessimistic about foundation models is
+not thereby biased about the difference between two of its own columns.
+\needscite{whether any of the four benchmark papers reports linear-probe as well
+as fine-tuned numbers, which would let us anchor absolute performance against
+published values --- verify before claiming either way.}
+
+\paragraph{What would fix this.}
+Two changes, both cheap. Model papers should state pretraining corpora at
+version granularity and expand pooled releases: ``PhysioNet/CinC 2021 v1.0.3''
+should be written out as the databases it contains, because that is the form a
+benchmark author can act on. Benchmark papers should publish the overlap table
+before the leaderboard, and report in-corpus and out-of-corpus performance in
+separate columns rather than averaging them into one ranking. Neither needs new
+experiments: the first is a sentence, the second is a table any benchmark author
+can build from Table~\ref{tab:map}'s recipe.
+
+% =====================================================================
+% Data statement (ML4H expects one).  Keep short; move detail to appendix.
+% =====================================================================
+\paragraph{Data and ethics statement.}
+All datasets used here are de-identified public or credentialed-access secondary
+data; no new human-subjects contact occurred. PhysioNet/CinC Challenge 2021 and
+MIMIC-IV-ECG were accessed under their PhysioNet terms, CODE-15\% under its
+Zenodo licence. No data left the compute environment, and no third-party API was
+used on any record.
+\needscite{confirm the exact PhysioNet credentialed-access wording and the
+CODE-15\% licence name before submission.}
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}

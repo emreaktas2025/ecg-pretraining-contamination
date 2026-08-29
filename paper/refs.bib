@@ -1,0 +1,172 @@
+% =====================================================================
+% refs.bib -- ML4H 2026 Findings submission.
+%
+% RULE APPLIED THROUGHOUT: no bibliographic detail is invented.  Fields the
+% authors have not verified against the primary source carry an explicit
+% "TODO" string rather than a plausible guess.  Grep for TODO before the
+% internal freeze on 2026-09-08; a compiled PDF containing the literal
+% string TODO must not be submitted.
+% =====================================================================
+
+% ---------------------------------------------------------------------
+% Models under audit
+% ---------------------------------------------------------------------
+
+@article{ecgfm,
+  title   = {TODO: verify exact title of the ECG-FM paper},
+  author  = {{TODO: verify full author list (Wang lab)}},
+  journal = {JAMIA Open},
+  year    = {2025},
+  note    = {PMC12530324. Primary source for ECG-FM's pretraining corpus
+             (PhysioNet/CinC Challenge 2021 v1.0.3 + MIMIC-IV-ECG v1.0),
+             for the exclusion of PTB and St Petersburg INCART on sampling-rate
+             grounds, for the MIMIC-IV-ECG evaluation being in-corpus with a
+             patient-level split, and for the deliberate hold-out of UHN-ECG.
+             TODO: volume, issue, pages, DOI.},
+  url     = {https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12530324/}
+}
+
+@misc{hubertecg,
+  title        = {TODO: verify exact title of the HuBERT-ECG preprint},
+  author       = {{TODO: verify full author list}},
+  howpublished = {medRxiv preprint},
+  year         = {2025},
+  note         = {TODO: medRxiv DOI and posting date. Full text is served
+                  behind a bot challenge and could not be retrieved
+                  automatically; the abstract reports 9.1M 12-lead ECGs from
+                  four countries and 164 conditions, with no dataset list.
+                  The self-supervised pretraining composition is consequently
+                  UNSTATED in Table 1. Equally primary reachable source: the
+                  authors' repository, Edoar-do/HuBERT-ECG, whose
+                  reproducibility/ README documents FINE-TUNING splits (not
+                  the SSL corpus) and names "the Ribeiro dataset" as part of
+                  Cardio-Learning. Checkpoint used:
+                  Edoardo-BS/hubert-ecg-base on Hugging Face.}
+}
+
+% ---------------------------------------------------------------------
+% The benchmarking wave this paper audits
+% ---------------------------------------------------------------------
+
+@misc{openecg,
+  title        = {OpenECG. TODO: verify full title and author list},
+  author       = {{TODO: verify full author list}},
+  year         = {2025},
+  eprint       = {2503.00711},
+  archivePrefix= {arXiv},
+  note         = {Benchmark paper; does not audit pretraining/evaluation
+                  overlap.},
+  url          = {https://arxiv.org/abs/2503.00711}
+}
+
+@misc{realitycheck,
+  title        = {Benchmarking {ECG} Foundational Models: A Reality Check},
+  author       = {{TODO: verify full author list}},
+  year         = {2025},
+  eprint       = {2509.25095},
+  archivePrefix= {arXiv},
+  note         = {Benchmark paper; does not audit pretraining/evaluation
+                  overlap.},
+  url          = {https://arxiv.org/abs/2509.25095}
+}
+
+@misc{holistic,
+  title        = {Looking Beyond Accuracy: A Holistic Benchmark of {ECG}
+                  Foundation Models},
+  author       = {{TODO: verify full author list}},
+  year         = {2026},
+  eprint       = {2601.21830},
+  archivePrefix= {arXiv},
+  note         = {Benchmark paper; does not audit pretraining/evaluation
+                  overlap.},
+  url          = {https://arxiv.org/abs/2601.21830}
+}
+
+@misc{foundaf,
+  title        = {FOUND-AF. TODO: verify full title and author list},
+  author       = {{TODO: verify full author list}},
+  year         = {2026},
+  eprint       = {2608.03597},
+  archivePrefix= {arXiv},
+  note         = {Benchmark paper; does not audit pretraining/evaluation
+                  overlap.},
+  url          = {https://arxiv.org/abs/2608.03597}
+}
+
+% ---------------------------------------------------------------------
+% Methodological precedent (the protocol this paper ports to ECG)
+% ---------------------------------------------------------------------
+
+@misc{eegstress,
+  title        = {Stress-Testing {EEG} Foundation Models for Clinical Decoding:
+                  Dataset Identity and Targeted Negative Controls},
+  author       = {{TODO: verify full author list}},
+  year         = {2026},
+  eprint       = {2607.24519},
+  archivePrefix= {arXiv},
+  note         = {Source of the protocol ported here: dataset-identity linear
+                  probes on PCA-50 embeddings, compared against decodability of
+                  the clinical label under the same pipeline, plus
+                  random-initialisation and label-permutation negative controls.
+                  Reported dataset identity at AUROC 1.000 vs. clinical target
+                  at 0.528, and a randomly-initialised encoder outperforming
+                  the pretrained one by 9 percentage points on cross-population
+                  transfer.},
+  url          = {https://arxiv.org/abs/2607.24519}
+}
+
+% ---------------------------------------------------------------------
+% Datasets
+% ---------------------------------------------------------------------
+
+@misc{challenge2021,
+  title        = {Will Two Do? Varying Dimensions in Electrocardiography: The
+                  {PhysioNet/Computing} in {Cardiology} Challenge 2021.
+                  TODO: verify exact title and author list},
+  author       = {{TODO: verify full author list}},
+  year         = {2021},
+  note         = {Version 1.0.3 used here. The release pools nine previously
+                  separate databases; the six relevant to this paper are CPSC,
+                  CPSC-Extra, PTB-XL, Georgia, Ningbo and Chapman-Shaoxing.
+                  131,149 annotated recordings across nine databases in total.
+                  TODO: cite both the PhysioNet data landing page and the CinC
+                  proceedings paper (CinC2021-134) as separate entries if the
+                  style guide prefers it.},
+  url          = {https://physionet.org/content/challenge-2021/1.0.3/}
+}
+
+@misc{code15,
+  title        = {{CODE-15\%}: A Large Scale Annotated Dataset of 12-lead {ECGs}.
+                  TODO: verify exact title and author list},
+  author       = {{TODO: verify full author list (Ribeiro et al.)}},
+  year         = {2021},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.4916206},
+  note         = {345,779 exams from 233,770 patients, collected by the
+                  Telehealth Network of Minas Gerais. 6 of 18 shards used here
+                  (120,000 exams / 102,385 patients). TODO: decide whether to
+                  additionally cite the CODE cohort's own paper.},
+  url          = {https://doi.org/10.5281/zenodo.4916206}
+}
+
+@misc{mimicivecg,
+  title        = {{MIMIC-IV-ECG}: Diagnostic Electrocardiogram Matched Subset.
+                  TODO: verify exact title and author list},
+  author       = {{TODO: verify full author list}},
+  year         = {2023},
+  publisher    = {PhysioNet},
+  note         = {Version 1.0. Credentialed access. TODO: DOI and version date.},
+  url          = {https://physionet.org/content/mimic-iv-ecg/}
+}
+
+@misc{ptbxl,
+  title        = {{PTB-XL}, a Large Publicly Available Electrocardiography
+                  Dataset. TODO: verify exact title and author list},
+  author       = {{TODO: verify full author list (Wagner et al.)}},
+  year         = {2020},
+  note         = {Cited for the canonical release used to recover patient
+                  identifiers: canonical v1.0.3 ships 21,799 records, while the
+                  Challenge 2021 redistribution froze an earlier release of
+                  21,837. TODO: journal (Scientific Data), volume, DOI.},
+  url          = {https://physionet.org/content/ptb-xl/}
+}
