@@ -1,0 +1,142 @@
+"""Unit tests for the placebo estimand driver.
+
+The placebo's whole validity rests on ONE property: the foundation-model arm
+moves to the random-init embeddings while the baseline arm does NOT move with
+it. If a refactor ever made the baseline read its prepared signals from
+``fm_tag`` too, the script would still run, still print a plausible gap, and
+be meaningless -- it would be comparing a random encoder against a baseline
+trained on that random encoder's own resampling, instead of against the
+unchanged comparator the real estimand used.
+
+That failure is silent, so it gets a test with an explicit mutation guard
+(``test_baseline_arm_does_not_follow_fm_tag``). The estimand arithmetic itself
+is not retested here -- ``run_placebo`` calls the same
+``assemble_model_result`` / ``estimand_ci`` that ``tests/test_run_probes.py``
+already pins.
+"""
+import importlib.util
+import pathlib
+import sys
+
+import numpy as np
+import pytest
+
+_SCRIPTS = pathlib.Path(__file__).resolve().parent.parent / "scripts"
+# run_placebo.py does `from run_probes import ...`, which resolves because
+# Python puts a script's own directory on sys.path[0] when it is run as
+# `python scripts/run_placebo.py` (the cluster path). Under pytest there is no
+# such entry, so add it before loading the module.
+if str(_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS))
+_spec = importlib.util.spec_from_file_location("run_placebo",
+                                               _SCRIPTS / "run_placebo.py")
+run_placebo = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(run_placebo)
+
+
+N_RECORDS, N_CLASSES, N_DIM = 8, 6, 4
+
+
+def _build_embeddings(root: pathlib.Path, tag: str, dataset: str,
+                      fill: float, finite: bool = True) -> None:
+    """Write one ``<root>/<tag>/<dataset>/`` triple. ``fill`` makes each tag's
+    embeddings identifiable by value, so a test can assert WHICH tag was read
+    rather than merely that something was read."""
+    d = root / tag / dataset
+    d.mkdir(parents=True)
+    emb = np.full((N_RECORDS, N_DIM), fill, dtype=float)
+    if not finite:
+        emb[0, 0] = np.nan
+    np.save(d / "embeddings.npy", emb)
+    np.save(d / "labels.npy", np.zeros((N_RECORDS, N_CLASSES)))
+    np.save(d / "patient_ids.npy", np.arange(N_RECORDS).astype(object),
+            allow_pickle=True)
+
+
+@pytest.fixture
+def roots(tmp_path, monkeypatch):
+    """Point the module's two path helpers at a tmp tree."""
+    emb_root = tmp_path / "embeddings"
+    monkeypatch.setattr(run_placebo, "embeddings_root", lambda: emb_root)
+    return emb_root
+
+
+def _stub_arms(monkeypatch):
+    """Replace both fitting calls with recorders. Returns the two logs."""
+    seen_fm, seen_baseline = [], []
+
+    def fake_probe(emb, y, g, return_oof=False):
+        seen_fm.append(np.asarray(emb).copy())
+        return {}, np.zeros((N_RECORDS, N_CLASSES))
+
+    def fake_baseline(model, dataset, y, groups, seeds=5):
+        seen_baseline.append(model)
+        return np.zeros((1, N_RECORDS, N_CLASSES))
+
+    monkeypatch.setattr(run_placebo, "probe_auroc", fake_probe)
+    monkeypatch.setattr(run_placebo, "compute_baseline_predictions",
+                        fake_baseline)
+    return seen_fm, seen_baseline
+
+
+def test_baseline_arm_does_not_follow_fm_tag(roots, monkeypatch):
+    """THE mutation guard. fm arm reads ecg_fm_randinit; baseline arm is still
+    asked for ecg_fm's prepared signals.
+
+    Mutating ``load_placebo_predictions`` to pass ``fm_tag`` into
+    ``compute_baseline_predictions`` makes this fail -- which is the point,
+    because that mutation is invisible in the script's own output."""
+    _build_embeddings(roots, "ecg_fm", "ptbxl", fill=1.0)
+    _build_embeddings(roots, "ecg_fm_randinit", "ptbxl", fill=2.0)
+    seen_fm, seen_baseline = _stub_arms(monkeypatch)
+
+    run_placebo.load_placebo_predictions(
+        fm_tag="ecg_fm_randinit", baseline_tag="ecg_fm", datasets=["ptbxl"])
+
+    assert seen_baseline == ["ecg_fm"], (
+        "the baseline arm must stay on the PRETRAINED model's prepared "
+        f"signals; it was asked for {seen_baseline}")
+    assert np.allclose(seen_fm[0], 2.0), (
+        "the fm arm must read the random-init embeddings (fill=2.0), not the "
+        "pretrained ones (fill=1.0)")
+
+
+def test_same_tag_for_both_arms_reproduces_the_real_configuration(roots,
+                                                                  monkeypatch):
+    """``--fm-tag ecg_fm`` is the on-cluster self-check: it must degenerate to
+    exactly what run_probes.py does, or the self-check proves nothing."""
+    _build_embeddings(roots, "ecg_fm", "ptbxl", fill=1.0)
+    seen_fm, seen_baseline = _stub_arms(monkeypatch)
+
+    run_placebo.load_placebo_predictions(
+        fm_tag="ecg_fm", baseline_tag="ecg_fm", datasets=["ptbxl"])
+
+    assert seen_baseline == ["ecg_fm"]
+    assert np.allclose(seen_fm[0], 1.0)
+
+
+def test_missing_embeddings_names_the_tag_and_the_dataset(roots, monkeypatch):
+    """A typo'd tag must fail loudly and say what was missing, not fall back
+    to another model's embeddings the way ``_first_available`` legitimately
+    does for the model-INDEPENDENT labels."""
+    _build_embeddings(roots, "ecg_fm", "ptbxl", fill=1.0)
+    _stub_arms(monkeypatch)
+
+    with pytest.raises(FileNotFoundError) as exc:
+        run_placebo.load_placebo_predictions(
+            fm_tag="ecg_fm_randint", baseline_tag="ecg_fm", datasets=["ptbxl"])
+    assert "ecg_fm_randint" in str(exc.value)
+    assert "ptbxl" in str(exc.value)
+
+
+def test_non_finite_embeddings_are_refused(roots, monkeypatch):
+    """R26 made extraction refuse to WRITE non-finite embeddings. This is the
+    read-side backstop: a NaN that reached disk anyway must stop the placebo
+    rather than propagate into a headline-adjacent number."""
+    _build_embeddings(roots, "ecg_fm", "ptbxl", fill=1.0)
+    _build_embeddings(roots, "ecg_fm_randinit", "ptbxl", fill=2.0, finite=False)
+    _stub_arms(monkeypatch)
+
+    with pytest.raises(ValueError, match="non-finite"):
+        run_placebo.load_placebo_predictions(
+            fm_tag="ecg_fm_randinit", baseline_tag="ecg_fm", datasets=["ptbxl"])
