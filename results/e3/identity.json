@@ -1,0 +1,338 @@
+[
+  {
+    "model": "hubert_ecg",
+    "pair": "ptbxl|cpsc",
+    "pipeline": "pca50",
+    "identity_auroc": 0.8679755418460502
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "ptbxl|cpsc_extra",
+    "pipeline": "pca50",
+    "identity_auroc": 0.8594411341585197
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "ptbxl|chapman",
+    "pipeline": "pca50",
+    "identity_auroc": 0.8786058420055054
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "ptbxl|ningbo",
+    "pipeline": "pca50",
+    "identity_auroc": 0.8703679313065937
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "ptbxl|georgia",
+    "pipeline": "pca50",
+    "identity_auroc": 0.836508586269187
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "ptbxl|code15",
+    "pipeline": "pca50",
+    "identity_auroc": 0.8806836930593147
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "cpsc|cpsc_extra",
+    "pipeline": "pca50",
+    "identity_auroc": 0.6825749261536996
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "cpsc|chapman",
+    "pipeline": "pca50",
+    "identity_auroc": 0.8195095748931875
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "cpsc|ningbo",
+    "pipeline": "pca50",
+    "identity_auroc": 0.807075286144092
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "cpsc|georgia",
+    "pipeline": "pca50",
+    "identity_auroc": 0.8602201429719729
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "cpsc|code15",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9021704625321119
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "cpsc_extra|chapman",
+    "pipeline": "pca50",
+    "identity_auroc": 0.8456325968389637
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "cpsc_extra|ningbo",
+    "pipeline": "pca50",
+    "identity_auroc": 0.8338371030272608
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "cpsc_extra|georgia",
+    "pipeline": "pca50",
+    "identity_auroc": 0.8434687047162368
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "cpsc_extra|code15",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9083587061975094
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "chapman|ningbo",
+    "pipeline": "pca50",
+    "identity_auroc": 0.5721565184255126
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "chapman|georgia",
+    "pipeline": "pca50",
+    "identity_auroc": 0.8772509565893403
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "chapman|code15",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9267112968023161
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "ningbo|georgia",
+    "pipeline": "pca50",
+    "identity_auroc": 0.8617362546358324
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "ningbo|code15",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9178743558141534
+  },
+  {
+    "model": "hubert_ecg",
+    "pair": "georgia|code15",
+    "pipeline": "pca50",
+    "identity_auroc": 0.8930691954356444
+  },
+  {
+    "model": "hubert_ecg",
+    "dataset": "ptbxl",
+    "pipeline": "pca50",
+    "diagnosis_auroc": 0.9252955645624078
+  },
+  {
+    "model": "hubert_ecg",
+    "dataset": "cpsc",
+    "pipeline": "pca50",
+    "diagnosis_auroc": 0.8877197189147761
+  },
+  {
+    "model": "hubert_ecg",
+    "dataset": "cpsc_extra",
+    "pipeline": "pca50",
+    "diagnosis_auroc": 0.828899242034094
+  },
+  {
+    "model": "hubert_ecg",
+    "dataset": "chapman",
+    "pipeline": "pca50",
+    "diagnosis_auroc": 0.911942776669186
+  },
+  {
+    "model": "hubert_ecg",
+    "dataset": "ningbo",
+    "pipeline": "pca50",
+    "diagnosis_auroc": 0.9234268453581134
+  },
+  {
+    "model": "hubert_ecg",
+    "dataset": "georgia",
+    "pipeline": "pca50",
+    "diagnosis_auroc": 0.895147766818576
+  },
+  {
+    "model": "hubert_ecg",
+    "dataset": "code15",
+    "pipeline": "pca50",
+    "diagnosis_auroc": 0.9160644319816359
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "ptbxl|cpsc",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9988652855387434
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "ptbxl|cpsc_extra",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9986245739066643
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "ptbxl|chapman",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9995877548216111
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "ptbxl|ningbo",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9995998173999656
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "ptbxl|georgia",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9987497019997374
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "ptbxl|code15",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9960151658332951
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "cpsc|cpsc_extra",
+    "pipeline": "pca50",
+    "identity_auroc": 0.7855449027997268
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "cpsc|chapman",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9195437901230901
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "cpsc|ningbo",
+    "pipeline": "pca50",
+    "identity_auroc": 0.906377500762686
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "cpsc|georgia",
+    "pipeline": "pca50",
+    "identity_auroc": 0.907983628558436
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "cpsc|code15",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9041253180892831
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "cpsc_extra|chapman",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9432985422248282
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "cpsc_extra|ningbo",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9348071298759693
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "cpsc_extra|georgia",
+    "pipeline": "pca50",
+    "identity_auroc": 0.8900615845876296
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "cpsc_extra|code15",
+    "pipeline": "pca50",
+    "identity_auroc": 0.908571921758857
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "chapman|ningbo",
+    "pipeline": "pca50",
+    "identity_auroc": 0.5626810382928298
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "chapman|georgia",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9439063807826389
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "chapman|code15",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9842411311440746
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "ningbo|georgia",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9361496825376115
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "ningbo|code15",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9837140705762082
+  },
+  {
+    "model": "ecg_fm",
+    "pair": "georgia|code15",
+    "pipeline": "pca50",
+    "identity_auroc": 0.9059692639332108
+  },
+  {
+    "model": "ecg_fm",
+    "dataset": "ptbxl",
+    "pipeline": "pca50",
+    "diagnosis_auroc": 0.9813483674351496
+  },
+  {
+    "model": "ecg_fm",
+    "dataset": "cpsc",
+    "pipeline": "pca50",
+    "diagnosis_auroc": 0.9690232852403737
+  },
+  {
+    "model": "ecg_fm",
+    "dataset": "cpsc_extra",
+    "pipeline": "pca50",
+    "diagnosis_auroc": 0.9149241742939319
+  },
+  {
+    "model": "ecg_fm",
+    "dataset": "chapman",
+    "pipeline": "pca50",
+    "diagnosis_auroc": 0.9747223386155883
+  },
+  {
+    "model": "ecg_fm",
+    "dataset": "ningbo",
+    "pipeline": "pca50",
+    "diagnosis_auroc": 0.9869179879427736
+  },
+  {
+    "model": "ecg_fm",
+    "dataset": "georgia",
+    "pipeline": "pca50",
+    "diagnosis_auroc": 0.9629582332492018
+  },
+  {
+    "model": "ecg_fm",
+    "dataset": "code15",
+    "pipeline": "pca50",
+    "diagnosis_auroc": 0.9832542448402499
+  }
+]

@@ -2,12 +2,23 @@
 __pycache__/
 *.pyc
 .superpowers/
+# The bulk artifacts stay out: ~25 GB of embeddings and prepared signals,
+# regenerable from the staged data by scripts/slurm/embed.sbatch.
 results/embeddings/
 results/prepared/
-results/e2/
-results/e3/
-results/e4/
-results/figures/
+# The small ones come IN. e2/e3/e4 JSON and the two figures total ~40 KB and
+# are the evidence every number in the paper is drawn from; keeping them
+# untracked is what left the +0.0581 headline living only in a markdown
+# ledger. Ignore the directories' contents by default, then re-include the
+# specific artifacts, so a future stray large file still needs a decision.
+results/e2/*
+results/e3/*
+results/e4/*
+results/figures/*
+!results/e2/probes.json
+!results/e3/identity.json
+!results/e4/controls.json
+!results/figures/*.pdf
 data/raw/
 .ruff_cache/
 .pytest_cache/
