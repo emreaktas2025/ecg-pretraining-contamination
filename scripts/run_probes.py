@@ -32,13 +32,14 @@ only models with both an in-corpus dataset and a held-out dataset have a
 defined estimand; ineligible models are skipped with a logged reason rather
 than silently producing an undefined gap.
 """
+import argparse
 import logging
 import pathlib
 
 import numpy as np
 
 from ecgcontam.corpora import CORPORA, IN_CORPUS, is_e2_eligible, partition_side
-from ecgcontam.models.baseline import train_baseline
+from ecgcontam.models.baseline import ARCHITECTURES, train_baseline
 from ecgcontam.paths import embeddings_root, prepared_root, results_root
 from ecgcontam.probes.linear import probe_auroc
 from ecgcontam.serialize import nullify_non_finite, write_json
@@ -98,7 +99,11 @@ def prepared_signals_path(model: str, dataset: str) -> pathlib.Path:
 
 def compute_baseline_predictions(model: str, dataset: str, y: np.ndarray,
                                  groups: np.ndarray,
-                                 seeds: int = 5) -> np.ndarray:
+                                 seeds: int = 5,
+                                 arch: str = "small",
+                                 recipe: str = "original",
+                                 epochs: int = 30,
+                                 batch_size: int = 32) -> np.ndarray:
     """Per-seed held-out baseline predictions for one dataset, trained on
     ``model``'s own prepared signals over seeds 0..seeds-1.
 
@@ -123,15 +128,28 @@ def compute_baseline_predictions(model: str, dataset: str, y: np.ndarray,
     re-derivable inside the patient-level bootstrap without refitting: each
     replicate re-scores every seed's own cached predictions over its
     resampled rows.
+
+    ``arch``/``recipe`` select the comparator. The defaults are the ORIGINAL
+    small untuned CNN and the original training loop, which is what produced
+    every number in ``results/e2/probes.json``; ``--arch xresnet1d101 --recipe
+    strong`` is the second, stronger comparator added because the original
+    collapses on ningbo (see models/baseline.py's docstring). The paper reports
+    the estimand under both.
     """
     sig = np.load(prepared_signals_path(model, dataset))
-    per_seed = [train_baseline(sig, y, groups, seed=s, return_oof=True)[1]
+    per_seed = [train_baseline(sig, y, groups, seed=s, return_oof=True,
+                               arch=arch, recipe=recipe, epochs=epochs,
+                               batch_size=batch_size)[1]
                 for s in range(seeds)]
     return np.stack(per_seed)
 
 
 def load_dataset_predictions(model: str,
-                             datasets: list[str] = DATASETS
+                             datasets: list[str] = DATASETS,
+                             arch: str = "small",
+                             recipe: str = "original",
+                             epochs: int = 30,
+                             batch_size: int = 32
                              ) -> dict[str, DatasetPredictions]:
     """Fit each arm ONCE per dataset and cache its per-record predictions.
 
@@ -149,7 +167,9 @@ def load_dataset_predictions(model: str,
                                 return_oof=True)
         cached[ds] = DatasetPredictions(
             y=y, groups=np.asarray(g), fm=fm_oof,
-            baseline=compute_baseline_predictions(model, ds, y, g))
+            baseline=compute_baseline_predictions(
+                model, ds, y, g, arch=arch, recipe=recipe, epochs=epochs,
+                batch_size=batch_size))
     return cached
 
 
@@ -222,6 +242,31 @@ def estimand_ci(model: str, cached: dict[str, DatasetPredictions],
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--arch", default="small",
+                    choices=sorted(ARCHITECTURES),
+                    help="supervised comparator architecture (default: the "
+                         "original small untuned CNN that produced probes.json)")
+    ap.add_argument("--recipe", default="original",
+                    choices=("original", "strong"),
+                    help="training loop for the comparator (default: the "
+                         "original unshuffled, unweighted loop)")
+    ap.add_argument("--epochs", type=int, default=30)
+    # 32 is the original loop's batch size and the default stays there so the
+    # reference arm is untouched. A 101-layer net at batch 32 badly
+    # under-occupies an H100, so the second comparator is run at 128.
+    ap.add_argument("--batch-size", type=int, default=32)
+    ap.add_argument("--out", default="probes.json",
+                    help="filename under <results>/e2/; use a distinct name "
+                         "for a non-default comparator so the original result "
+                         "is never overwritten")
+    args = ap.parse_args()
+    if (args.arch, args.recipe) != ("small", "original") \
+            and args.out == "probes.json":
+        ap.error("refusing to overwrite probes.json with a non-default "
+                 "comparator: pass --out (e.g. probes_xresnet1d101.json). "
+                 "The original result is the paper's reference arm and is "
+                 "cited in the ledger by that filename.")
 
     results = {}
     baselines = {}
@@ -235,7 +280,10 @@ def main() -> None:
         # One probe fit and one baseline fit per dataset, cached. The baseline
         # trains on THIS model's prepared signals, so both arms of the
         # advantage see identical inputs at identical fs.
-        cached = load_dataset_predictions(model)
+        cached = load_dataset_predictions(model, arch=args.arch,
+                                          recipe=args.recipe,
+                                          epochs=args.epochs,
+                                          batch_size=args.batch_size)
         fm_scores = scores_from_predictions(cached, "fm")
         baselines[model] = scores_from_predictions(cached, "baseline")
 
@@ -257,8 +305,13 @@ def main() -> None:
     # is NOT nullified: contamination_gap already refused a non-finite gap, and
     # write_json stays a hard backstop, so a NaN reaching it is a bug, not a
     # result.
-    write_json(out / "probes.json", {"baselines": nullify_non_finite(baselines),
-                                     "models": results})
+    write_json(out / args.out, {"baselines": nullify_non_finite(baselines),
+                                "models": results,
+                                "comparator": {"arch": args.arch,
+                                               "recipe": args.recipe,
+                                               "epochs": args.epochs,
+                                               "batch_size": args.batch_size}})
+    print(f"wrote {out / args.out}  (comparator: {args.arch}/{args.recipe})")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,44 @@
-"""Supervised per-dataset baseline. Deliberately a small, well-understood CNN --
-the paper's claim is about foundation-model advantage, so the baseline must be
-ordinary and reproducible rather than tuned."""
+"""Supervised per-dataset baselines.
+
+TWO comparators, deliberately, and the paper reports both.
+
+``SmallResNet1d`` + ``recipe="original"`` is the ORIGINAL baseline: a small,
+untuned CNN whose job is to be ordinary and reproducible. Every number in
+``results/e2/probes.json`` came from it, and it is the default here precisely
+so those numbers stay bit-reproducible. Do not "improve" this path.
+
+``XResNet1d101`` + ``recipe="strong"`` is the second comparator, added after
+the first one collapsed on ningbo (macro 0.700 vs 0.85-0.97 elsewhere, with
+1dAVb at 0.491 = chance) and that single collapse turned out to carry the
+primary estimand: leave-one-dataset-out moves the gap from +0.0581 to +0.0149
+when ningbo is dropped. A headline that rests on the comparator failing is not
+a headline, so the paper needs the estimand computed against a baseline that
+does not fail. ``xresnet1d101`` is the right choice for that: it is the
+reference architecture in the PTB-XL benchmarking literature, so reviewers can
+compare our per-dataset numbers against published ones.
+
+WHY THE RECIPE IS A SEPARATE AXIS FROM THE ARCHITECTURE
+-------------------------------------------------------
+Reading the original loop for the ningbo diagnosis surfaced two defects that
+are, on their own, plausible causes of a collapse-to-chance:
+
+1. **Batches are never shuffled.** ``for start in range(0, len(xb), 32)``
+   walks the training set in one fixed order every epoch, so the gradient
+   sequence is identical each pass and correlated with whatever order the
+   loader emitted records in. Challenge sources are stored grouped, so this
+   can mean long runs of near-identical records.
+2. **No class weighting.** Plain ``BCEWithLogitsLoss`` on labels whose
+   positive rate is a couple of percent lets the net minimise loss by
+   predicting all-negative, which is exactly an AUROC of 0.5 on that class.
+
+Both are fixed in ``recipe="strong"`` (shuffled batches, one-cycle LR,
+``pos_weight`` per class) and both are LEFT IN PLACE in ``recipe="original"``.
+Keeping them as an explicit, named axis rather than quietly fixing the loop is
+deliberate: it means the second baseline is a genuinely stronger comparator
+(new architecture AND fixed recipe) rather than a confounded A/B, and the
+paper can say which of the two changes it is claiming credit for -- it claims
+neither, it claims only that the estimand is reported under both.
+"""
 import numpy as np
 import torch
 from sklearn.metrics import roc_auc_score
@@ -27,8 +65,123 @@ class SmallResNet1d(nn.Module):
         return self.head(self.body(self.stem(x)).mean(dim=-1))
 
 
+class _Bottleneck1d(nn.Module):
+    """XResNet bottleneck: 1x1 reduce -> ks convolve (stride here) -> 1x1
+    expand by 4, plus an identity or projection shortcut.
+
+    Two XResNet details that are not generic-ResNet and are kept because they
+    are what makes the architecture the published reference:
+
+    * **ResNet-D shortcut.** When the shapes change, the projection is
+      ``AvgPool -> 1x1 conv`` rather than a strided 1x1 conv. A strided 1x1
+      conv reads one sample in every ``stride`` and discards the rest; the
+      average pool sees all of them. This is the "D" in ResNet-D and it is
+      free.
+    * **Zero-init the last BatchNorm's gamma.** The residual branch therefore
+      starts as an exact identity, so a 101-layer stack is trainable from
+      scratch without warmup tricks. Without it, deep XResNets diverge early
+      -- which is the failure mode we are adding this model to avoid.
+    """
+
+    expansion = 4
+
+    def __init__(self, c_in: int, width: int, stride: int = 1, ks: int = 5):
+        super().__init__()
+        c_out = width * self.expansion
+        self.conv = nn.Sequential(
+            nn.Conv1d(c_in, width, 1, bias=False),
+            nn.BatchNorm1d(width), nn.ReLU(inplace=True),
+            nn.Conv1d(width, width, ks, stride=stride, padding=ks // 2,
+                      bias=False),
+            nn.BatchNorm1d(width), nn.ReLU(inplace=True),
+            nn.Conv1d(width, c_out, 1, bias=False),
+            nn.BatchNorm1d(c_out))
+        # The zero-init above, applied to the final BN of the residual branch.
+        nn.init.zeros_(self.conv[-1].weight)
+
+        if stride != 1 or c_in != c_out:
+            pool = [nn.AvgPool1d(stride, stride, ceil_mode=True)] if stride != 1 else []
+            self.shortcut = nn.Sequential(
+                *pool, nn.Conv1d(c_in, c_out, 1, bias=False),
+                nn.BatchNorm1d(c_out))
+        else:
+            self.shortcut = nn.Identity()
+        self.act = nn.ReLU(inplace=True)
+
+    def forward(self, x):
+        return self.act(self.conv(x) + self.shortcut(x))
+
+
+class XResNet1d101(nn.Module):
+    """1D XResNet-101: the reference architecture in the PTB-XL benchmarking
+    literature, so our per-dataset numbers are comparable to published ones.
+
+    Layout is standard ResNet-101 -- bottleneck blocks [3, 4, 23, 3] over
+    widths [64, 128, 256, 512], expansion 4 -- with the XResNet stem (three
+    convolutions rather than one 7x1) and an AdaptiveConcatPool head
+    (avg-pool AND max-pool concatenated, hence the ``2 *`` on the classifier's
+    input). ``ks=5`` throughout the body is the 1D-ECG convention; a 3-sample
+    kernel at 500 Hz spans 6 ms, which is short relative to the QRS complex.
+    """
+
+    def __init__(self, n_leads: int = 12, n_classes: int = 6, ks: int = 5):
+        super().__init__()
+        self.stem = nn.Sequential(
+            nn.Conv1d(n_leads, 32, ks, stride=2, padding=ks // 2, bias=False),
+            nn.BatchNorm1d(32), nn.ReLU(inplace=True),
+            nn.Conv1d(32, 32, ks, stride=1, padding=ks // 2, bias=False),
+            nn.BatchNorm1d(32), nn.ReLU(inplace=True),
+            nn.Conv1d(32, 64, ks, stride=1, padding=ks // 2, bias=False),
+            nn.BatchNorm1d(64), nn.ReLU(inplace=True),
+            nn.MaxPool1d(3, stride=2, padding=1))
+
+        layers, c_in = [], 64
+        for width, n_blocks, stride in zip([64, 128, 256, 512],
+                                           [3, 4, 23, 3],
+                                           [1, 2, 2, 2]):
+            for b in range(n_blocks):
+                layers.append(_Bottleneck1d(c_in, width,
+                                            stride=stride if b == 0 else 1,
+                                            ks=ks))
+                c_in = width * _Bottleneck1d.expansion
+        self.body = nn.Sequential(*layers)
+        self.head = nn.Linear(2 * c_in, n_classes)
+
+    def forward(self, x):
+        x = self.body(self.stem(x))
+        # AdaptiveConcatPool1d: avg and max carry different information for
+        # rhythm (sustained, favours avg) vs. conduction (transient morphology,
+        # favours max), and the six-class space contains both kinds.
+        pooled = torch.cat([x.mean(dim=-1), x.max(dim=-1).values], dim=1)
+        return self.head(pooled)
+
+
+ARCHITECTURES = {"small": SmallResNet1d, "xresnet1d101": XResNet1d101}
+
+
+def _pos_weight(labels: np.ndarray, device: str) -> torch.Tensor:
+    """Per-class ``n_neg / n_pos`` for ``BCEWithLogitsLoss``.
+
+    Clamped below at 1.0 (a class with more positives than negatives is not
+    reweighted downward) and above at 100.0. The upper clamp matters: the six
+    classes run to ~1.6% prevalence on CODE-15%, and an unclamped weight on a
+    class with a handful of positives produces a loss dominated by a few
+    records and a model that predicts that class everywhere. A class with zero
+    positives gets weight 1.0 and contributes nothing either way -- it is
+    already unscorable and excluded from the macro downstream.
+    """
+    n_pos = labels.sum(axis=0)
+    n_neg = len(labels) - n_pos
+    with np.errstate(divide="ignore", invalid="ignore"):
+        w = np.where(n_pos > 0, n_neg / np.maximum(n_pos, 1), 1.0)
+    return torch.tensor(np.clip(w, 1.0, 100.0), dtype=torch.float32,
+                        device=device)
+
+
 def train_baseline(signals, labels, groups, seed: int = 0, epochs: int = 30,
-                   device: str = "cuda", return_oof: bool = False):
+                   device: str = "cuda", return_oof: bool = False,
+                   arch: str = "small", recipe: str = "original",
+                   batch_size: int = 32, lr: float = 1e-3):
     """Patient-disjoint held-out AUROC for a small, untuned 1D CNN. Returns the
     same per-class + macro AUROC dict shape as ``probes.linear.probe_auroc`` so
     the two can be compared class by class.
@@ -45,28 +198,76 @@ def train_baseline(signals, labels, groups, seed: int = 0, epochs: int = 30,
 
     The patient-level bootstrap of the primary estimand resamples patients over
     these cached predictions and re-scores them; it never refits this CNN.
+
+    ``arch`` selects the comparator (``"small"`` or ``"xresnet1d101"``);
+    ``recipe`` selects the training loop (``"original"`` or ``"strong"``). Both
+    default to the original pair, so every existing caller and every number in
+    ``results/e2/probes.json`` reproduces bit-identically -- see this module's
+    docstring for why the two are separate axes.
     """
+    if arch not in ARCHITECTURES:
+        raise ValueError(f"unknown arch {arch!r}; expected one of "
+                         f"{sorted(ARCHITECTURES)}")
+    if recipe not in ("original", "strong"):
+        raise ValueError(f"unknown recipe {recipe!r}; expected 'original' or "
+                         "'strong'")
+
     torch.manual_seed(seed)
     train_idx, test_idx = next(GroupShuffleSplit(
         n_splits=1, test_size=0.2, random_state=seed).split(signals, labels, groups))
 
-    model = SmallResNet1d().to(device)
-    opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
-    loss_fn = nn.BCEWithLogitsLoss()
+    model = ARCHITECTURES[arch]().to(device)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr)
     xb = torch.from_numpy(signals[train_idx]).to(device)
     yb = torch.from_numpy(labels[train_idx]).to(device)
 
+    if recipe == "strong":
+        loss_fn = nn.BCEWithLogitsLoss(
+            pos_weight=_pos_weight(labels[train_idx], device))
+        # One-cycle over the true number of optimiser steps. A 101-layer net at
+        # a flat 1e-3 for 30 epochs is the configuration most likely to sit in
+        # a bad basin for the whole run, which is the failure this baseline
+        # exists to not have.
+        steps = max(1, -(-len(xb) // batch_size)) * epochs
+        sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=lr,
+                                                    total_steps=steps)
+    else:
+        loss_fn = nn.BCEWithLogitsLoss()
+        sched = None
+
+    # Seeded independently of the global RNG so that adding shuffling cannot
+    # perturb weight initialisation, and so a given (seed, recipe) is exactly
+    # reproducible.
+    shuffle_rng = torch.Generator(device="cpu").manual_seed(seed)
+
     model.train()
     for _ in range(epochs):
-        for start in range(0, len(xb), 32):
+        if recipe == "strong":
+            order = torch.randperm(len(xb), generator=shuffle_rng).to(device)
+        else:
+            # The original loop's fixed, unshuffled order. Preserved exactly.
+            order = torch.arange(len(xb), device=device)
+        for start in range(0, len(xb), batch_size):
+            idx = order[start:start + batch_size]
             opt.zero_grad()
-            loss = loss_fn(model(xb[start:start + 32]), yb[start:start + 32])
+            loss = loss_fn(model(xb[idx]), yb[idx])
             loss.backward()
             opt.step()
+            if sched is not None:
+                sched.step()
 
     model.eval()
     with torch.no_grad():
-        logits = model(torch.from_numpy(signals[test_idx]).to(device)).cpu().numpy()
+        # Chunked: XResNet-101's activations over a 20% holdout of ningbo
+        # (~7k records x 12 x 2500) do not fit alongside the training tensors
+        # that are still resident on the device.
+        chunks = []
+        x_test = torch.from_numpy(signals[test_idx])
+        for start in range(0, len(x_test), 256):
+            chunks.append(
+                model(x_test[start:start + 256].to(device)).cpu().numpy())
+        logits = np.concatenate(chunks) if chunks else np.empty(
+            (0, len(CLASSES)))
 
     y_true = labels[test_idx]
     scores = {}
