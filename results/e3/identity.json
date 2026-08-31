@@ -153,7 +153,7 @@
     "model": "hubert_ecg",
     "dataset": "ningbo",
     "pipeline": "pca50",
-    "diagnosis_auroc": 0.9234268453581134
+    "diagnosis_auroc": 0.9234807316586284
   },
   {
     "model": "hubert_ecg",
@@ -321,7 +321,7 @@
     "model": "ecg_fm",
     "dataset": "ningbo",
     "pipeline": "pca50",
-    "diagnosis_auroc": 0.9869179879427736
+    "diagnosis_auroc": 0.9873720517307131
   },
   {
     "model": "ecg_fm",
