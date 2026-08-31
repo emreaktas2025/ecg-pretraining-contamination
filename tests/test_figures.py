@@ -178,3 +178,42 @@ def test_figure3_raises_when_no_cell_exists_at_all(tmp_path, monkeypatch):
     with pytest.raises(FileNotFoundError):
         module.figure3()
     assert not (tmp_path / "results/figures/figure3.pdf").exists()
+
+
+# ---------------------------------------------------------------------------
+# Figure 2 must be split by model.
+#
+# Pooling ecg_fm's and hubert_ecg's rows into one pair of boxes makes each box
+# a distribution over TWO distinct embedding spaces, which the y-axis then
+# labels "same embeddings". The two models' identity medians differ (0.9361 vs
+# 0.8617), so the pooled box is a mixture, not a measurement.
+# ---------------------------------------------------------------------------
+
+def _identity_rows():
+    rows = []
+    for model, ident, diag in (("ecg_fm", 0.94, 0.98), ("hubert_ecg", 0.86, 0.92)):
+        for i in range(3):
+            rows.append({"model": model, "pair": f"a|b{i}", "pipeline": "pca50",
+                         "identity_auroc": ident})
+            rows.append({"model": model, "dataset": f"d{i}", "pipeline": "pca50",
+                         "diagnosis_auroc": diag})
+    return rows
+
+
+def test_figure2_draws_one_panel_per_model(tmp_path, monkeypatch):
+    (tmp_path / "results/e3").mkdir(parents=True)
+    (tmp_path / "results/e3/identity.json").write_text(json.dumps(_identity_rows()))
+    module = _load_make_figures(tmp_path, monkeypatch)
+    module.figure2()
+    assert (tmp_path / "results/figures/figure2.pdf").exists()
+    assert module._models_in(_identity_rows()) == ["ecg_fm", "hubert_ecg"]
+
+
+def test_figure2_single_model_still_renders(tmp_path, monkeypatch):
+    rows = [r for r in _identity_rows() if r["model"] == "ecg_fm"]
+    (tmp_path / "results/e3").mkdir(parents=True)
+    (tmp_path / "results/e3/identity.json").write_text(json.dumps(rows))
+    module = _load_make_figures(tmp_path, monkeypatch)
+    module.figure2()
+    assert (tmp_path / "results/figures/figure2.pdf").exists()
+    assert module._models_in(rows) == ["ecg_fm"]

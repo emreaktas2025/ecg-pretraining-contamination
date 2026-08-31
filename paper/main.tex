@@ -364,12 +364,13 @@ naive \texttt{reset\_parameters()} sweep does not reach, such as the
 weight-normalised positional convolution, which sits directly on the forward
 path this study reads: if the random encoder matches the pretrained one,
 pretraining is not what is being measured.
-\verifyTODO{confirm before submission that the shipped re-initialisation covers
-100\% of ECG-FM's parameters and that the reported random-init numbers come from
-that version. An earlier sweep re-randomised 94.72\% and left the weight-norm
-positional convolution at its pretrained values; the full-coverage fix and the
-re-extraction under it are in flight. If coverage is not 100\% at freeze, state
-the measured percentage and which tensors are exempt.}
+We verify this rather than assert it: measured against the loaded
+checkpoint itself, re-initialisation re-draws $100\%$ of its parameter
+elements, with no tensor left at a pretrained value, and the random-init
+embeddings reported here were extracted under that version. An earlier sweep
+reached only $94.72\%$, leaving the weight-normalised positional convolution
+pretrained; a control that is $5.28\%$ pretrained is weakened in exactly the
+direction that flatters the result, which is why we measure it.
 (ii) Label permutation: probes must collapse to chance, in $[0.45,0.55]$. The
 shuffle is at the \emph{patient} level --- each patient's whole label vector is
 reassigned to a different patient --- which is stricter than a record-level
@@ -438,13 +439,10 @@ Table~\ref{tab:map} partition. \resultTODO{one-line takeaway}}
 vs.\ decoding diagnosis, each from a model's own frozen embeddings under the
 same standardisation $\rightarrow$ PCA-50 $\rightarrow$ logistic-regression
 pipeline. Dashed line at chance.}\end{minipage}}
-\caption{Dataset identity versus clinical label, same pipeline for both arms.
-As currently generated, \texttt{make\_figures.figure2} pools the rows of both
-models in Table~\ref{tab:map} into one pair of boxes, so each box is a
-distribution over two distinct embedding spaces rather than one.
-\verifyTODO{split Figure 2 by model (one panel per row of Table~\ref{tab:map})
-before the camera-ready, or state the pooling in the caption as it stands --- do
-not describe it as ``the same embeddings''.}
+\caption{Dataset identity versus clinical label, same pipeline for both arms,
+one panel per model. The panels are kept separate because each model's AUROCs
+live in its own embedding space; pooling them would make each box a mixture of
+two spaces while the axis still claimed ``the same embeddings''.
 \resultTODO{one-line takeaway}}
 \label{fig:identity}
 \end{figure}

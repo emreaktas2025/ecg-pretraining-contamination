@@ -143,6 +143,19 @@ def _ylabel(n_excluded: int) -> str:
     return label
 
 
+
+def _models_in(rows: list[dict]) -> list[str]:
+    """Model names present in an E3 row list, in stable order.
+
+    One panel per model, never a pooled box: ecg_fm's and hubert_ecg's rows are
+    AUROCs over two different embedding spaces, and pooling them makes each box
+    a mixture of the two while the axis still says "same embeddings". Their
+    identity medians differ by about 7 points, so the mixture is not a
+    measurement of anything.
+    """
+    return sorted({r["model"] for r in rows if "model" in r})
+
+
 def figure2() -> None:
     """Both boxes come from run_identity.py, where identity and diagnosis are
     measured on the same embeddings under the same StandardScaler -> PCA-50 ->
@@ -163,19 +176,31 @@ def figure2() -> None:
     empty box.
     """
     rows = read_json(results_root() / "e3" / "identity.json")
-    ident, n_ident_excluded = _finite_cells(rows, "identity_auroc")
-    diag, n_diag_excluded = _finite_cells(rows, "diagnosis_auroc")
-    for name, values in (("identity_auroc", ident), ("diagnosis_auroc", diag)):
-        if not values:
-            raise ValueError(
-                f"every {name} cell in results/e3/identity.json is null or "
-                "non-finite -- an empty arm is not a figure. Check "
-                "run_identity.py's output for this model.")
+    models = _models_in(rows)
+    n_excluded = 0
+    panels = []
+    for model in models:
+        model_rows = [r for r in rows if r.get("model") == model]
+        ident, n_ident = _finite_cells(model_rows, "identity_auroc")
+        diag, n_diag = _finite_cells(model_rows, "diagnosis_auroc")
+        for name, values in (("identity_auroc", ident), ("diagnosis_auroc", diag)):
+            if not values:
+                raise ValueError(
+                    f"every {name} cell for model {model!r} in "
+                    "results/e3/identity.json is null or non-finite -- an empty "
+                    "arm is not a figure. Check run_identity.py's output for "
+                    "this model.")
+        n_excluded += n_ident + n_diag
+        panels.append((model, ident, diag))
 
-    fig, ax = plt.subplots(figsize=(5.5, 3.2))
-    ax.boxplot([ident, diag], tick_labels=["dataset identity", "diagnosis"])
-    ax.axhline(0.5, ls="--", lw=0.8, color="k")
-    ax.set_ylabel(_ylabel(n_ident_excluded + n_diag_excluded))
+    fig, axes = plt.subplots(1, len(panels), figsize=(5.5, 3.2), sharey=True)
+    if len(panels) == 1:
+        axes = [axes]
+    for ax, (model, ident, diag) in zip(axes, panels):
+        ax.boxplot([ident, diag], tick_labels=["identity", "diagnosis"])
+        ax.axhline(0.5, ls="--", lw=0.8, color="k")
+        ax.set_title(model, fontsize=9)
+    axes[0].set_ylabel(_ylabel(n_excluded))
     fig.tight_layout()
     fig.savefig(OUT / "figure2.pdf")
     plt.close(fig)
