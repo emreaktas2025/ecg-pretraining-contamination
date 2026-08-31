@@ -45,6 +45,35 @@ def _load_batch(dspec: DatasetSpec, spec: ModelSpec, limit: int | None):
                           limit=limit, patient_id_map=patient_id_map)
 
 
+def _rewrite_labels(out, tag: str, batch) -> None:
+    """Replace an existing extraction's labels in place, or refuse.
+
+    The embeddings on disk are the authority for row order: they were written
+    by one pass of the loader, and every downstream artifact pairs row i of
+    embeddings.npy with row i of labels.npy. A reload that yields a different
+    number of records means the loader no longer reproduces that pass -- and
+    since the mismatch is silent (the probes would happily fit whatever they
+    are handed), the only safe response is to write nothing and say so.
+    """
+    emb_path = out / "embeddings.npy"
+    if not emb_path.exists():
+        raise SystemExit(
+            f"{tag}: no {emb_path} to realign against. --labels-only corrects an "
+            f"extraction that already ran; run the full extraction first.")
+
+    n_emb = len(np.load(emb_path, mmap_mode="r"))
+    if len(batch.labels) != n_emb:
+        raise SystemExit(
+            f"{tag}: reloaded {len(batch.labels)} records but embeddings.npy has "
+            f"{n_emb} rows. Nothing written -- rewriting labels here would "
+            f"re-pair every record with another record's diagnosis. The loader "
+            f"is no longer reproducing the extraction pass; re-extract instead.")
+
+    np.save(out / "labels.npy", batch.labels)
+    np.save(out / "patient_ids.npy", batch.patient_ids)
+    print(f"{tag}: labels rewritten for {n_emb} records (embeddings untouched)")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True, choices=sorted(MODELS))
@@ -57,16 +86,30 @@ def main() -> None:
                     help="Also write the preprocessed (n, 12, t) signal array, "
                          "before any model-specific flattening, to "
                          "<results>/prepared/<tag>/signals.npy.")
+    ap.add_argument("--labels-only", action="store_true",
+                    help="Re-derive labels.npy and patient_ids.npy for an "
+                         "extraction that already ran, without loading the "
+                         "checkpoint or recomputing embeddings. For label-"
+                         "mapping corrections, which change no embedding.")
     args = ap.parse_args()
 
+    if args.labels_only and args.save_prepared:
+        ap.error("--labels-only rewrites labels; --save-prepared rewrites signals. "
+                 "Run them separately so it is clear which artifact moved.")
+
     spec, dspec = MODELS[args.model], DATASETS[args.dataset]
+    tag = f"{args.model}{'_randinit' if args.random_init else ''}/{args.dataset}"
+    out = embeddings_root() / tag
+
+    if args.labels_only:
+        _rewrite_labels(out, tag, _load_batch(dspec, spec, args.limit))
+        return
+
     batch = _load_batch(dspec, spec, args.limit)
     model = load_model(spec, random_init=args.random_init)
     emb = extract_embeddings(model, spec, batch.signals, dataset=batch.dataset,
                              batch_size=args.batch_size, device=args.device)
 
-    tag = f"{args.model}{'_randinit' if args.random_init else ''}/{args.dataset}"
-    out = embeddings_root() / tag
     out.mkdir(parents=True, exist_ok=True)
     np.save(out / "embeddings.npy", emb)
     np.save(out / "labels.npy", batch.labels)
