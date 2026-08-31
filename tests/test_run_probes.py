@@ -348,3 +348,93 @@ def test_a_fully_stated_row_still_partitions_normally(monkeypatch):
         {"ptbxl": scores(AF=0.80), "code15": scores(AF=0.75)})
     assert set(result["in_corpus"]) == {"ptbxl"}
     assert set(result["held_out"]) == {"code15"}
+
+
+# ---------------------------------------------------------------------------
+# Leave-one-dataset-out sensitivity
+#
+# The primary estimand is a mean over in-corpus datasets, so a single dataset
+# can carry it: ningbo's +0.2903 advantage against +0.003..+0.072 for the other
+# five moved the reported gap from +0.0581 to +0.0149 when dropped. That is the
+# first thing a referee will ask for, and reporting only the full-set number
+# invites the reading that it was the only one computed.
+# ---------------------------------------------------------------------------
+
+leave_one_out_gaps = run_probes.leave_one_out_gaps
+
+
+def test_leave_one_out_has_one_entry_per_in_corpus_dataset():
+    adv_in = {"ptbxl": 0.02, "ningbo": 0.29, "chapman": 0.02}
+    adv_out = {"code15": 0.016}
+    assert set(leave_one_out_gaps(adv_in, adv_out)) == {"ptbxl", "ningbo", "chapman"}
+
+
+def test_leave_one_out_recomputes_the_mean_without_the_dropped_dataset():
+    adv_in = {"a": 0.10, "b": 0.40}
+    adv_out = {"h": 0.05}
+    loo = leave_one_out_gaps(adv_in, adv_out)
+    # Dropping the large one leaves 0.10 - 0.05; dropping the small one leaves
+    # 0.40 - 0.05. A mean that failed to renormalise would give 0.20 and 0.05.
+    assert loo["b"] == pytest.approx(0.05)
+    assert loo["a"] == pytest.approx(0.35)
+
+
+def test_leave_one_out_never_drops_a_held_out_dataset():
+    """Dropping the only held-out dataset leaves the estimand undefined, and a
+    silently-omitted arm would produce a plain mean of in-corpus advantages
+    that still looks like a gap."""
+    loo = leave_one_out_gaps({"ptbxl": 0.02}, {"code15": 0.016})
+    assert "code15" not in loo
+
+
+def test_leave_one_out_is_empty_when_a_single_in_corpus_dataset_carries_the_arm():
+    """With one in-corpus dataset there is nothing to leave out -- the answer is
+    an empty mapping, not a gap computed over zero datasets."""
+    assert leave_one_out_gaps({"ptbxl": 0.02}, {"code15": 0.016}) == {}
+
+
+def test_assemble_model_result_reports_leave_one_out_alongside_the_gap():
+    fm_scores = {"ptbxl": scores(AF=0.90), "ningbo": scores(AF=0.99),
+                 "code15": scores(AF=0.70)}
+    baselines = {"ptbxl": scores(AF=0.80), "ningbo": scores(AF=0.70),
+                 "code15": scores(AF=0.65)}
+    result = assemble_model_result("ecg_fm", ["ptbxl", "ningbo", "code15"],
+                                   fm_scores, baselines)
+    # in-corpus: ptbxl +0.10, ningbo +0.29; held-out: code15 +0.05
+    assert result["gap"] == pytest.approx(0.195 - 0.05)
+    assert result["leave_one_out"]["ningbo"] == pytest.approx(0.10 - 0.05)
+    assert result["leave_one_out"]["ptbxl"] == pytest.approx(0.29 - 0.05)
+
+
+def test_leave_one_out_ci_drops_one_in_corpus_dataset_per_call(monkeypatch):
+    """Wiring test: the arithmetic is contamination_gap_ci's own, already
+    tested; what can silently break here is WHICH datasets each call sees --
+    dropping from the held-out arm, or forgetting to drop at all, both produce
+    intervals that look perfectly reasonable."""
+    calls = []
+
+    def fake_ci(in_corpus, held_out, b, seed):
+        calls.append((sorted(in_corpus), sorted(held_out), b, seed))
+        return {"point": 0.0, "lo": -1.0, "hi": 1.0, "covers_zero": True}
+
+    monkeypatch.setattr(run_probes, "contamination_gap_ci", fake_ci)
+    cached = dict.fromkeys(["ptbxl", "ningbo", "chapman", "code15"], object())
+
+    out = run_probes.leave_one_out_ci("ecg_fm", cached)
+
+    assert set(out) == {"ptbxl", "ningbo", "chapman"}
+    for in_corpus, held_out, b, seed in calls:
+        assert held_out == ["code15"], "the held-out arm must never be dropped"
+        assert len(in_corpus) == 2
+        assert (b, seed) == (2000, 0), "must match estimand_ci's b and seed"
+    assert sorted(sorted(c[0]) for c in calls) == [
+        ["chapman", "ningbo"], ["chapman", "ptbxl"], ["ningbo", "ptbxl"]]
+
+
+def test_leave_one_out_ci_is_empty_for_a_single_in_corpus_dataset(monkeypatch):
+    def fail(*a, **k):
+        raise AssertionError("nothing to leave out; no bootstrap should run")
+
+    monkeypatch.setattr(run_probes, "contamination_gap_ci", fail)
+    assert run_probes.leave_one_out_ci(
+        "ecg_fm", dict.fromkeys(["ptbxl", "code15"], object())) == {}

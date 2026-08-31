@@ -219,7 +219,33 @@ def assemble_model_result(model: str, datasets: list[str],
         "in_corpus": adv_in,
         "held_out": adv_out,
         "gap": contamination_gap(adv_in, adv_out),
+        "leave_one_out": leave_one_out_gaps(adv_in, adv_out),
     }
+
+
+def leave_one_out_gaps(adv_in: dict[str, float],
+                       adv_out: dict[str, float]) -> dict[str, float]:
+    """The estimand recomputed with each in-corpus dataset dropped in turn.
+
+    The gap is a mean over in-corpus datasets, so one dataset can carry it: in
+    the reference run ningbo's +0.2903 advantage sat against +0.003..+0.072 for
+    the other five, and dropping it moved the gap from +0.0581 to +0.0149. A
+    headline that survives only with one dataset in the arm is a different
+    claim from one that survives without any of them, and reporting only the
+    full-set number invites the reading that it was the only one computed.
+
+    ONLY in-corpus datasets are dropped. Dropping the held-out arm's single
+    dataset does not leave a smaller estimand, it leaves no estimand at all --
+    and ``contamination_gap`` over an empty held-out arm would return a plain
+    mean of in-corpus advantages, which still reads like a gap. Returns an
+    empty mapping when a single in-corpus dataset carries the arm: there is
+    nothing to leave out, which is itself the honest answer.
+    """
+    if len(adv_in) < 2:
+        return {}
+    return {dropped: contamination_gap(
+                {ds: v for ds, v in adv_in.items() if ds != dropped}, adv_out)
+            for dropped in adv_in}
 
 
 def estimand_ci(model: str, cached: dict[str, DatasetPredictions],
@@ -240,6 +266,32 @@ def estimand_ci(model: str, cached: dict[str, DatasetPredictions],
         b=b, seed=seed)
 
 
+def leave_one_out_ci(model: str, cached: dict[str, DatasetPredictions],
+                     b: int = 2000, seed: int = 0) -> dict:
+    """A patient-level bootstrap CI for each leave-one-dataset-out gap.
+
+    Same b and same seed as ``estimand_ci``, over the same cached predictions,
+    so the sensitivity intervals are comparable with the headline's rather than
+    being a cheaper approximation of it. Nothing is refitted -- each replicate
+    re-scores cached arrays -- so the cost is one extra bootstrap per in-corpus
+    dataset, not one extra pipeline.
+
+    Held-out datasets are never dropped, for the reason in
+    ``leave_one_out_gaps``: the result would not be a smaller estimand.
+    """
+    sides = {ds: partition_side(model, ds) for ds in cached}
+    in_corpus = {ds: dp for ds, dp in cached.items() if sides[ds] == IN_CORPUS}
+    held_out = {ds: dp for ds, dp in cached.items() if sides[ds] != IN_CORPUS}
+    if len(in_corpus) < 2:
+        return {}
+    return {
+        dropped: contamination_gap_ci(
+            {ds: dp for ds, dp in in_corpus.items() if ds != dropped},
+            held_out, b=b, seed=seed)
+        for dropped in in_corpus
+    }
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     ap = argparse.ArgumentParser(description=__doc__)
@@ -256,6 +308,11 @@ def main() -> None:
     # reference arm is untouched. A 101-layer net at batch 32 badly
     # under-occupies an H100, so the second comparator is run at 128.
     ap.add_argument("--batch-size", type=int, default=32)
+    ap.add_argument("--no-loo-ci", action="store_true",
+                    help="skip the bootstrap CI on each leave-one-dataset-out "
+                         "gap (the point estimates are always reported). Costs "
+                         "one extra 2,000-replicate bootstrap per in-corpus "
+                         "dataset; nothing is refitted.")
     ap.add_argument("--out", default="probes.json",
                     help="filename under <results>/e2/; use a distinct name "
                          "for a non-default comparator so the original result "
@@ -290,12 +347,21 @@ def main() -> None:
         results[model] = assemble_model_result(
             model, DATASETS, fm_scores, baselines[model])
         results[model]["ci"] = estimand_ci(model, cached)
+        if not args.no_loo_ci:
+            results[model]["leave_one_out_ci"] = leave_one_out_ci(model, cached)
 
         ci = results[model]["ci"]
         print(f"{model}: contamination gap = {results[model]['gap']:+.4f} "
               f"[95% CI {ci['lo']:+.4f}, {ci['hi']:+.4f}]"
               + ("  -- CI covers zero: pre-registered null (spec section 6)"
                  if ci["covers_zero"] else ""))
+        for dropped, gap in sorted(results[model]["leave_one_out"].items(),
+                                   key=lambda kv: kv[1]):
+            loo_ci = results[model].get("leave_one_out_ci", {}).get(dropped)
+            interval = (f" [95% CI {loo_ci['lo']:+.4f}, {loo_ci['hi']:+.4f}]"
+                        + ("  -- covers zero" if loo_ci["covers_zero"] else "")
+                        ) if loo_ci else ""
+            print(f"  without {dropped}: {gap:+.4f}{interval}")
 
     out = results_root() / "e2"
     out.mkdir(parents=True, exist_ok=True)
