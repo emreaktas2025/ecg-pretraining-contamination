@@ -10,6 +10,7 @@ SNOMED_TO_CLASS: dict[str, str] = {
     "59118001":  "RBBB",    # right bundle branch block
     "713427006": "RBBB",    # complete RBBB (merged by the Challenge)
     "164909002": "LBBB",    # left bundle branch block
+    "733534002": "LBBB",    # complete LBBB (merged by the Challenge)
     "426177001": "SB",      # sinus bradycardia
     "164889003": "AF",      # atrial fibrillation
     "427084000": "ST",      # sinus tachycardia
