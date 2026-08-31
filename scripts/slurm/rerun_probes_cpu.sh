@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=rerun-e3e4-cpu
-#SBATCH --partition=standard
+#SBATCH --partition=interactive
 #SBATCH --nodes=1
-#SBATCH --cpus-per-task=16
-#SBATCH --mem=128G
+# 24 cores, NOT 32: PLAN.md section 9 records that requesting 32 on
+# `interactive` parks the job as QOSMaxCpuPerUserLimit with no error message.
+#SBATCH --cpus-per-task=24
+#SBATCH --mem=96G
 #SBATCH --time=08:00:00
 # E3, E4 and the figures, on CPU.
 #
@@ -18,7 +20,12 @@
 # rerun_original.sh holds that node to run sklearn, rerun_strong.sh -- which
 # carries the placebo cell that decides the paper's claim -- cannot start.
 #
-# Splitting them onto `standard` frees the GPU for the work that needs one.
+# Splitting them off the h100 frees the GPU for the work that needs one.
+#
+# On `interactive`, not `standard`: standard was congested enough that slurm
+# estimated this job would not start until 2026-09-03, three days out and past
+# any use to a 2026-09-08 freeze. E3+E4 are about two hours of sklearn, and
+# interactive had a fully idle node.
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")/../..}"
 export PATH="$HOME/.local/bin:$PATH"
