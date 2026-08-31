@@ -1,0 +1,758 @@
+{
+  "ptbxl": {
+    "n_records": 21799,
+    "n_patients": 18869,
+    "records_per_patient": 1.1552811489745085,
+    "signal_shape": [
+      21799,
+      12,
+      2500
+    ],
+    "classes": {
+      "1dAVb": {
+        "n_pos": 795,
+        "prevalence": 0.03646956384181976,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9329427669358431,
+        "auroc_std": 0.009380350362939542,
+        "auroc_min": 0.918819992858021,
+        "auroc_max": 0.9447712613473483,
+        "holdout_pos_per_seed": [
+          171,
+          160,
+          161,
+          160,
+          160
+        ]
+      },
+      "RBBB": {
+        "n_pos": 542,
+        "prevalence": 0.024863526225090027,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.987719835843982,
+        "auroc_std": 0.006406304304756448,
+        "auroc_min": 0.9801897945489982,
+        "auroc_max": 0.9945898246197632,
+        "holdout_pos_per_seed": [
+          119,
+          118,
+          131,
+          102,
+          99
+        ]
+      },
+      "LBBB": {
+        "n_pos": 536,
+        "prevalence": 0.02458828315138817,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9955727610236046,
+        "auroc_std": 0.003786121499890887,
+        "auroc_min": 0.988233042313197,
+        "auroc_max": 0.9987164390014132,
+        "holdout_pos_per_seed": [
+          109,
+          117,
+          112,
+          100,
+          104
+        ]
+      },
+      "SB": {
+        "n_pos": 637,
+        "prevalence": 0.02922152355313301,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9263420112373796,
+        "auroc_std": 0.011690705513056038,
+        "auroc_min": 0.9133389061380464,
+        "auroc_max": 0.9441702999487801,
+        "holdout_pos_per_seed": [
+          140,
+          135,
+          126,
+          133,
+          119
+        ]
+      },
+      "AF": {
+        "n_pos": 1514,
+        "prevalence": 0.06945272535085678,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9670809371127822,
+        "auroc_std": 0.011732611929869725,
+        "auroc_min": 0.948816029143898,
+        "auroc_max": 0.9829001441351355,
+        "holdout_pos_per_seed": [
+          291,
+          305,
+          311,
+          286,
+          297
+        ]
+      },
+      "ST": {
+        "n_pos": 826,
+        "prevalence": 0.03789164498448372,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9710341250857045,
+        "auroc_std": 0.004539057902072343,
+        "auroc_min": 0.9642303982731607,
+        "auroc_max": 0.9774090161087066,
+        "holdout_pos_per_seed": [
+          179,
+          143,
+          187,
+          161,
+          159
+        ]
+      }
+    }
+  },
+  "cpsc": {
+    "n_records": 6877,
+    "n_patients": 6877,
+    "records_per_patient": 1.0,
+    "signal_shape": [
+      6877,
+      12,
+      2500
+    ],
+    "classes": {
+      "1dAVb": {
+        "n_pos": 722,
+        "prevalence": 0.10498764365911484,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9675496710188114,
+        "auroc_std": 0.008772598978889578,
+        "auroc_min": 0.9508252164502164,
+        "auroc_max": 0.9765807373420268,
+        "holdout_pos_per_seed": [
+          155,
+          164,
+          144,
+          138,
+          135
+        ]
+      },
+      "RBBB": {
+        "n_pos": 1857,
+        "prevalence": 0.27003052830696106,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9811664334405649,
+        "auroc_std": 0.0016745635864814552,
+        "auroc_min": 0.9788388168879283,
+        "auroc_max": 0.9836093857832989,
+        "holdout_pos_per_seed": [
+          358,
+          368,
+          383,
+          363,
+          382
+        ]
+      },
+      "LBBB": {
+        "n_pos": 236,
+        "prevalence": 0.03431728854775429,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9817350404548811,
+        "auroc_std": 0.006758766424887874,
+        "auroc_min": 0.9746858803807883,
+        "auroc_max": 0.9934760167916867,
+        "holdout_pos_per_seed": [
+          44,
+          55,
+          49,
+          54,
+          48
+        ]
+      },
+      "SB": {
+        "n_pos": 0,
+        "prevalence": 0.0,
+        "n_seeds_scorable": 0,
+        "auroc_mean": null,
+        "auroc_std": null,
+        "auroc_min": null,
+        "auroc_max": null,
+        "holdout_pos_per_seed": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "AF": {
+        "n_pos": 1221,
+        "prevalence": 0.177548348903656,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9684945801221229,
+        "auroc_std": 0.00529010870764848,
+        "auroc_min": 0.9597655360801275,
+        "auroc_max": 0.9738602792098707,
+        "holdout_pos_per_seed": [
+          214,
+          230,
+          237,
+          244,
+          257
+        ]
+      },
+      "ST": {
+        "n_pos": 0,
+        "prevalence": 0.0,
+        "n_seeds_scorable": 0,
+        "auroc_mean": null,
+        "auroc_std": null,
+        "auroc_min": null,
+        "auroc_max": null,
+        "holdout_pos_per_seed": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "cpsc_extra": {
+    "n_records": 3453,
+    "n_patients": 3453,
+    "records_per_patient": 1.0,
+    "signal_shape": [
+      3453,
+      12,
+      2500
+    ],
+    "classes": {
+      "1dAVb": {
+        "n_pos": 106,
+        "prevalence": 0.03069794364273548,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.7489930573318817,
+        "auroc_std": 0.04760578536909778,
+        "auroc_min": 0.6714086227962995,
+        "auroc_max": 0.814001421464108,
+        "holdout_pos_per_seed": [
+          27,
+          23,
+          17,
+          21,
+          24
+        ]
+      },
+      "RBBB": {
+        "n_pos": 114,
+        "prevalence": 0.03301477059721947,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9794688334001893,
+        "auroc_std": 0.015212019689120938,
+        "auroc_min": 0.9524212444675867,
+        "auroc_max": 0.9938738738738739,
+        "holdout_pos_per_seed": [
+          26,
+          23,
+          25,
+          23,
+          22
+        ]
+      },
+      "LBBB": {
+        "n_pos": 38,
+        "prevalence": 0.011004922911524773,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.8274469981347901,
+        "auroc_std": 0.058632187780662134,
+        "auroc_min": 0.7223851417399804,
+        "auroc_max": 0.9017031630170316,
+        "holdout_pos_per_seed": [
+          6,
+          7,
+          9,
+          9,
+          6
+        ]
+      },
+      "SB": {
+        "n_pos": 45,
+        "prevalence": 0.01303214579820633,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.7447067357136976,
+        "auroc_std": 0.06205374995019589,
+        "auroc_min": 0.6431185944363105,
+        "auroc_max": 0.8268286696121748,
+        "holdout_pos_per_seed": [
+          6,
+          12,
+          8,
+          13,
+          12
+        ]
+      },
+      "AF": {
+        "n_pos": 153,
+        "prevalence": 0.04430929571390152,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.8956468077206242,
+        "auroc_std": 0.027473741055583954,
+        "auroc_min": 0.8589510842158347,
+        "auroc_max": 0.9305668016194332,
+        "holdout_pos_per_seed": [
+          28,
+          30,
+          22,
+          25,
+          26
+        ]
+      },
+      "ST": {
+        "n_pos": 303,
+        "prevalence": 0.08774977922439575,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.8960090829647536,
+        "auroc_std": 0.019732287502580662,
+        "auroc_min": 0.8624405705229794,
+        "auroc_max": 0.9177725735102784,
+        "holdout_pos_per_seed": [
+          61,
+          57,
+          62,
+          60,
+          61
+        ]
+      }
+    }
+  },
+  "chapman": {
+    "n_records": 10247,
+    "n_patients": 10247,
+    "records_per_patient": 1.0,
+    "signal_shape": [
+      10247,
+      12,
+      2500
+    ],
+    "classes": {
+      "1dAVb": {
+        "n_pos": 247,
+        "prevalence": 0.024104615673422813,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9044178409084734,
+        "auroc_std": 0.01639261469595507,
+        "auroc_min": 0.8765923160868545,
+        "auroc_max": 0.9244713619713619,
+        "holdout_pos_per_seed": [
+          49,
+          44,
+          44,
+          48,
+          48
+        ]
+      },
+      "RBBB": {
+        "n_pos": 454,
+        "prevalence": 0.044305648654699326,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9790787052117891,
+        "auroc_std": 0.011020500135508681,
+        "auroc_min": 0.9626077286627746,
+        "auroc_max": 0.9933096639372229,
+        "holdout_pos_per_seed": [
+          88,
+          82,
+          96,
+          91,
+          94
+        ]
+      },
+      "LBBB": {
+        "n_pos": 205,
+        "prevalence": 0.020005855709314346,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9545332172093923,
+        "auroc_std": 0.019143174260193914,
+        "auroc_min": 0.9212910263707076,
+        "auroc_max": 0.9740627440770633,
+        "holdout_pos_per_seed": [
+          42,
+          39,
+          46,
+          53,
+          46
+        ]
+      },
+      "SB": {
+        "n_pos": 3889,
+        "prevalence": 0.37952572107315063,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9873053888689981,
+        "auroc_std": 0.002132870787389248,
+        "auroc_min": 0.9834164629731805,
+        "auroc_max": 0.989699996739538,
+        "holdout_pos_per_seed": [
+          797,
+          800,
+          757,
+          782,
+          762
+        ]
+      },
+      "AF": {
+        "n_pos": 1780,
+        "prevalence": 0.17370937764644623,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.967173251400463,
+        "auroc_std": 0.006100546056625601,
+        "auroc_min": 0.961195045953235,
+        "auroc_max": 0.9765600015989766,
+        "holdout_pos_per_seed": [
+          355,
+          354,
+          362,
+          348,
+          349
+        ]
+      },
+      "ST": {
+        "n_pos": 1568,
+        "prevalence": 0.15302039682865143,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.976394190728142,
+        "auroc_std": 0.007275147860225971,
+        "auroc_min": 0.966674659692287,
+        "auroc_max": 0.9864810780366867,
+        "holdout_pos_per_seed": [
+          293,
+          310,
+          309,
+          319,
+          343
+        ]
+      }
+    }
+  },
+  "ningbo": {
+    "n_records": 34889,
+    "n_patients": 34889,
+    "records_per_patient": 1.0,
+    "signal_shape": [
+      34889,
+      12,
+      2500
+    ],
+    "classes": {
+      "1dAVb": {
+        "n_pos": 892,
+        "prevalence": 0.025566797703504562,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.49112586010149456,
+        "auroc_std": 0.09207205421400644,
+        "auroc_min": 0.3853481454510439,
+        "auroc_max": 0.6253800252422138,
+        "holdout_pos_per_seed": [
+          177,
+          196,
+          182,
+          187,
+          158
+        ]
+      },
+      "RBBB": {
+        "n_pos": 1291,
+        "prevalence": 0.03700306639075279,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.7347672944578489,
+        "auroc_std": 0.19366428116006135,
+        "auroc_min": 0.36275357563894384,
+        "auroc_max": 0.9087938260013282,
+        "holdout_pos_per_seed": [
+          268,
+          227,
+          260,
+          276,
+          271
+        ]
+      },
+      "LBBB": {
+        "n_pos": 35,
+        "prevalence": 0.0010031815618276596,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9043892690010946,
+        "auroc_std": 0.05405867466320244,
+        "auroc_min": 0.8283378746594005,
+        "auroc_max": 0.9793698603939568,
+        "holdout_pos_per_seed": [
+          5,
+          10,
+          6,
+          8,
+          10
+        ]
+      },
+      "SB": {
+        "n_pos": 12666,
+        "prevalence": 0.3630370497703552,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.5450396238698867,
+        "auroc_std": 0.3122036587461562,
+        "auroc_min": 0.19325378009400426,
+        "auroc_max": 0.9233813548671594,
+        "holdout_pos_per_seed": [
+          2576,
+          2504,
+          2570,
+          2536,
+          2533
+        ]
+      },
+      "AF": {
+        "n_pos": 0,
+        "prevalence": 0.0,
+        "n_seeds_scorable": 0,
+        "auroc_mean": null,
+        "auroc_std": null,
+        "auroc_min": null,
+        "auroc_max": null,
+        "holdout_pos_per_seed": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "ST": {
+        "n_pos": 5684,
+        "prevalence": 0.16291667520999908,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.8255722786819483,
+        "auroc_std": 0.060477027116616296,
+        "auroc_min": 0.7376547811497063,
+        "auroc_max": 0.8994417441824676,
+        "holdout_pos_per_seed": [
+          1107,
+          1162,
+          1086,
+          1112,
+          1179
+        ]
+      }
+    }
+  },
+  "georgia": {
+    "n_records": 10341,
+    "n_patients": 10341,
+    "records_per_patient": 1.0,
+    "signal_shape": [
+      10341,
+      12,
+      2500
+    ],
+    "classes": {
+      "1dAVb": {
+        "n_pos": 769,
+        "prevalence": 0.07436417788267136,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.907394925355241,
+        "auroc_std": 0.01710129935339297,
+        "auroc_min": 0.8826294404890594,
+        "auroc_max": 0.9343406457275938,
+        "holdout_pos_per_seed": [
+          146,
+          134,
+          147,
+          139,
+          150
+        ]
+      },
+      "RBBB": {
+        "n_pos": 556,
+        "prevalence": 0.053766559809446335,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.944847031622783,
+        "auroc_std": 0.03277537259803802,
+        "auroc_min": 0.8806120159734375,
+        "auroc_max": 0.9704975284295754,
+        "holdout_pos_per_seed": [
+          118,
+          118,
+          114,
+          106,
+          100
+        ]
+      },
+      "LBBB": {
+        "n_pos": 231,
+        "prevalence": 0.0223382655531168,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9766172702763767,
+        "auroc_std": 0.013046117519709228,
+        "auroc_min": 0.953968845362288,
+        "auroc_max": 0.9904942603256932,
+        "holdout_pos_per_seed": [
+          44,
+          56,
+          52,
+          43,
+          56
+        ]
+      },
+      "SB": {
+        "n_pos": 1677,
+        "prevalence": 0.16217000782489777,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9462886740584355,
+        "auroc_std": 0.00861810046296413,
+        "auroc_min": 0.9341893626171198,
+        "auroc_max": 0.9578087508821453,
+        "holdout_pos_per_seed": [
+          342,
+          313,
+          324,
+          325,
+          342
+        ]
+      },
+      "AF": {
+        "n_pos": 570,
+        "prevalence": 0.05512039363384247,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.8832584773057077,
+        "auroc_std": 0.01942816696758404,
+        "auroc_min": 0.8587868808686752,
+        "auroc_max": 0.9103374315370178,
+        "holdout_pos_per_seed": [
+          117,
+          135,
+          127,
+          115,
+          128
+        ]
+      },
+      "ST": {
+        "n_pos": 1261,
+        "prevalence": 0.12194178253412247,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9460196115948248,
+        "auroc_std": 0.011117294149201843,
+        "auroc_min": 0.9249941338339129,
+        "auroc_max": 0.9576377756895693,
+        "holdout_pos_per_seed": [
+          226,
+          269,
+          237,
+          259,
+          240
+        ]
+      }
+    }
+  },
+  "code15": {
+    "n_records": 120000,
+    "n_patients": 102385,
+    "records_per_patient": 1.1720466865263466,
+    "signal_shape": [
+      120000,
+      12,
+      2500
+    ],
+    "classes": {
+      "1dAVb": {
+        "n_pos": 2012,
+        "prevalence": 0.016766667366027832,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9616486474780224,
+        "auroc_std": 0.004153434865923328,
+        "auroc_min": 0.9557236432793191,
+        "auroc_max": 0.9658790942207329,
+        "holdout_pos_per_seed": [
+          408,
+          378,
+          384,
+          408,
+          418
+        ]
+      },
+      "RBBB": {
+        "n_pos": 3288,
+        "prevalence": 0.027400000020861626,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9888751663342796,
+        "auroc_std": 0.0014384862006465516,
+        "auroc_min": 0.9875922187280626,
+        "auroc_max": 0.9914365322824783,
+        "holdout_pos_per_seed": [
+          678,
+          637,
+          652,
+          645,
+          660
+        ]
+      },
+      "LBBB": {
+        "n_pos": 2068,
+        "prevalence": 0.017233332619071007,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9920035803776001,
+        "auroc_std": 0.00048639309636486086,
+        "auroc_min": 0.9912680637647491,
+        "auroc_max": 0.9925440952302602,
+        "holdout_pos_per_seed": [
+          399,
+          407,
+          386,
+          410,
+          431
+        ]
+      },
+      "SB": {
+        "n_pos": 1944,
+        "prevalence": 0.016200000420212746,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9478052266966192,
+        "auroc_std": 0.00403693724635926,
+        "auroc_min": 0.9424986921831685,
+        "auroc_max": 0.95455242489299,
+        "holdout_pos_per_seed": [
+          390,
+          380,
+          410,
+          412,
+          370
+        ]
+      },
+      "AF": {
+        "n_pos": 2481,
+        "prevalence": 0.020674999803304672,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.9622968254116815,
+        "auroc_std": 0.007217181372115356,
+        "auroc_min": 0.9516570584097036,
+        "auroc_max": 0.9699923040321826,
+        "holdout_pos_per_seed": [
+          512,
+          500,
+          520,
+          472,
+          450
+        ]
+      },
+      "ST": {
+        "n_pos": 2630,
+        "prevalence": 0.021916666999459267,
+        "n_seeds_scorable": 5,
+        "auroc_mean": 0.979548776081781,
+        "auroc_std": 0.00487561771126012,
+        "auroc_min": 0.9706832291311482,
+        "auroc_max": 0.9847260636972465,
+        "holdout_pos_per_seed": [
+          531,
+          502,
+          512,
+          534,
+          539
+        ]
+      }
+    }
+  }
+}
