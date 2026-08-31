@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+#SBATCH --job-name=rerun-strong
+#SBATCH --partition=h100
+#SBATCH --gres=gpu:1
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=200G
+#SBATCH --time=24:00:00
+# The STRONG comparator arm: xresnet1d101 + the fixed training recipe, on the
+# corrected ningbo labels.
+#
+# The second command here is the cell the project has never had. E4 already
+# shows pretraining beats random weights on the probe, and probes_xresnet1d101
+# already shows the gap falls to +0.0068 once the comparator stops collapsing
+# on ningbo. What decides whether that residual +0.0068 is contamination is
+# whether an UNTRAINED encoder reproduces it against the SAME strong
+# comparator:
+#
+#   placebo_strong ~= +0.0068  -> the residual is not contamination either, and
+#                                 the paper reports the pre-registered null and
+#                                 leads with E1 + E3 (PLAN.md section 6).
+#   placebo_strong ~= 0        -> +0.0068 is a real, small, honestly-measured
+#                                 contamination effect.
+#
+# Both commands retrain a 101-layer net over 5 seeds x 7 datasets, which is why
+# this is 24h and separate from rerun_original.sh.
+set -euo pipefail
+cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")/../..}"
+export PATH="$HOME/.local/bin:$PATH"
+export UV_CACHE_DIR=/scratch/maktas2/uv-cache
+export HF_HOME=/scratch/maktas2/hf-cache
+export TMPDIR=/scratch/maktas2/tmp
+: "${ECGCONTAM_DATA:?set ECGCONTAM_DATA}"
+: "${ECGCONTAM_RESULTS:?set ECGCONTAM_RESULTS}"
+echo "data=$ECGCONTAM_DATA results=$ECGCONTAM_RESULTS"
+nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || true
+
+# Batch 128, not the original 32: a 101-layer net at batch 32 badly
+# under-occupies an H100. Identical on both arms, so the placebo differs from
+# the real run in exactly one thing -- which embeddings it reads.
+echo "=========== E2: strong comparator (+ leave-one-out CIs) ==========="
+uv run python scripts/run_probes.py \
+    --arch xresnet1d101 --recipe strong --batch-size 128 \
+    --out probes_xresnet1d101.json
+
+echo "=========== PLACEBO: random-init encoder, STRONG comparator ==========="
+echo "=========== (the cell that decides what the paper claims) ==========="
+uv run python scripts/run_placebo.py \
+    --fm-tag ecg_fm_randinit \
+    --arch xresnet1d101 --recipe strong --batch-size 128 \
+    --out placebo_xresnet1d101.json
+
+echo "=========== DONE ==========="

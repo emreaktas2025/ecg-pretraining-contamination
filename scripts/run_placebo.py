@@ -69,8 +69,27 @@ from ecgcontam.stats.bootstrap import DatasetPredictions
 logger = logging.getLogger(__name__)
 
 
+def comparator_provenance(fm_tag: str, baseline_tag: str, model: str,
+                          arch: str, recipe: str, epochs: int,
+                          batch_size: int) -> dict:
+    """What this run actually was, recorded into its own output file.
+
+    placebo.json and placebo_xresnet1d101.json have identical structure and
+    answer different questions -- "does the gap survive an untrained encoder
+    against the ORIGINAL comparator" versus "against the STRONG one" -- and the
+    answers differ by an order of magnitude. Nothing else in the file
+    distinguishes them.
+    """
+    return {"fm_tag": fm_tag, "baseline_tag": baseline_tag,
+            "partition_model": model, "arch": arch, "recipe": recipe,
+            "epochs": epochs, "batch_size": batch_size}
+
+
 def load_placebo_predictions(fm_tag: str, baseline_tag: str,
-                             datasets: list[str]) -> dict[str, DatasetPredictions]:
+                             datasets: list[str],
+                             arch: str = "small", recipe: str = "original",
+                             epochs: int = 30, batch_size: int = 32
+                             ) -> dict[str, DatasetPredictions]:
     """Same shape as ``run_probes.load_dataset_predictions``, but the two arms
     are allowed to come from different directories.
 
@@ -100,7 +119,9 @@ def load_placebo_predictions(fm_tag: str, baseline_tag: str,
         _, fm_oof = probe_auroc(emb, y, g, return_oof=True)
         cached[ds] = DatasetPredictions(
             y=y, groups=np.asarray(g), fm=fm_oof,
-            baseline=compute_baseline_predictions(baseline_tag, ds, y, g))
+            baseline=compute_baseline_predictions(
+                baseline_tag, ds, y, g, arch=arch, recipe=recipe,
+                epochs=epochs, batch_size=batch_size))
     return cached
 
 
@@ -116,18 +137,34 @@ def main() -> None:
     ap.add_argument("--model", default="ecg_fm",
                     help="model whose E1 map row supplies the in-corpus / "
                          "held-out partition")
+    ap.add_argument("--arch", default="small",
+                    help="supervised comparator architecture; must match the "
+                         "run_probes.py arm this placebo is the control for")
+    ap.add_argument("--recipe", default="original",
+                    choices=("original", "strong"),
+                    help="training loop for the comparator")
+    ap.add_argument("--epochs", type=int, default=30)
+    ap.add_argument("--batch-size", type=int, default=32)
     ap.add_argument("--out", default="placebo.json")
     args = ap.parse_args()
+    if (args.arch, args.recipe) != ("small", "original") \
+            and args.out == "placebo.json":
+        ap.error("refusing to overwrite placebo.json with a non-default "
+                 "comparator: pass --out (e.g. placebo_xresnet1d101.json). "
+                 "The two files answer different questions and are otherwise "
+                 "indistinguishable.")
 
-    cached = load_placebo_predictions(args.fm_tag, args.baseline_tag, DATASETS)
+    cached = load_placebo_predictions(
+        args.fm_tag, args.baseline_tag, DATASETS, arch=args.arch,
+        recipe=args.recipe, epochs=args.epochs, batch_size=args.batch_size)
     fm_scores = scores_from_predictions(cached, "fm")
     baselines = scores_from_predictions(cached, "baseline")
 
     result = assemble_model_result(args.model, DATASETS, fm_scores, baselines)
     result["ci"] = estimand_ci(args.model, cached)
-    result["provenance"] = {"fm_tag": args.fm_tag,
-                            "baseline_tag": args.baseline_tag,
-                            "partition_model": args.model}
+    result["provenance"] = comparator_provenance(
+        args.fm_tag, args.baseline_tag, args.model, args.arch, args.recipe,
+        args.epochs, args.batch_size)
 
     ci = result["ci"]
     print(f"PLACEBO ({args.fm_tag} vs baseline on {args.baseline_tag} signals, "
