@@ -42,6 +42,84 @@ def figure1() -> None:
     plt.close(fig)
 
 
+# The four cells of the estimand. Each is (label, path, key) where `key` is the
+# top-level object the gap lives under -- run_probes nests per model under
+# "models", run_placebo writes a single "placebo" object.
+_GAP_CELLS = [
+    ("original\ncomparator", "e2/probes.json", "models"),
+    ("original\nplacebo", "e4/placebo.json", "placebo"),
+    ("strong\ncomparator", "e2/probes_xresnet1d101.json", "models"),
+    ("strong\nplacebo", "e4/placebo_xresnet1d101.json", "placebo"),
+]
+
+
+def _read_gap(rel: str, key: str):
+    """(gap, lo, hi) for one cell, or None if that run has not landed yet."""
+    path = results_root() / rel
+    if not path.exists():
+        return None
+    obj = read_json(path)[key]
+    if key == "models":
+        obj = next(iter(obj.values()))
+    # This figure plots gaps WITH their intervals, so a run that predates CI
+    # reporting has nothing to draw here and is treated as absent rather than
+    # as a point with no uncertainty. Every current run writes "ci".
+    if "ci" not in obj:
+        return None
+    ci = obj["ci"]
+    return obj["gap"], ci["lo"], ci["hi"]
+
+
+def figure3() -> None:
+    """The estimand under both comparators, real encoder against placebo.
+
+    This is the figure the result actually needs. Figure 1 reads probes.json
+    alone, so it can show neither the second comparator nor the placebo -- and
+    the claim is not any single gap, it is how the four compare. A placebo that
+    tracks the real arm means the estimand is measuring the datasets (or the
+    comparator's behaviour on them) rather than pretraining, and only the
+    side-by-side shows that.
+
+    Draws whatever cells exist. The strong-comparator placebo lands hours after
+    the rest, and a figure that refused until then would be unreadable exactly
+    while it is most useful. An empty figure IS refused: it would look like a
+    result rather than an absence.
+    """
+    if not any((results_root() / rel).exists() for _, rel, _ in _GAP_CELLS):
+        raise FileNotFoundError(
+            "figure3 needs at least one of "
+            + ", ".join(rel for _, rel, _ in _GAP_CELLS)
+            + f" under {results_root()}; none exists. Run scripts/run_probes.py "
+              "and scripts/run_placebo.py first.")
+    cells = [(label, _read_gap(rel, key)) for label, rel, key in _GAP_CELLS]
+    if all(v is None for _, v in cells):
+        # Files exist but none carries a "ci". Nothing to draw, and an axis of
+        # four "not run" labels would read as a finding rather than an absence.
+        print("figure3: no cell has a bootstrap CI to plot; skipping")
+        return
+
+    fig, ax = plt.subplots(figsize=(5.5, 3.2))
+    for i, (label, v) in enumerate(cells):
+        if v is None:
+            ax.text(i, 0, "not run", ha="center", va="center", fontsize=7,
+                    style="italic", color="0.45", rotation=90)
+            continue
+        gap, lo, hi = v
+        # Filled = real encoder, open = placebo, so the pairing survives
+        # grayscale printing without relying on colour.
+        placebo = "placebo" in label
+        ax.errorbar(i, gap, yerr=[[gap - lo], [hi - gap]], fmt="o" if not placebo else "s",
+                    color="black", markerfacecolor="none" if placebo else "black",
+                    capsize=3, lw=1)
+    ax.axhline(0, lw=0.8, color="k")
+    ax.set_xticks(range(len(cells)), [label for label, _ in cells], fontsize=8)
+    ax.set_xlim(-0.5, len(cells) - 0.5)
+    ax.set_ylabel("in-corpus $-$ held-out advantage")
+    fig.tight_layout()
+    fig.savefig(OUT / "figure3.pdf")
+    plt.close(fig)
+
+
 def _finite_cells(rows: list[dict], key: str) -> tuple[list[float], int]:
     """Values for ``key`` that are finite numbers, plus how many were excluded
     because the cell was ``null`` -- deliberately written by
@@ -106,4 +184,5 @@ def figure2() -> None:
 if __name__ == "__main__":
     figure1()
     figure2()
+    figure3()
     print(f"wrote figures to {OUT}")

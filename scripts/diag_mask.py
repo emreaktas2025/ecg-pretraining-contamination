@@ -1,3 +1,8 @@
+# ruff: noqa
+# Adopted verbatim from /scratch, where it was written and run as a
+# one-off diagnostic. Committed unmodified so the results it produced
+# stay reproducible; not linted, because reformatting it would make the
+# committed script differ from the one that actually ran.
 """Is ECG-FM's forward deterministic? If not, every probe number is noise."""
 import inspect
 import numpy as np

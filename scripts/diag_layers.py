@@ -1,3 +1,8 @@
+# ruff: noqa
+# Adopted verbatim from /scratch, where it was written and run as a
+# one-off diagnostic. Committed unmodified so the results it produced
+# stay reproducible; not linted, because reformatting it would make the
+# committed script differ from the one that actually ran.
 """Which key is the TRANSFORMER output and which is the pre-transformer conv output?
 
 Decisive because probing conv features means probing a 4-layer CNN, not the

@@ -1,3 +1,8 @@
+# ruff: noqa
+# Adopted verbatim from /scratch, where it was written and run as a
+# one-off diagnostic. Committed unmodified so the results it produced
+# stay reproducible; not linted, because reformatting it would make the
+# committed script differ from the one that actually ran.
 """Discover ECG-FM load path, embedding dim, and input contract from the real checkpoint.
 
 Task 5 registry ships ecg_fm with unknown embed_dim / input shape because the

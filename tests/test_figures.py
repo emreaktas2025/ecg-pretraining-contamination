@@ -116,3 +116,65 @@ def test_ylabel_reports_excluded_cells_honestly(tmp_path, monkeypatch):
     assert "excluded" not in module._ylabel(0)
     assert "1 non-finite cell excluded" in module._ylabel(1)
     assert "3 non-finite cells excluded" in module._ylabel(3)
+
+
+# ---------------------------------------------------------------------------
+# Figure 3 -- the estimand under both comparators, real encoder vs placebo.
+#
+# Figure 1 plots per-dataset advantages from probes.json alone, so it can show
+# neither the second comparator nor the placebo arm. Those are now the result:
+# an untrained encoder reproduces +0.0552 of the original comparator's +0.0581,
+# and the gap falls to +0.0068 once the comparator stops collapsing on ningbo.
+# The claim lives in the 2x2, so there has to be a figure of the 2x2.
+# ---------------------------------------------------------------------------
+
+def _gap_file(gap, lo, hi):
+    return json.dumps({"models": {"ecg_fm": {
+        "in_corpus": {"ptbxl": 0.02}, "held_out": {"code15": 0.01},
+        "gap": gap, "ci": {"point": gap, "lo": lo, "hi": hi,
+                           "covers_zero": lo <= 0 <= hi}}}})
+
+
+def _placebo_file(gap, lo, hi):
+    return json.dumps({"placebo": {
+        "in_corpus": {"ptbxl": 0.02}, "held_out": {"code15": 0.01},
+        "gap": gap, "ci": {"point": gap, "lo": lo, "hi": hi,
+                           "covers_zero": lo <= 0 <= hi}}})
+
+
+def _write_all_four(tmp_path):
+    (tmp_path / "results/e2").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "results/e4").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "results/e2/probes.json").write_text(_gap_file(0.0581, 0.0522, 0.0648))
+    (tmp_path / "results/e2/probes_xresnet1d101.json").write_text(
+        _gap_file(0.0068, 0.0007, 0.0130))
+    (tmp_path / "results/e4/placebo.json").write_text(_placebo_file(0.0552, 0.0481, 0.0621))
+    (tmp_path / "results/e4/placebo_xresnet1d101.json").write_text(
+        _placebo_file(0.0010, -0.0040, 0.0060))
+
+
+def test_figure3_renders_all_four_cells(tmp_path, monkeypatch):
+    _write_all_four(tmp_path)
+    module = _load_make_figures(tmp_path, monkeypatch)
+    module.figure3()
+    assert (tmp_path / "results/figures/figure3.pdf").exists()
+
+
+def test_figure3_renders_with_the_strong_placebo_still_missing(tmp_path, monkeypatch):
+    """The decisive cell arrives hours after the other three. The figure must
+    draw what exists rather than refusing, so the partial state is inspectable
+    while the job is still running."""
+    _write_all_four(tmp_path)
+    (tmp_path / "results/e4/placebo_xresnet1d101.json").unlink()
+    module = _load_make_figures(tmp_path, monkeypatch)
+    module.figure3()
+    assert (tmp_path / "results/figures/figure3.pdf").exists()
+
+
+def test_figure3_raises_when_no_cell_exists_at_all(tmp_path, monkeypatch):
+    """An empty figure is worse than no figure: it looks like a result."""
+    (tmp_path / "results/e2").mkdir(parents=True, exist_ok=True)
+    module = _load_make_figures(tmp_path, monkeypatch)
+    with pytest.raises(FileNotFoundError):
+        module.figure3()
+    assert not (tmp_path / "results/figures/figure3.pdf").exists()
