@@ -35,7 +35,13 @@ import numpy as np
 import torch
 
 from ecgcontam.models.embed import extract_embeddings
-from ecgcontam.models.registry import MODELS, load_model, pool_output, to_model_input
+from ecgcontam.models.registry import (
+    MODELS,
+    load_model,
+    pool_output,
+    random_init_coverage,
+    to_model_input,
+)
 
 
 def main() -> None:
@@ -147,8 +153,28 @@ def main() -> None:
         )
     print(f"      OK: extract_embeddings bit-identical, shape {emb_a.shape}")
 
+    print("[5] random-init coverage on THIS checkpoint -- the number the "
+          "paper's negative-control paragraph has to state:")
+    frac, unchanged = random_init_coverage(
+        load_model(spec), load_model(spec, random_init=True))
+    print(f"      {frac * 100:.2f}% of parameter elements differ from pretrained")
+    if unchanged:
+        print(f"      {len(unchanged)} tensor(s) STILL AT PRETRAINED VALUES:")
+        for name in unchanged:
+            print(f"        {name}")
+        sys.exit(
+            f"FAIL: random-init coverage is {frac * 100:.2f}%, not 100%. The "
+            f"random-init negative control is measuring a partly-pretrained "
+            f"encoder, which weakens it in exactly the direction that flatters "
+            f"the paper. Either fix _reinit_ecg_fm_random_init to reach the "
+            f"tensors above, or state this measured percentage and name them "
+            f"in the paper -- do not report the control as a clean one."
+        )
+    print("      OK: 100% coverage, no tensor left at its pretrained value.")
+
     print("\nALL CHECKS PASSED: ecg_fm's forward contract on this checkpoint "
-          "matches registry.py's documented, corrected contract (R22).")
+          "matches registry.py's documented, corrected contract (R22), and its "
+          "random-init control re-draws every parameter.")
 
 
 if __name__ == "__main__":
