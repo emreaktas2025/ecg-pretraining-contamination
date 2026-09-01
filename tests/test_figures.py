@@ -217,3 +217,62 @@ def test_figure2_single_model_still_renders(tmp_path, monkeypatch):
     module.figure2()
     assert (tmp_path / "results/figures/figure2.pdf").exists()
     assert module._models_in(rows) == ["ecg_fm"]
+
+
+# ---------------------------------------------------------------------------
+# The submission figures (scripts/make_paper_figures.py).
+# ---------------------------------------------------------------------------
+
+def _load_paper_figures(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    path = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "make_paper_figures.py"
+    spec = importlib.util.spec_from_file_location("make_paper_figures", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _probes_with_baselines(gap=0.0066, lo=0.0010, hi=0.0129):
+    return json.dumps({
+        "baselines": {"ecg_fm": {
+            "cpsc_extra": {"macro": 0.8833}, "georgia": {"macro": 0.9666},
+            "ptbxl": {"macro": 0.9849}, "code15": {"macro": 0.9902}}},
+        "models": {"ecg_fm": {
+            "in_corpus": {"cpsc_extra": 0.0374, "georgia": 0.0042, "ptbxl": -0.0019},
+            "held_out": {"code15": -0.0018},
+            "gap": gap,
+            "ci": {"point": gap, "lo": lo, "hi": hi, "covers_zero": lo <= 0 <= hi}}}})
+
+
+def test_ceiling_figure_renders(tmp_path, monkeypatch):
+    (tmp_path / "results/e2").mkdir(parents=True)
+    (tmp_path / "results/e2/probes_xresnet1d101.json").write_text(_probes_with_baselines())
+    mod = _load_paper_figures(tmp_path, monkeypatch)
+    mod.ceiling()
+    assert (tmp_path / "results/figures/ceiling.pdf").exists()
+
+
+def test_gaps_figure_renders_with_only_some_cells(tmp_path, monkeypatch):
+    """The four cells arrive hours apart; the figure must draw what exists."""
+    (tmp_path / "results/e2").mkdir(parents=True)
+    (tmp_path / "results/e2/probes.json").write_text(_probes_with_baselines(0.0737, 0.0681, 0.0799))
+    mod = _load_paper_figures(tmp_path, monkeypatch)
+    mod.gaps()
+    assert (tmp_path / "results/figures/gaps.pdf").exists()
+
+
+def test_gaps_refuses_when_no_cell_exists(tmp_path, monkeypatch):
+    (tmp_path / "results/e2").mkdir(parents=True)
+    mod = _load_paper_figures(tmp_path, monkeypatch)
+    with pytest.raises(FileNotFoundError):
+        mod.gaps()
+
+
+def test_label_fraction_skips_rather_than_drawing_a_one_point_curve(tmp_path, monkeypatch, capsys):
+    """A single full-label point is not a curve; drawing it would imply a trend
+    measured across budgets that was never measured."""
+    (tmp_path / "results/e2").mkdir(parents=True)
+    (tmp_path / "results/e2/probes_xresnet1d101.json").write_text(_probes_with_baselines())
+    mod = _load_paper_figures(tmp_path, monkeypatch)
+    mod.label_fraction()
+    assert not (tmp_path / "results/figures/label_fraction.pdf").exists()
