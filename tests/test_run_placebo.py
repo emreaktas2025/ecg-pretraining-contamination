@@ -65,7 +65,7 @@ def _stub_arms(monkeypatch):
     """Replace both fitting calls with recorders. Returns the two logs."""
     seen_fm, seen_baseline = [], []
 
-    def fake_probe(emb, y, g, return_oof=False):
+    def fake_probe(emb, y, g, return_oof=False, **kw):
         seen_fm.append(np.asarray(emb).copy())
         return {}, np.zeros((N_RECORDS, N_CLASSES))
 
@@ -158,11 +158,12 @@ def test_non_finite_embeddings_are_refused(roots, monkeypatch):
 def _stub_arms_recording_comparator(monkeypatch):
     seen = []
 
-    def fake_probe(emb, y, g, return_oof=False):
+    def fake_probe(emb, y, g, return_oof=False, **kw):
         return {}, np.zeros((N_RECORDS, N_CLASSES))
 
     def fake_baseline(model, dataset, y, groups, seeds=5, arch="small",
-                      recipe="original", epochs=30, batch_size=32):
+                      recipe="original", epochs=30, batch_size=32,
+                      label_fraction=1.0):
         seen.append({"model": model, "arch": arch, "recipe": recipe,
                      "epochs": epochs, "batch_size": batch_size})
         return np.zeros((1, N_RECORDS, N_CLASSES))

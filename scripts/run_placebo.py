@@ -88,7 +88,8 @@ def comparator_provenance(fm_tag: str, baseline_tag: str, model: str,
 def load_placebo_predictions(fm_tag: str, baseline_tag: str,
                              datasets: list[str],
                              arch: str = "small", recipe: str = "original",
-                             epochs: int = 30, batch_size: int = 32
+                             epochs: int = 30, batch_size: int = 32,
+                             label_fraction: float = 1.0
                              ) -> dict[str, DatasetPredictions]:
     """Same shape as ``run_probes.load_dataset_predictions``, but the two arms
     are allowed to come from different directories.
@@ -116,12 +117,14 @@ def load_placebo_predictions(fm_tag: str, baseline_tag: str,
             raise ValueError(
                 f"{emb_path} contains non-finite values; R26 requires "
                 "extraction to refuse to write these. Re-extract this pair.")
-        _, fm_oof = probe_auroc(emb, y, g, return_oof=True)
+        _, fm_oof = probe_auroc(emb, y, g, return_oof=True,
+                                label_fraction=label_fraction)
         cached[ds] = DatasetPredictions(
             y=y, groups=np.asarray(g), fm=fm_oof,
             baseline=compute_baseline_predictions(
                 baseline_tag, ds, y, g, arch=arch, recipe=recipe,
-                epochs=epochs, batch_size=batch_size))
+                epochs=epochs, batch_size=batch_size,
+                label_fraction=label_fraction))
     return cached
 
 
@@ -145,10 +148,13 @@ def main() -> None:
                     help="training loop for the comparator")
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--batch-size", type=int, default=32)
+    ap.add_argument("--label-fraction", type=float, default=1.0,
+                    help="label budget for BOTH arms; must match the "
+                         "run_probes.py arm this placebo controls for")
     ap.add_argument("--out", default="placebo.json")
     args = ap.parse_args()
-    if (args.arch, args.recipe) != ("small", "original") \
-            and args.out == "placebo.json":
+    if ((args.arch, args.recipe) != ("small", "original")
+            or args.label_fraction != 1.0) and args.out == "placebo.json":
         ap.error("refusing to overwrite placebo.json with a non-default "
                  "comparator: pass --out (e.g. placebo_xresnet1d101.json). "
                  "The two files answer different questions and are otherwise "
@@ -156,7 +162,8 @@ def main() -> None:
 
     cached = load_placebo_predictions(
         args.fm_tag, args.baseline_tag, DATASETS, arch=args.arch,
-        recipe=args.recipe, epochs=args.epochs, batch_size=args.batch_size)
+        recipe=args.recipe, epochs=args.epochs, batch_size=args.batch_size,
+        label_fraction=args.label_fraction)
     fm_scores = scores_from_predictions(cached, "fm")
     baselines = scores_from_predictions(cached, "baseline")
 

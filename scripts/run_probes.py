@@ -104,7 +104,8 @@ def compute_baseline_predictions(model: str, dataset: str, y: np.ndarray,
                                  arch: str = "small",
                                  recipe: str = "original",
                                  epochs: int = 30,
-                                 batch_size: int = 32) -> np.ndarray:
+                                 batch_size: int = 32,
+                                 label_fraction: float = 1.0) -> np.ndarray:
     """Per-seed held-out baseline predictions for one dataset, trained on
     ``model``'s own prepared signals over seeds 0..seeds-1.
 
@@ -140,7 +141,8 @@ def compute_baseline_predictions(model: str, dataset: str, y: np.ndarray,
     sig = np.load(prepared_signals_path(model, dataset))
     per_seed = [train_baseline(sig, y, groups, seed=s, return_oof=True,
                                arch=arch, recipe=recipe, epochs=epochs,
-                               batch_size=batch_size)[1]
+                               batch_size=batch_size,
+                               label_fraction=label_fraction)[1]
                 for s in range(seeds)]
     return np.stack(per_seed)
 
@@ -150,7 +152,8 @@ def load_dataset_predictions(model: str,
                              arch: str = "small",
                              recipe: str = "original",
                              epochs: int = 30,
-                             batch_size: int = 32
+                             batch_size: int = 32,
+                             label_fraction: float = 1.0
                              ) -> dict[str, DatasetPredictions]:
     """Fit each arm ONCE per dataset and cache its per-record predictions.
 
@@ -165,12 +168,13 @@ def load_dataset_predictions(model: str,
                     allow_pickle=True)
         d = embeddings_root() / model / ds
         _, fm_oof = probe_auroc(np.load(d / "embeddings.npy"), y, g,
-                                return_oof=True)
+                                return_oof=True,
+                                label_fraction=label_fraction)
         cached[ds] = DatasetPredictions(
             y=y, groups=np.asarray(g), fm=fm_oof,
             baseline=compute_baseline_predictions(
                 model, ds, y, g, arch=arch, recipe=recipe, epochs=epochs,
-                batch_size=batch_size))
+                batch_size=batch_size, label_fraction=label_fraction))
     return cached
 
 
@@ -309,6 +313,13 @@ def main() -> None:
     # reference arm is untouched. A 101-layer net at batch 32 badly
     # under-occupies an H100, so the second comparator is run at 128.
     ap.add_argument("--batch-size", type=int, default=32)
+    ap.add_argument("--label-fraction", type=float, default=1.0,
+                    help="fraction of TRAINING patients whose labels both arms "
+                         "may use (holdout untouched). The full-label estimand "
+                         "is ceiling-limited -- advantage tracks baseline "
+                         "headroom at r=0.98 -- so the estimand is also "
+                         "measured where headroom exists. Applies to the probe "
+                         "AND the baseline together.")
     ap.add_argument("--no-loo-ci", action="store_true",
                     help="skip the bootstrap CI on each leave-one-dataset-out "
                          "gap (the point estimates are always reported). Costs "
@@ -319,8 +330,8 @@ def main() -> None:
                          "for a non-default comparator so the original result "
                          "is never overwritten")
     args = ap.parse_args()
-    if (args.arch, args.recipe) != ("small", "original") \
-            and args.out == "probes.json":
+    if ((args.arch, args.recipe) != ("small", "original")
+            or args.label_fraction != 1.0) and args.out == "probes.json":
         ap.error("refusing to overwrite probes.json with a non-default "
                  "comparator: pass --out (e.g. probes_xresnet1d101.json). "
                  "The original result is the paper's reference arm and is "
@@ -352,7 +363,8 @@ def main() -> None:
         cached = load_dataset_predictions(model, arch=args.arch,
                                           recipe=args.recipe,
                                           epochs=args.epochs,
-                                          batch_size=args.batch_size)
+                                          batch_size=args.batch_size,
+                                          label_fraction=args.label_fraction)
         fm_scores = scores_from_predictions(cached, "fm")
         baselines[model] = scores_from_predictions(cached, "baseline")
 

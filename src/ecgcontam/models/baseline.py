@@ -46,6 +46,7 @@ from sklearn.model_selection import GroupShuffleSplit
 from torch import nn
 
 from ..labels import CLASSES
+from ..sampling import subsample_patients
 
 
 class SmallResNet1d(nn.Module):
@@ -181,7 +182,8 @@ def _pos_weight(labels: np.ndarray, device: str) -> torch.Tensor:
 def train_baseline(signals, labels, groups, seed: int = 0, epochs: int = 30,
                    device: str = "cuda", return_oof: bool = False,
                    arch: str = "small", recipe: str = "original",
-                   batch_size: int = 32, lr: float = 1e-3):
+                   batch_size: int = 32, lr: float = 1e-3,
+                   label_fraction: float = 1.0):
     """Patient-disjoint held-out AUROC for a small, untuned 1D CNN. Returns the
     same per-class + macro AUROC dict shape as ``probes.linear.probe_auroc`` so
     the two can be compared class by class.
@@ -204,6 +206,13 @@ def train_baseline(signals, labels, groups, seed: int = 0, epochs: int = 30,
     default to the original pair, so every existing caller and every number in
     ``results/e2/probes.json`` reproduces bit-identically -- see this module's
     docstring for why the two are separate axes.
+
+    ``label_fraction`` restricts the supervised training budget to that
+    fraction of the TRAINING patients, leaving the 20% holdout untouched so
+    AUROCs stay comparable across fractions. It must be applied to this arm and
+    to the probe together: restricting one and not the other would manufacture
+    a change in advantage that has nothing to do with pretraining. The default
+    of 1.0 leaves every existing result bit-identical.
     """
     if arch not in ARCHITECTURES:
         raise ValueError(f"unknown arch {arch!r}; expected one of "
@@ -215,6 +224,14 @@ def train_baseline(signals, labels, groups, seed: int = 0, epochs: int = 30,
     torch.manual_seed(seed)
     train_idx, test_idx = next(GroupShuffleSplit(
         n_splits=1, test_size=0.2, random_state=seed).split(signals, labels, groups))
+
+    # The budget applies to the fit only. test_idx is deliberately untouched:
+    # a holdout that shrank with the label fraction would change what is being
+    # measured at the same time as how much data measures it.
+    if label_fraction < 1.0:
+        train_idx = train_idx[
+            subsample_patients(np.asarray(groups)[train_idx], label_fraction,
+                               seed=seed)]
 
     model = ARCHITECTURES[arch]().to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=lr)

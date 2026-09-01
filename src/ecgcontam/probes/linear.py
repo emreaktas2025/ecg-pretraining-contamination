@@ -30,6 +30,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from ..labels import CLASSES
+from ..sampling import subsample_patients
 
 
 def _fit_predict_fold(X, target, train, test, seed, n_components):
@@ -48,7 +49,8 @@ def _fit_predict_fold(X, target, train, test, seed, n_components):
 
 
 def _probe(X: np.ndarray, y: np.ndarray, groups: np.ndarray,
-           n_splits: int, seed: int, n_components: int | None):
+           n_splits: int, seed: int, n_components: int | None,
+           label_fraction: float = 1.0):
     n_splits = min(n_splits, len(np.unique(groups)))
     scores: dict[str, float] = {}
     all_oof = np.full((len(y), len(CLASSES)), np.nan)
@@ -59,6 +61,13 @@ def _probe(X: np.ndarray, y: np.ndarray, groups: np.ndarray,
             continue
         oof = np.full(len(target), np.nan)
         for train, test in GroupKFold(n_splits=n_splits).split(X, target, groups):
+            # The label budget applies to the FIT only. `test` is untouched at
+            # every fraction, so AUROCs stay comparable across the curve;
+            # shrinking the holdout too would change what is being measured as
+            # well as how much data measures it.
+            if label_fraction < 1.0:
+                keep = subsample_patients(groups[train], label_fraction, seed=seed)
+                train = train[keep]
             if len(np.unique(target[train])) < 2:
                 continue
             oof[test] = _fit_predict_fold(X, target, train, test, seed, n_components)
@@ -73,7 +82,8 @@ def _probe(X: np.ndarray, y: np.ndarray, groups: np.ndarray,
 
 
 def probe_auroc(X: np.ndarray, y: np.ndarray, groups: np.ndarray,
-                n_splits: int = 5, seed: int = 0, return_oof: bool = False):
+                n_splits: int = 5, seed: int = 0, return_oof: bool = False,
+                label_fraction: float = 1.0):
     """Patient-grouped CV linear probe. Returns per-class and macro AUROC.
 
     No PCA -- see this module's docstring. E2's estimand depends on this exact
@@ -89,13 +99,14 @@ def probe_auroc(X: np.ndarray, y: np.ndarray, groups: np.ndarray,
     refitting.
     """
     scores, oof = _probe(X, y, groups, n_splits=n_splits, seed=seed,
-                         n_components=None)
+                         n_components=None, label_fraction=label_fraction)
     return (scores, oof) if return_oof else scores
 
 
 def probe_auroc_pca(X: np.ndarray, y: np.ndarray, groups: np.ndarray,
                     n_components: int = 50, n_splits: int = 5,
-                    seed: int = 0, return_oof: bool = False):
+                    seed: int = 0, return_oof: bool = False,
+                    label_fraction: float = 1.0):
     """``probe_auroc`` under ``identity_auroc``'s pipeline: PCA to
     ``n_components`` (clipped to what each fold allows) before the logistic
     regression.
@@ -110,5 +121,6 @@ def probe_auroc_pca(X: np.ndarray, y: np.ndarray, groups: np.ndarray,
     ``return_oof`` behaves exactly as in ``probe_auroc``.
     """
     scores, oof = _probe(X, y, groups, n_splits=n_splits, seed=seed,
-                         n_components=n_components)
+                         n_components=n_components,
+                         label_fraction=label_fraction)
     return (scores, oof) if return_oof else scores
