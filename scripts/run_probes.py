@@ -40,6 +40,7 @@ import numpy as np
 
 from ecgcontam.corpora import CORPORA, IN_CORPUS, is_e2_eligible, partition_side
 from ecgcontam.models.baseline import ARCHITECTURES, train_baseline
+from ecgcontam.models.registry import MODELS
 from ecgcontam.paths import embeddings_root, prepared_root, results_root
 from ecgcontam.probes.linear import probe_auroc
 from ecgcontam.serialize import nullify_non_finite, write_json
@@ -328,6 +329,17 @@ def main() -> None:
     results = {}
     baselines = {}
     for model in sorted(CORPORA):
+        # The E1 map is a literature survey and contains models we have no
+        # checkpoint for (ECGFounder's corpus is private; ST-MEM and MERL were
+        # surveyed, not run). Several of them ARE E2-eligible on paper -- they
+        # have both an in-corpus and a held-out dataset -- so eligibility alone
+        # would send this driver looking for embeddings that were never
+        # extracted. E2 runs only over models that are both mapped and runnable.
+        if model not in MODELS:
+            logger.info(
+                "%s: skipped -- in the E1 map but not in models.registry.MODELS, "
+                "so no embeddings exist for it (surveyed, not run)", model)
+            continue
         if not is_e2_eligible(model):
             logger.info(
                 "%s: skipped -- not E2-eligible (no in-corpus/held-out "

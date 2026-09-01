@@ -438,3 +438,43 @@ def test_leave_one_out_ci_is_empty_for_a_single_in_corpus_dataset(monkeypatch):
     monkeypatch.setattr(run_probes, "contamination_gap_ci", fail)
     assert run_probes.leave_one_out_ci(
         "ecg_fm", dict.fromkeys(["ptbxl", "code15"], object())) == {}
+
+
+def test_e2_skips_models_that_are_mapped_but_have_no_checkpoint(monkeypatch, caplog):
+    """The E1 map is a literature survey; MODELS is what we can actually run.
+
+    st_mem and merl are E2-ELIGIBLE on paper — each has both an in-corpus and a
+    held-out dataset — but no embeddings were ever extracted for them. Without
+    this guard run_probes would pass eligibility and then fail on a missing
+    labels.npy, which reads like a broken pipeline rather than a surveyed model.
+    """
+    import logging
+
+    from ecgcontam.corpora import CORPORA, is_e2_eligible
+    from ecgcontam.models.registry import MODELS
+
+    surveyed_only = [m for m in CORPORA if m not in MODELS]
+    assert surveyed_only, "expected at least one surveyed-but-unrunnable model"
+    # And at least one of them would otherwise have been picked up by E2.
+    assert any(is_e2_eligible(m) for m in surveyed_only), (
+        "guard is untested if no surveyed model is E2-eligible")
+
+    calls = []
+    monkeypatch.setattr(run_probes, "load_dataset_predictions",
+                        lambda model, **kw: calls.append(model) or {})
+    monkeypatch.setattr(run_probes, "scores_from_predictions", lambda cached, arm: {})
+    monkeypatch.setattr(run_probes, "assemble_model_result",
+                        lambda *a, **k: {"gap": 0.0, "leave_one_out": {}})
+    monkeypatch.setattr(run_probes, "estimand_ci",
+                        lambda *a, **k: {"lo": 0.0, "hi": 0.0, "covers_zero": True})
+    monkeypatch.setattr(run_probes, "leave_one_out_ci", lambda *a, **k: {})
+    monkeypatch.setattr(run_probes, "write_json", lambda *a, **k: None)
+    import sys as _sys
+    monkeypatch.setattr(_sys, "argv", ["run_probes.py"])
+
+    with caplog.at_level(logging.INFO):
+        run_probes.main()
+
+    for m in surveyed_only:
+        assert m not in calls, f"{m} has no checkpoint and must not reach E2"
+    assert "ecg_fm" in calls, "the runnable, eligible model must still run"

@@ -83,6 +83,58 @@ CORPORA: dict[str, dict[str, Overlap]] = {
         "ptbxl": P, "cpsc": P, "cpsc_extra": P, "chapman": P, "ningbo": P,
         "georgia": P, "mimic_iv_ecg": P, "code15": P,
     },
+
+    # ST-MEM (ICLR 2024, arXiv 2402.09450). Pretraining corpus stated
+    # exhaustively and it is three datasets: "we leverage the combined power of
+    # all three datasets. These datasets consist of Chapman, Ningbo, and
+    # CODE-15" / "This pre-training dataset comprises a total of 188,480 ECGs"
+    # (Chapman 10,646 + Ningbo 34,905 + CODE-15 143,328, less 399 dropped).
+    #
+    # CODE-15 is 143,328 of those 188,480 -- 76% of the corpus -- and CODE-15%
+    # is our held-out set. This is the second surveyed model to have pretrained
+    # on it, after hubert_ecg.
+    #
+    # PTB-XL and CPSC2018 are downstream EVALUATION only, which is exactly the
+    # in-corpus/held-out asymmetry this paper is about, in the other direction:
+    # for ST-MEM those two benchmarks are genuinely external.
+    # Its third eval set, PhysioNet2017, is single-lead and not a column here.
+    "st_mem": {
+        "ptbxl": E, "cpsc": E, "cpsc_extra": N, "chapman": P, "ningbo": P,
+        "georgia": N, "mimic_iv_ecg": N, "code15": P,
+    },
+
+    # MERL (ICML 2024). Pretrained on MIMIC-IV-ECG waveform+report pairs and
+    # nothing else, so no public benchmark in this table is in its pretraining
+    # corpus. Evaluated on PTB-XL, CPSC2018 and CSN (Chapman-Shaoxing-Ningbo),
+    # per the authors' repository; mimic_iv_ecg is therefore BOTH.
+    #
+    # CAVEAT on the N cells: the paper reports "the first benchmark across six
+    # public ECG datasets" and the repository names four. We could not identify
+    # the remaining two from a primary source, so georgia/cpsc_extra/code15 are
+    # NEITHER on the strength of the PRETRAINING corpus being exhaustively
+    # stated as MIMIC-IV-ECG -- which is the axis this map is about -- and NOT
+    # on a verified claim that they are unevaluated.
+    "merl": {
+        "ptbxl": E, "cpsc": E, "cpsc_extra": N, "chapman": E, "ningbo": E,
+        "georgia": N, "mimic_iv_ecg": B, "code15": N,
+    },
+
+    # ECGFounder (arXiv 2410.04133). The clean counter-example, and the reason
+    # this table is not simply "everyone trains on everything": pretrained on
+    # the Harvard-Emory ECG Database, 10,771,552 clinical 12-lead ECGs from a
+    # single institution pair, which was private at the time of that preprint
+    # (slated for release via bdsp.io). No public benchmark in this table is in
+    # its pretraining corpus, so every column here is NEITHER except MIMIC-IV,
+    # on which it is fine-tuned and evaluated for its downstream tasks.
+    #
+    # A private pretraining corpus is not a virtue in itself -- it trades
+    # benchmark contamination for unverifiability, since no reader can audit
+    # what HEEDB contains. It is contamination-free with respect to THIS table,
+    # which is a narrower claim than being contamination-free.
+    "ecgfounder": {
+        "ptbxl": N, "cpsc": N, "cpsc_extra": N, "chapman": N, "ningbo": N,
+        "georgia": N, "mimic_iv_ecg": E, "code15": N,
+    },
 }
 
 _IN_CORPUS = {Overlap.PRETRAINED, Overlap.BOTH}
