@@ -16,8 +16,12 @@ results/e3/*
 results/e4/*
 results/figures/*
 !results/e2/probes.json
+!results/e2/probes_xresnet1d101.json
 !results/e3/identity.json
 !results/e4/controls.json
+!results/e4/placebo.json
+!results/e4/placebo_selfcheck.json
+!results/e4/placebo_xresnet1d101.json
 !results/figures/*.pdf
 data/raw/
 .ruff_cache/
