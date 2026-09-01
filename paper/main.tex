@@ -50,6 +50,7 @@
 \newcommand{\cellBoth}{$\otimes$}     % pretrained on AND evaluated on
 \newcommand{\cellNeither}{--}         % verified absent from the corpus
 \newcommand{\cellUnstated}{?}         % not disclosed in any primary source
+\newcommand{\cellEval}{$\circ$}       % evaluated on, but NOT pretrained on
 % ----------------------------------------------------------------------
 
 \title{Benchmarking ECG Foundation Models on Their Own Pretraining Data:\\
@@ -206,30 +207,42 @@ supervised baseline survives on genuinely held-out data.
 Model & Chapman & CPSC & CPSC-E & Georgia & Ningbo & PTB-XL & MIMIC-IV & CODE-15\% \\
 \midrule
 ECG-FM      & \cellPre & \cellPre & \cellPre & \cellPre & \cellPre & \cellPre & \cellBoth & \cellNeither \\
-HuBERT-ECG  & \cellUnstated & \cellUnstated & \cellUnstated & \cellUnstated & \cellUnstated & \cellUnstated & \cellUnstated & \cellUnstated \\
+HuBERT-ECG  & \cellPre & \cellPre & \cellPre & \cellPre & \cellPre & \cellPre & \cellPre & \cellPre \\
+ST-MEM      & \cellPre & \cellEval & \cellNeither & \cellNeither & \cellPre & \cellEval & \cellNeither & \cellPre \\
+MERL        & \cellEval & \cellEval & \cellNeither & \cellNeither & \cellEval & \cellEval & \cellBoth & \cellNeither \\
+ECGFounder  & \cellNeither & \cellNeither & \cellNeither & \cellNeither & \cellNeither & \cellNeither & \cellEval & \cellNeither \\
 \bottomrule
 \end{tabular}
-\caption{\textbf{The contamination map,} for the two models this study probes.
-\cellPre{} = the dataset is in the model's pretraining corpus; \cellBoth{} = the
-model both pretrains on and evaluates on it; \cellNeither{} = \emph{verified
-absent} from the pretraining corpus (not ``no data''); \cellUnstated{} = the
-model's pretraining composition for this dataset is not disclosed in any primary
-source we could reach. Every \cellPre{}/\cellBoth{}/\cellNeither{} cell is read
-from the model's own paper, or, where that paper's full text is unreachable to
-automated retrieval, from an equally primary source (the authors' own
-repository). The \cellUnstated{} cells are the complement: they are not taken
-from a source at all, but record the \emph{absence} of a statement in every
-source we reached. Half of the cells (8/16) are \cellUnstated{}. Columns are the
-six Challenge 2021 sources ECG-FM retains, plus MIMIC-IV-ECG and our held-out
-corpus.}
+\caption{\textbf{The contamination map.} \cellPre{} = in the model's pretraining
+corpus; \cellEval{} = evaluated on but \emph{not} pretrained on; \cellBoth{} =
+both; \cellNeither{} = \emph{verified absent} from the pretraining corpus (not
+``no data''). Every cell is read from the model's own paper. Columns are the six
+Challenge 2021 sources ECG-FM retains, plus MIMIC-IV-ECG and our held-out
+corpus. Two rows deserve attention. HuBERT-ECG pretrains on every column,
+CODE-15\% included; ECGFounder pretrains on none of them, because its corpus is
+a single private institutional database.}
 \label{tab:map}
 \end{table}
 
-Table~\ref{tab:map} is the audit for the two models whose frozen encoders we
-probe in Section~\ref{sec:results}. Both are evaluated by the benchmarking wave:
-\citet{realitycheck} score both, and \citet{holistic} score ECG-FM and all three
-HuBERT-ECG sizes. It is bookkeeping, and its value is that the partition it
+Table~\ref{tab:map} audits five recent ECG foundation models, of which we probe
+two: ECG-FM and HuBERT-ECG, the pair the benchmarking wave scores most often
+(\citet{realitycheck} score both; \citet{holistic} score ECG-FM and all three
+HuBERT-ECG sizes). It is bookkeeping, and its value is that the partition it
 defines is the one the benchmarks do not report.
+
+\paragraph{No model here failed to disclose its corpus.}
+An earlier draft of this table marked every HuBERT-ECG cell as undisclosed and
+reported a 50\% non-disclosure rate as a transparency finding. That was our
+error, not the authors'. The preprint's full text returns HTTP 403 to automated
+retrieval, and a reconstruction from the authors' public repository correctly
+declined to treat that repository's fine-tuning splits as the pretraining
+corpus --- but recorded the resulting gap as though the authors had left it
+open. Retrieved by hand, the paper states the corpus outright in its methods.
+We report this because the distinction is the whole point of an audit like
+this one: \emph{``we could not reach it'' is a fact about the auditor, and
+publishing it as ``they did not state it'' would be a false charge.} Across all
+five models and eight datasets, every cell is now sourced from a primary
+document.
 
 \paragraph{The overlap is structural, not accidental.}
 ECG-FM pretrains on PhysioNet/CinC Challenge 2021~v1.0.3 together with
@@ -256,32 +269,33 @@ disclosed, and a patient-disjoint split is the right thing to do, but it is a
 different claim from held-out generalisation and benchmark papers that reuse the
 number should say which one they are quoting.
 
-\paragraph{Non-disclosure is itself a finding.}
-We could not determine HuBERT-ECG's \citep{hubertecg} self-supervised
-pretraining composition from any primary source we could reach. Its preprint's
-full text is served behind a bot challenge that refuses automated retrieval; its
-abstract reports only ``9.1 million 12-lead ECGs from four countries'' with no
-dataset list. The authors' own repository is reachable and does contain
-per-dataset directories for the six Challenge sources, but its README states
-that those are \emph{fine-tuning} splits, not the pretraining corpus --- and our
-probes run against the frozen self-supervised checkpoint, so only the
-pretraining corpus can contaminate them. The same README names ``the Ribeiro
-dataset'' --- i.e.\ CODE, the same collection project as our held-out CODE-15\%
---- as a significant part of its Cardio-Learning training data, withheld under a
-data-use agreement. That rules out recording CODE-15\% as verified-absent for
-this model, without licensing us to record it as present.
+\paragraph{``Held out'' is a property of a pair, not of a dataset.}
+We selected CODE-15\% \citep{code15} as the held-out corpus because it is
+absent from ECG-FM's pretraining corpus and sits outside the Challenge~2021
+pool entirely. Table~\ref{tab:map} shows that this makes it held out \emph{for
+ECG-FM}, and for no other reason. HuBERT-ECG's methods section lists the CODE
+database among its pretraining sources, excluding only CODE's small public test
+split, which CODE-15\% is not; ST-MEM's \citep{stmem} pretraining corpus is
+three datasets totalling 188{,}480 recordings, of which CODE-15 contributes
+143{,}328 --- roughly three quarters of everything that model ever saw. The
+corpus we chose as external because it is Brazilian, telehealth-collected and
+outside PhysioNet is inside the pretraining data of two of the five models here.
 
-We therefore mark every HuBERT-ECG cell \cellUnstated{}, and the measured
-non-disclosure rate across the map is \textbf{50\% (8 of 16 cells, across the
-two model rows in Table~\ref{tab:map})}. We report this as a result in its own
-right: a benchmark cannot partition on contamination it cannot see, and for one
-of the two models here we could not obtain the information required from any
-source we could reach. We make no claim about what its authors did or did not
-publish; the claim is about reachability, and a reader with access to the full
-preprint may be able to close this cell. Under our pre-registered rule, a model
-whose corpus cannot be verified is reported as unstated and excluded from the
-\emph{advantage} estimand rather than guessed at --- which is why the primary
-estimand in Section~\ref{sec:results} covers one model.
+The consequence for practice is the same one the map is for: a benchmark that
+labels a dataset ``external'' without naming the model is not making a
+statement. Our pre-registered rule handles this without changing the design ---
+a model with no verified-absent dataset has no held-out arm and is excluded from
+the advantage estimand rather than measured against a contaminated column ---
+which is why that estimand covers ECG-FM alone.
+
+\paragraph{A private corpus is not the same as a clean one.}
+ECGFounder \citep{ecgfounder} is the one model here with no public benchmark in
+its pretraining corpus, having been trained on a single institutional database
+of 10{,}771{,}552 recordings. On this table it is contamination-free. That is a
+narrower property than it appears: no reader can audit what that database
+contains, so the guarantee rests on the same disclosure the rest of this table
+is auditing. Benchmark contamination has been traded for unverifiability, not
+eliminated.
 
 % =====================================================================
 \section{Methods}
@@ -350,9 +364,10 @@ and reproducible, which is the usual argument for an untuned baseline in a
 difference-of-advantages estimand: a uniformly weaker comparator should largely
 cancel between the two arms.
 
-The \emph{strong} comparator is \texttt{xresnet1d101}, a 101-layer residual
-architecture widely used as a reference model in PTB-XL benchmarking, trained
-with a corrected recipe --- shuffled batches, a one-cycle learning-rate
+The \emph{strong} comparator is \texttt{xresnet1d101}, one of the seven
+architectures benchmarked on PTB-XL by \citet{ptbxlbench} and among that
+study's strongest, chosen so our per-dataset numbers can be read against
+published ones. It is trained with a corrected recipe --- shuffled batches, a one-cycle learning-rate
 schedule, and per-class \texttt{pos\_weight}. Architecture and recipe move
 together here, so this is deliberately not a clean A/B of either one; we claim
 only that it is a stronger comparator, not which of the two changes made it so.
@@ -580,13 +595,13 @@ give.
 
 \paragraph{The advantage estimand covers one model; the identity and control
 arms cover both.}
-By our own pre-registered rule, a model whose pretraining corpus cannot be
-verified from a primary source is reported as \cellUnstated{} and excluded from
-the in-corpus/held-out partition, because that partition is undefined for it.
-HuBERT-ECG is excluded on exactly that ground, so $\Delta$ is measured for
-ECG-FM only. This is a real narrowing, and it is the honest one: including a
-model whose corpus might contain our held-out set would contaminate the held-out
-arm itself. The dataset-identity probes (Figure~\ref{fig:identity}) and the
+$\Delta$ is defined only for a model with at least one dataset verified absent
+from its pretraining corpus, and by Table~\ref{tab:map} HuBERT-ECG has none:
+every dataset in this study, CODE-15\% included, is in its corpus. It therefore
+has no held-out arm and is excluded, so $\Delta$ is measured for ECG-FM only.
+This is a real narrowing and it is the honest one --- measuring this model
+against a ``held-out'' column that sits in its training data would produce a
+number with no interpretation at all. The dataset-identity probes (Figure~\ref{fig:identity}) and the
 negative controls do run for both models, because neither requires the partition
 --- so Section~\ref{sec:results} is not an ECG-FM-only section, only its primary
 estimand is.

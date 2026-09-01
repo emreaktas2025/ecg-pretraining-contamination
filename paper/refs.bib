@@ -248,3 +248,47 @@
                   21,837. TODO: journal (Scientific Data), volume, DOI.},
   url          = {https://physionet.org/content/ptb-xl/}
 }
+
+@article{ptbxlbench,
+  author  = {Strodthoff, Nils and Wagner, Patrick and Schaeffter, Tobias and Samek, Wojciech},
+  title   = {Deep Learning for {ECG} Analysis: Benchmarks and Insights from {PTB-XL}},
+  journal = {IEEE Journal of Biomedical and Health Informatics},
+  volume  = {25},
+  number  = {5},
+  pages   = {1519--1528},
+  year    = {2021},
+  doi     = {10.1109/JBHI.2020.3022989},
+  note    = {Benchmarks seven architectures on PTB-XL, \texttt{xresnet1d101} among them;
+             code at \url{https://github.com/helme/ecg_ptbxl_benchmarking}}
+}
+
+@misc{stmem,
+  author       = {Na, Yeongyeon and Park, Minje and Tae, Yunwon and Joo, Sunghoon},
+  title        = {Guiding Masked Representation Learning to Capture Spatio-Temporal
+                  Relationship of Electrocardiogram},
+  year         = {2024},
+  eprint       = {2402.09450},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.LG},
+  note         = {ICLR 2024. Pre-trains on Chapman, Ningbo and CODE-15 (188,480 ECGs)}
+}
+
+@misc{ecgfounder,
+  title        = {An Electrocardiogram Foundation Model Built on over 10 Million
+                  Recordings with External Evaluation across Multiple Domains},
+  year         = {2024},
+  eprint       = {2410.04133},
+  archivePrefix = {arXiv},
+  primaryClass = {eess.SP},
+  note         = {Pre-trained on the Harvard-Emory ECG Database (10,771,552 recordings)}
+}
+
+@inproceedings{merl,
+  title     = {Zero-Shot {ECG} Classification with Multimodal Learning and
+               Test-time Clinical Knowledge Enhancement},
+  booktitle = {Proceedings of the 41st International Conference on Machine Learning},
+  series    = {PMLR},
+  volume    = {235},
+  year      = {2024},
+  note      = {MERL; pre-trained on MIMIC-IV-ECG waveform--report pairs}
+}
