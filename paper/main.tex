@@ -311,6 +311,16 @@ abnormality flags and is read directly from those six named boolean columns, wit
 no SNOMED code involved. Records with no positive label are retained as
 all-negative rather than dropped.
 
+One detail of the SNOMED route is worth stating because getting it wrong is
+silent. The Challenge scores certain code pairs as a single diagnosis --- most
+relevantly complete LBBB with LBBB, and complete RBBB with RBBB --- and a
+mapping that captures only one member of a pair labels the other member's
+records \emph{negative} for that class rather than dropping them. The effect is
+dataset-specific and invisible in aggregate: complete-LBBB records occur in only
+one of the six Challenge sources, so mapping only the plain code would have left
+that source with $35$ LBBB positives instead of $248$, and every other source
+untouched. We map both members of every pair the Challenge declares equivalent.
+
 \paragraph{Probes, baseline and estimand.}
 We follow the protocol of \citet{eegstress} directly. Embeddings are extracted
 from frozen encoders and probed with $\ell_2$-regularised logistic regression
@@ -326,15 +336,34 @@ rather than preprocessing. The two report different numbers for the same
 embeddings, by construction; every number in this paper is labelled with which
 one produced it.
 
-The comparator is an ordinary, deliberately untuned supervised 1D CNN
-(\texttt{SmallResNet1d}: a 5-layer convolutional stack with batch norm and a
-linear head, no residual connections) trained per dataset on a patient-disjoint
-20\% holdout over five seeds; the reported baseline score is the mean over seeds
-of each seed's own AUROC, never one AUROC over predictions pooled across seeds,
-whose scale is not comparable between independently trained networks.
-\emph{Advantage} is computed per class over the intersection of classes scorable
-by both arms and then averaged, so probe and baseline macro-AUROCs are never
-compared over different class sets.
+\paragraph{Two comparators, reported side by side.}
+Advantage is measured against a supervised comparator, and which comparator is
+used turns out to matter more than the estimand's definition suggests, so we
+report two and give both.
+
+The \emph{reference} comparator is an ordinary, deliberately untuned supervised
+1D CNN (\texttt{SmallResNet1d}: a 5-layer convolutional stack with batch norm
+and a linear head, no residual connections), trained with a plain loop ---
+batches walked in a fixed order every epoch, unweighted
+\texttt{BCEWithLogitsLoss}, flat learning rate. Its job was to be unremarkable
+and reproducible, which is the usual argument for an untuned baseline in a
+difference-of-advantages estimand: a uniformly weaker comparator should largely
+cancel between the two arms.
+
+The \emph{strong} comparator is \texttt{xresnet1d101}, a 101-layer residual
+architecture widely used as a reference model in PTB-XL benchmarking, trained
+with a corrected recipe --- shuffled batches, a one-cycle learning-rate
+schedule, and per-class \texttt{pos\_weight}. Architecture and recipe move
+together here, so this is deliberately not a clean A/B of either one; we claim
+only that it is a stronger comparator, not which of the two changes made it so.
+
+Both are trained per dataset on a patient-disjoint 20\% holdout over five seeds;
+the reported baseline score is the mean over seeds of each seed's own AUROC,
+never one AUROC over predictions pooled across seeds, whose scale is not
+comparable between independently trained networks. \emph{Advantage} is computed
+per class over the intersection of classes scorable by both arms and then
+averaged, so probe and baseline macro-AUROCs are never compared over different
+class sets.
 
 The pre-registered primary estimand is
 \[
@@ -346,6 +375,37 @@ patient-level bootstraps ($b = 2000$) resampling patients over cached
 out-of-fold predictions, with no refitting; replicates in which a class is
 undefined are discarded and counted, and a replicate set with fewer than half
 its replicates valid is refused rather than reported.
+
+$\Delta$ averages over in-corpus datasets, so a single dataset can carry it. We
+therefore report $\Delta$ recomputed with each in-corpus dataset dropped in
+turn, each with its own bootstrap interval at the same $b$ and seed as the
+headline. Only in-corpus datasets are dropped: removing the sole held-out
+dataset does not leave a smaller estimand but no estimand at all, and the mean
+of in-corpus advantages that would remain still reads like a gap.
+
+\paragraph{The placebo estimand.}
+A difference of differences can be large for reasons that have nothing to do
+with pretraining --- differences between datasets, or between how the
+comparator behaves on them --- and $\Delta$ cannot distinguish those from
+contamination on its own. So we compute $\Delta$ a second time with the
+pretrained encoder replaced by a randomly initialised one of the same
+architecture, holding everything else fixed: the same comparator trained on the
+same prepared signals to the same five seeds, the same labels, the same
+in-corpus/held-out partition, the same class intersection, the same bootstrap.
+Exactly one thing changes, which is the directory the frozen embeddings are
+read from.
+
+The logic is that an encoder that has never seen an ECG cannot have been
+contaminated by one. A placebo $\Delta$ near zero leaves the real $\Delta$
+interpretable as a pretraining effect; a placebo $\Delta$ that reproduces the
+real one means $\Delta$ is measuring the datasets or the comparator rather than
+pretraining, whatever its interval says. We report the placebo for both
+comparators, since it is a property of the pair and not of the encoder alone.
+
+Because the placebo runs through a separate driver, we also run it with the
+\emph{pretrained} tag in both arms, which by construction must reproduce the
+real estimand exactly. That self-check is reported alongside; if it does not
+match, no placebo number from that run may be read.
 
 \paragraph{Pre-registration.}
 Committed before any quantitative number was inspected: $\Delta$ is the single
@@ -531,19 +591,50 @@ negative controls do run for both models, because neither requires the partition
 --- so Section~\ref{sec:results} is not an ECG-FM-only section, only its primary
 estimand is.
 
-\paragraph{The supervised comparator is deliberately weak, and that is the point
-of using a difference.}
-\texttt{SmallResNet1d} is a small, untuned, plain convolutional network; a
-tuned modern architecture would score higher on every dataset here, and a
-reviewer is right to say the absolute advantages we report are inflated by the
-comparator's weakness. Our estimand is not an advantage, though: it is a
-\emph{difference} of advantages between two arms, computed with the same
-comparator architecture, the same training budget and the same seeds on both
-sides. A comparator that is uniformly weaker shifts both arms together and
-largely cancels in the difference. It would not cancel if the comparator were
-weak in an arm-specific way --- for example if it were disproportionately
-handicapped by the held-out arm's low class prevalence --- which we cannot rule
-out and flag as the live version of this objection.
+\paragraph{One encoder's pretraining barely clears its own random-init control.}
+The random-init control is clean for ECG-FM, whose probes beat an untrained
+encoder of the same architecture by $6.7$--$12.2$ AUROC points across the seven
+datasets. For HuBERT-ECG the margin is much thinner --- $2.0$--$6.8$ points, and
+on one dataset only $0.7$. That model is already excluded from the primary
+estimand for the corpus-verification reason above, but it does appear in the
+identity arm, so the identity result for that row rests on an encoder whose
+pretraining adds little over random weights on the clinical task. We flag this
+rather than average it away. That an untrained 1-D convolutional encoder reaches
+roughly $0.90$ macro-AUROC on these six classes at all is itself a caution about
+how much of a frozen-embedding probe result is attributable to pretraining.
+
+\paragraph{The comparator was weak in a dataset-specific way, and the estimand
+inherited it.}
+The usual defence of an untuned comparator is that the estimand is a
+\emph{difference} of advantages computed with the same architecture, budget and
+seeds on both sides, so a uniformly weaker comparator shifts both arms together
+and cancels. That defence has one failure mode --- a comparator weak in an
+arm-specific rather than uniform way --- and in this study that failure mode
+occurred rather than remaining hypothetical, which is why we report it here
+instead of listing it as a residual risk.
+
+\texttt{SmallResNet1d} collapses on one in-corpus dataset. Its macro-AUROC there
+is $0.700$ against $0.85$--$0.97$ elsewhere, and per class the failure is not a
+prevalence problem: on a class present in $36\%$ of that dataset's records it
+scores $0.545$ with a standard deviation of $0.312$ across five seeds, ranging
+from $0.193$ to $0.923$ --- seeds landing on both sides of chance. The cause is
+in the training loop rather than the data: batches walked in a fixed order every
+epoch, and an unweighted loss on labels a plain all-negative prediction can
+minimise. Under the strong comparator the same dataset scores $0.993$.
+
+Because $\Delta$ averages over in-corpus datasets, that single collapse
+propagates: the frozen probe beats a broken comparator on that dataset by a
+margin it earns nowhere else, and the in-corpus mean rises. Our leave-one-out
+sensitivity is what exposes this, and the placebo is what confirms the reading,
+since a randomly initialised encoder inherits the same margin on the same
+dataset for the same reason.
+
+We draw two conclusions. The narrow one is that the numbers computed against the
+reference comparator should not be read as pretraining effects. The general one
+is that a difference-of-advantages estimand does not neutralise a weak
+comparator as cleanly as the cancelling argument suggests, and that a
+leave-one-out sensitivity and a random-init placebo are cheap enough that
+neither should be optional in this kind of study.
 
 \paragraph{Data handling.}
 Nineteen records (three in Georgia, sixteen in Ningbo; 0.02\% of the in-corpus
