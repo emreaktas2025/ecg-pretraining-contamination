@@ -16,34 +16,31 @@ def test_ecgfm_pretrained_on_every_challenge_source():
         assert is_in_corpus("ecg_fm", ds), ds
 
 
-def test_code15_is_held_out_for_every_model():
-    for model in CORPORA:
-        assert not is_in_corpus(model, "code15"), model
+def test_code15_is_held_out_for_ecg_fm_and_in_corpus_for_hubert_ecg():
+    """code15 is the held-out set for the ONE model the estimand is computed on,
+    and is NOT held out in general.
 
-
-def test_code15_is_never_pretrained_or_both_for_any_model():
-    """code15 (CODE / CODE-15%) is the held-out set. It may legitimately be
-    UNSTATED (Controller Ruling R10: hubert_ecg's Cardio-Learning corpus
-    plausibly implicates the Ribeiro/CODE dataset, so we cannot assert it is
-    NEITHER either) -- but it must never be marked as inside a model's
-    pretraining corpus, since that is not supported by any source we have.
+    HuBERT-ECG's paper states it pretrains on the Ribeiro/CODE database except
+    the predefined public test set; CODE-15% is a 15%-of-patients sample of CODE
+    and is not that test set. So "held-out" is a property of a (model, dataset)
+    pair here, never of the dataset alone, and any future model added to this
+    map must be checked against code15 before the estimand is computed for it.
     """
-    for model, row in CORPORA.items():
-        assert row["code15"] not in (Overlap.PRETRAINED, Overlap.BOTH), model
+    assert CORPORA["ecg_fm"]["code15"] is Overlap.NEITHER
+    assert CORPORA["hubert_ecg"]["code15"] is Overlap.PRETRAINED
 
 
 def test_held_out_is_nonempty_for_every_e2_eligible_model():
     """The E2 held-out guarantee only applies to models that are actually
     eligible for E2 -- i.e. models with at least one non-UNSTATED cell.
 
-    Under Controller Ruling R10, hubert_ecg's entire row is UNSTATED (its SSL
-    pretraining composition is not verifiable from any accessible primary
-    source), so it has no NEITHER cells and is excluded here by design, not
-    worked around.
+    hubert_ecg is excluded here by design, not worked around: its paper states
+    it pretrained on every dataset in this study, code15 included, so it has no
+    NEITHER cell and therefore no held-out arm.
     """
     for model, row in CORPORA.items():
-        if all(o is Overlap.UNSTATED for o in row.values()):
-            continue  # no verified information at all -- not E2-eligible
+        if not any(o is Overlap.NEITHER for o in row.values()):
+            continue  # no held-out arm -- not E2-eligible
         assert held_out_datasets(model), f"{model} has no held-out set; E2 undefined"
 
 
@@ -58,17 +55,27 @@ def test_e2_eligibility_requires_both_in_corpus_and_held_out_data():
     assert not is_e2_eligible("hubert_ecg")
 
 
-def test_hubert_ecg_row_is_entirely_unstated_per_ruling_r10():
-    """Pins the R10 finding: HuBERT-ECG's SSL pretraining composition could
-    not be verified from any accessible primary source (medRxiv is
-    Cloudflare-blocked; the authors' GitHub reproducibility/ splits document
-    fine-tuning data, not the SSL pretraining corpus). Every cell -- including
-    code15 -- stays UNSTATED. This is a deliberate, reported finding, not a
-    placeholder to fill in later.
+def test_hubert_ecg_row_is_fully_pretrained_from_the_papers_own_methods():
+    """Pins the corrected row, and guards against reverting to UNSTATED.
+
+    The earlier reading marked every cell UNSTATED because medRxiv 403s to
+    automated fetch. Retrieved by hand, the paper's "Methods -- Data and
+    Preprocessing" lists the SSL corpus explicitly, and it contains every
+    dataset in this study. UNSTATED is a claim about the authors' reporting;
+    applying it to our own retrieval failure would have put a false
+    non-disclosure charge into a paper about disclosure.
     """
     row = CORPORA["hubert_ecg"]
-    assert set(row.values()) == {Overlap.UNSTATED}
-    assert row["code15"] is Overlap.UNSTATED
+    assert set(row.values()) == {Overlap.PRETRAINED}
+    assert not any(o is Overlap.UNSTATED for o in row.values())
+
+
+def test_no_model_has_a_held_out_arm_it_did_not_earn():
+    """Every NEITHER cell is a positive verification that the model's own paper
+    excludes that dataset -- never the absence of evidence."""
+    from ecgcontam.corpora import held_out_datasets
+    assert held_out_datasets("ecg_fm") == ["code15"]
+    assert held_out_datasets("hubert_ecg") == []
 
 
 def test_unstated_is_reported_not_assumed_absent():
@@ -88,11 +95,17 @@ def test_partition_side_maps_pretrained_and_both_to_in_corpus():
 
 
 def test_partition_side_refuses_unstated():
-    """"We could not verify" is never "not in corpus". Every hubert_ecg cell is
-    UNSTATED by Controller Ruling R10, so this is a real row, not a fixture."""
+    """"We could not verify" is never "not in corpus". No model in the map is
+    UNSTATED any more, so this uses a fixture row -- the guard must survive
+    regardless of whether the current map happens to exercise it."""
+    import ecgcontam.corpora as corpora_module
     from ecgcontam.corpora import partition_side
-    with pytest.raises(ValueError, match="UNSTATED"):
-        partition_side("hubert_ecg", "code15")
+    corpora_module.CORPORA["_tmp_unstated"] = {"code15": Overlap.UNSTATED}
+    try:
+        with pytest.raises(ValueError, match="UNSTATED"):
+            partition_side("_tmp_unstated", "code15")
+    finally:
+        del corpora_module.CORPORA["_tmp_unstated"]
 
 
 def test_partition_side_refuses_evaluated_only():
@@ -108,5 +121,10 @@ def test_partition_side_refuses_evaluated_only():
 
 def test_is_in_corpus_is_false_for_unstated_which_is_why_partition_side_exists():
     """Pins the trap: `not is_in_corpus(...)` is not `held out`."""
+    import ecgcontam.corpora as corpora_module
     from ecgcontam.corpora import is_in_corpus
-    assert not is_in_corpus("hubert_ecg", "code15")     # UNSTATED, not NEITHER
+    corpora_module.CORPORA["_tmp_unstated"] = {"code15": Overlap.UNSTATED}
+    try:
+        assert not is_in_corpus("_tmp_unstated", "code15")   # UNSTATED, not NEITHER
+    finally:
+        del corpora_module.CORPORA["_tmp_unstated"]

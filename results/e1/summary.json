@@ -1,5 +1,5 @@
 {
-  "unstated_rate": 0.5,
+  "unstated_rate": 0.0,
   "e2_eligibility": {
     "ecg_fm": true,
     "hubert_ecg": false

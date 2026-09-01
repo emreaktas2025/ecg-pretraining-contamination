@@ -1,9 +1,12 @@
 """The E1 contamination map, as data.
 
-Every cell is sourced from the model's own paper (or, where the paper's primary
-source is unreachable to automated fetch, from an equally primary source such as
-the authors' own repository). A cell we could not verify is UNSTATED and is
-reported as such -- it is never silently treated as NEITHER.
+Every cell is sourced from the model's own paper. Where the paper's primary
+source is unreachable to automated fetch it must be retrieved by hand before a
+cell may be called UNSTATED: that label is a claim about the AUTHORS' reporting,
+and using it for our own retrieval failure would be a false accusation in a
+paper whose subject is disclosure practice. The hubert_ecg row below is exactly
+that mistake, caught and corrected. A cell we genuinely could not verify is
+UNSTATED and is reported as such -- it is never silently treated as NEITHER.
 """
 from enum import Enum
 
@@ -28,41 +31,57 @@ CORPORA: dict[str, dict[str, Overlap]] = {
         "georgia": P, "mimic_iv_ecg": B, "code15": N,
     },
 
-    # HuBERT-ECG (Controller Ruling R10): every cell in this row is UNSTATED,
-    # DELIBERATELY -- this is a documented finding, not an unfinished TODO.
+    # HuBERT-ECG. This row was UNSTATED under Controller Ruling R10 and is now
+    # PRETRAINED throughout. The correction, not the original call, is the
+    # finding.
     #
-    # Why: HuBERT-ECG's SSL pretraining composition is not verifiable from any
-    # accessible primary source.
-    #   - The medRxiv preprint is Cloudflare-blocked (403 to every automated
-    #     fetch); it cannot be consulted.
-    #   - The authors' GitHub (Edoar-do/HuBERT-ECG, master branch) is an equally
-    #     primary source and IS reachable. Its reproducibility/ directory lists
-    #     per-dataset folders (chapman, cpsc, cpscExtra, georgia, hefei, ningbo,
-    #     ptb, ptbxl, samitrop, sph) -- but that folder's own README states these
-    #     are TRAIN/VAL/TEST splits used for FINE-TUNING, not the SSL pretraining
-    #     corpus. Our probes run against the frozen SSL-pretrained checkpoint, so
-    #     only the pretraining corpus can contaminate them -- fine-tuning splits
-    #     are the wrong artifact to cite here, however tempting it is to reuse
-    #     the names.
-    #   - That same README names "the Ribeiro dataset" -- i.e. Ribeiro et al.,
-    #     the CODE / CODE-15% dataset, our held-out set -- as "a significant
-    #     part of Cardio-Learning", withheld under a data-use agreement. That
-    #     alone rules out treating code15 as NEITHER for this model: it is
-    #     plausibly IN the pretraining corpus, not out of it.
-    #   - The abstract's 9.1M-ECG, four-country headline count gives no dataset
-    #     list. The named public sets sum to roughly 200k -- nowhere near 9.1M --
-    #     so the bulk of the corpus is simply unattributed. CODE alone is
-    #     ~2.3M, which is consistent with (but does not confirm) it being a
-    #     large fraction of the unattributed remainder.
+    # R10 rested on the medRxiv preprint being unreachable: it 403s to every
+    # automated fetch, so the corpus was reconstructed from the authors' GitHub
+    # instead. That reconstruction was CORRECT to refuse the repository's
+    # reproducibility/ listing, which is fine-tuning splits and not the SSL
+    # corpus. What it could not do was read the pretraining section, and
+    # PLAN.md section 3 said to pull the PDF manually for exactly that reason.
+    # That step was skipped. Retrieved manually (v3, posted 2025-07-31), the
+    # paper states the corpus outright, in "Methods -- Data and Preprocessing":
     #
-    # Net effect: code15 stays UNSTATED here, NOT NEITHER. Do not "fix" this by
-    # setting it to NEITHER -- that would silently assert non-contamination we
-    # cannot support, which is exactly the failure mode this map exists to
-    # prevent. See test_corpora.py for the tests that pin this row and the E2
-    # eligibility consequence.
+    #   "HuBERT-ECG self-supervised pre-training leverages both public and
+    #    access-on-demand 12-lead ECG datasets. These include the labelled and
+    #    unlabelled partitions from Ribeiro (except the predefined, publicly
+    #    available test-set), CPSC and CPSC-Extra, PTB and PTB-XL, the publicly
+    #    available partition from Georgia, Chapman-Shaoxing and Ningbo First
+    #    Hospital, the partition from the Tianchi Arrhythmia Competition,
+    #    Shandong Provincial Hospital, and MIMIC-IV ECG."
+    #
+    # So the corpus was never undisclosed. "Unstated" recorded OUR retrieval
+    # failure, and reporting it as non-disclosure would have been a false
+    # accusation against these authors in a paper about disclosure practice.
+    #
+    # code15 is the consequential cell, and it is PRETRAINED:
+    #   - "Ribeiro" is the CODE database (the paper's own Fig./results call it
+    #     "a large-scale dataset (2.3 million ECGs, 6 conditions)").
+    #   - CODE-15% is a stratified sample of 15% of CODE's PATIENTS (345,779
+    #     exams / 233,770 patients).
+    #   - The one CODE partition HuBERT-ECG excludes is "the predefined,
+    #     publicly available test-set" -- CODE-test, 827 exams from different
+    #     patients. CODE-15% is not that set.
+    #   Therefore CODE-15%'s patients sit inside the CODE pool this model
+    #   pretrained on. Our held-out dataset is in-corpus for this model.
+    #
+    # mimic_iv_ecg is PRETRAINED, not BOTH: the same section excludes MIMIC-IV
+    # (and Ribeiro's unlabelled partition) from the fine-tuning phase.
+    #
+    # E2 eligibility is unchanged -- still False -- but for a stronger reason.
+    # It was excluded for an unverifiable corpus; it is now excluded because it
+    # has NO held-out dataset at all. Every dataset in this study is in its
+    # pretraining corpus. is_e2_eligible needs no special case: the row simply
+    # contains no NEITHER cell.
+    #
+    # Worth noting for the paper: the authors do not hide the overlap, they
+    # defend it, arguing that SSL pre-training exposes no clinical labels and so
+    # leaks nothing. That is a position to engage with, not a concealment.
     "hubert_ecg": {
-        "ptbxl": U, "cpsc": U, "cpsc_extra": U, "chapman": U, "ningbo": U,
-        "georgia": U, "mimic_iv_ecg": U, "code15": U,
+        "ptbxl": P, "cpsc": P, "cpsc_extra": P, "chapman": P, "ningbo": P,
+        "georgia": P, "mimic_iv_ecg": P, "code15": P,
     },
 }
 
