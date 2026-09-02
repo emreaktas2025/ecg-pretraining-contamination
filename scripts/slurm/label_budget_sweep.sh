@@ -74,6 +74,17 @@
 # THE FULL-LABEL POINT IS NOT ON THIS CURVE. At full labels each dataset uses
 # all of its own patients, which is the maximally UNEQUAL budget. It is plotted
 # as a separate reference, not as a fifth point.
+#
+# SUBMIT WITH (the guards below are deliberate -- a job that inherits nothing
+# and silently writes to the wrong tree is worse than one that refuses):
+#
+#   sbatch --export=ALL,ECGCONTAM_DATA=/scratch/$USER/ecgcontam,\
+#          ECGCONTAM_RESULTS=/scratch/$USER/ecgcontam/results \
+#          -o /scratch/$USER/ecgcontam/results/logs/labelbudget_%j.out \
+#          scripts/slurm/label_budget_sweep.sh
+#
+# A plain `sbatch` from a non-interactive ssh does NOT carry these through and
+# the job exits in under a second.
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")/../..}"
 export PATH="$HOME/.local/bin:$PATH"

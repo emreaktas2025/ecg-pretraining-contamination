@@ -8,9 +8,16 @@
 #SBATCH --time=24:00:00
 # Does the estimand say anything, or is it ceiling-limited?
 #
+# SUPERSEDED by label_budget_sweep.sh. This script budgets by FRACTION, which
+# hands the held-out arm (CODE-15%, 102,385 patients) up to 29x the labels of
+# the in-corpus datasets it is subtracted from; the resulting gaps swing from
+# -0.037 to +0.081 across budgets with nothing about contamination changing.
+# Its three completed pairs are kept as a secondary analysis and are only ever
+# read as real-vs-placebo differences, never as levels.
+#
 # THE PROBLEM. At full labels the strong comparator reaches 0.98-0.99 macro
 # AUROC on six of seven datasets, and the foundation model's advantage over it
-# tracks the comparator's REMAINING HEADROOM at r = +0.98:
+# is near zero wherever the comparator has no headroom left:
 #
 #   dataset      baseline   headroom   advantage
 #   ningbo         0.9936     0.0064     +0.0001
@@ -22,6 +29,11 @@
 #   cpsc_extra     0.8833     0.1167     +0.0374
 #
 # The one dataset with real headroom is the one dataset with a real advantage.
+# That is a DESCRIPTION of seven points, not a fitted relationship: Pearson over
+# them is +0.98 but Spearman is +0.39, and dropping cpsc_extra takes Pearson to
+# +0.59 and Spearman to +0.03. The apparent correlation is one point, and an
+# earlier version of this header reported the +0.98 as if it were a finding.
+#
 # A difference-of-advantages estimand cannot detect contamination where neither
 # arm can move, so +0.0066 may be "no effect" or may be "no room to measure" --
 # and those are different papers. A reviewer who plots these seven points sees
