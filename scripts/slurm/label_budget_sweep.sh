@@ -98,13 +98,30 @@ nvidia-smi --query-gpu=name --format=csv,noheader || true
 
 MIN_STEPS=1000
 
+# WHY --no-loo-ci HERE. Timings from the superseded fractional sweep: each real
+# arm took 5h17m-5h53m while its placebo, running the SAME fits, took 57m-1h42m.
+# The ~4.3h difference is not training -- a restricted budget shrinks only the
+# TRAINING set, while the probe s prediction over all records, the holdout
+# inference and every bootstrap are budget-independent. It is the six extra
+# 2,000-replicate leave-one-dataset-out bootstraps that run_probes.py computes
+# and run_placebo.py does not. --no-loo-ci keeps the leave-one-out POINT
+# estimates and drops only their intervals, which we already have at full labels
+# for the headline estimand; the budget curve s claim needs only Delta and
+# Delta_placebo with their own CIs. Without this the eight arms need ~40h against
+# a 12h wall and the sweep delivers one point.
+#
+# THE LADDER IS THREE POINTS, NOT FOUR. 2000 was dropped: it is the closest to
+# the full-label regime we have already measured, and the least informative end
+# of the curve. Three budgets plus the full-label reference is a curve; running
+# out of wall time at the fourth is not.
+#
 # Ascending, so the cheapest and most informative point lands first: if the job
 # is ever cut short, the small budgets are the ones the argument depends on.
-for N in 100 300 1000 2000; do
+for N in 100 300 1000; do
     echo "=========== REAL ARM, $N patients/dataset ==========="
     uv run python scripts/run_probes.py \
         --arch xresnet1d101 --recipe strong --batch-size 128 \
-        --label-patients "$N" --min-steps "$MIN_STEPS" \
+        --label-patients "$N" --min-steps "$MIN_STEPS" --no-loo-ci \
         --out "probes_xresnet1d101_n${N}.json"
 
     echo "=========== PLACEBO, $N patients/dataset ==========="
