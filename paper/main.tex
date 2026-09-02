@@ -86,40 +86,27 @@ A Contamination Map and What It Costs}
 \maketitle
 
 \begin{abstract}
-Four ECG foundation-model benchmark papers have appeared over the past eighteen
-months. Their treatment of pretraining/evaluation overlap is uneven, and to our
-knowledge none of those that benchmark released third-party models reports its
+Four ECG foundation-model benchmark papers have appeared in eighteen months,
+and to our knowledge none that scores released third-party models reports its
 results \emph{partitioned} by whether an evaluation dataset lies inside or
-outside the compared model's pretraining corpus. Two of the four raise
-the issue explicitly and leave it open: FOUND-AF screens its four downstream
-datasets against the pretraining corpora of the nine models it evaluates and
-states that ``complete exclusion of overlap cannot be guaranteed'', and
-\citet{holistic} concede that ``some of the evaluated FMs were pretrained on part
-of the datasets employed in this benchmark''. We take up the question they leave
-open. We first record, for the two models we can probe directly and from each
-model's own primary sources, whether a dataset was pretrained on, evaluated on,
-both, verifiably neither, or simply not disclosed. The overlap is structural
-rather than incidental: ECG-FM pretrains on PhysioNet/CinC Challenge
-2021~v1.0.3, and after its own stated exclusion of PTB and St~Petersburg INCART
-the six sources that remain --- CPSC, CPSC-Extra, PTB-XL, Georgia, Ningbo and
-Chapman-Shaoxing --- are all datasets on which this benchmarking wave scores it.
-Separately, half of the cells in our map are not disclosed at all: HuBERT-ECG's
-self-supervised pretraining composition is not stated in any primary source we
-could reach, which we report as a transparency finding rather than guessing at
-it. We then measure what the overlap costs, porting a published EEG
-stress-testing protocol \citep{eegstress} to ECG: frozen-embedding linear probes
-on six shared rhythm and conduction classes, against a supervised per-dataset
-baseline, comparing in-corpus datasets against held-out CODE-15\%, with
-dataset-identity probes and pre-registered negative controls.
-Under a weak
-comparator the in-corpus-minus-held-out advantage gap is $+0.0737$ (95\% CI
-\ci{+0.0681}{+0.0799}), but a random-initialised encoder --- which cannot have
-been contaminated --- reproduces $97\%$ of it; under a comparator that does not
-collapse, the gap falls to $+0.0066$ \ci{+0.0010}{+0.0129} against a placebo of
+outside the compared model's pretraining corpus. Two raise the issue and leave
+it open: FOUND-AF states that ``complete exclusion of overlap cannot be
+guaranteed'', and \citet{holistic} concede that ``some of the evaluated FMs were
+pretrained on part of the datasets employed in this benchmark''. We take up that
+question. We first map, from primary sources, whether each of eight datasets was
+pretrained on, evaluated on, both, or verifiably neither, for five models. Every
+corpus is disclosed; the difficulty is that pooled naming hides the overlap ---
+ECG-FM's single stated source, PhysioNet/CinC 2021~v1.0.3, contains six of the
+datasets this wave scores it on. We then measure what the overlap costs,
+porting an EEG stress-testing protocol \citep{eegstress} to ECG. Under a weak
+comparator the in-corpus-minus-held-out advantage gap is $+0.0737$
+\ci{+0.0681}{+0.0799}, but a random-initialised encoder --- which cannot have
+been contaminated --- reproduces $97\%$ of it. Under a comparator that does not
+collapse the gap is $+0.0066$ \ci{+0.0010}{+0.0129} against a placebo of
 $+0.0056$ \ci{-0.0015}{+0.0128}, and the pretrained encoder never separates from
-its placebo at any label budget we tested. We report the pre-registered null,
-and argue that the placebo, not the estimand, is the load-bearing part of any
-such measurement.
+its placebo at any label budget tested. We report the pre-registered null, and
+argue that the placebo, not the estimand, is the load-bearing part of such a
+measurement.
 \end{abstract}
 
 % =====================================================================
@@ -165,7 +152,8 @@ full, including the scope caveat \citet{eegstress} attach to their own identity
 result, which we carry.
 
 Our contributions are (i) a verifiable contamination map over five ECG
-foundation models, including a measured non-disclosure rate, and (ii) a
+foundation models, in which every corpus is disclosed and the overlap is
+hidden by pooled naming rather than by silence, and (ii) a
 pre-registered measurement of how much of the reported advantage over a
 supervised baseline survives on genuinely held-out data. The answer, under a
 comparator that does not collapse, is a null --- and the third contribution is
