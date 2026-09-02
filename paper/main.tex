@@ -179,7 +179,7 @@ reports a large effect.
 
 \begin{table}[t]
 \centering
-\small
+\footnotesize
 \begin{tabular}{lcccccccc}
 \toprule
 Model & Chapman & CPSC & CPSC-E & Georgia & Ningbo & PTB-XL & MIMIC-IV & CODE-15\% \\
@@ -202,11 +202,9 @@ a single private institutional database.}
 \label{tab:map}
 \end{table}
 
-Table~\ref{tab:map} audits five recent ECG foundation models, of which we probe
-two: ECG-FM and HuBERT-ECG, the pair the benchmarking wave scores most often
-(\citet{realitycheck} score both; \citet{holistic} score ECG-FM and all three
-HuBERT-ECG sizes). It is bookkeeping, and its value is that the partition it
-defines is the one the benchmarks do not report.
+Table~\ref{tab:map} audits five ECG foundation models and we probe the two the
+benchmarking wave scores most often. It is bookkeeping; its value is that the
+partition it defines is the one the benchmarks do not report.
 
 \paragraph{Every corpus here is disclosed; the problem is how.}
 All five models state their pretraining corpora in a primary source, so the
@@ -243,31 +241,20 @@ because no reader can audit it.
 % Target: 1/2 page.  Lean on the EEG protocol citation.
 % =====================================================================
 
-\paragraph{Datasets and label space.}
-Seven datasets. In-corpus are the six PhysioNet/CinC~2021 sources
-(Chapman-Shaoxing, CPSC, CPSC-Extra, Georgia, Ningbo, PTB-XL), $87{,}606$
-records analysed; held out is CODE-15\% \citep{code15}, $120{,}000$ exams from
-$102{,}385$ patients, which appears in no verified pretraining corpus in
-Table~\ref{tab:map}. The datasets share no label vocabulary, so we evaluate in
-the six-class space that binds --- 1dAVb, RBBB, LBBB, SB, AF, ST, all in the
-Challenge 2021 scored set --- which the Challenge sources reach through
-SNOMED-CT and CODE-15\% through its own boolean flags. One SNOMED detail fails
-silently: the Challenge scores certain code pairs as one diagnosis, and a
-mapping capturing one member labels the other member's records \emph{negative}
-rather than dropping them --- mapping only plain LBBB would have left one source
-with $35$ positives instead of $248$, and every other source untouched. We map
-both members of every declared-equivalent pair. Counts, drops and the mapping
-are in Appendix~\ref{app:methods}.
-
-\paragraph{Probes.}
-We follow \citet{eegstress} directly: embeddings are extracted from frozen
-encoders and probed with $\ell_2$-regularised logistic regression under 5-fold
-cross-validation grouped by patient. Two probe variants are used and are not
-interchangeable. The primary estimand's probe is \emph{un-projected}, since it
-compares against a supervised baseline that sees the raw signal and a
-50-dimensional bottleneck would bias the advantage; the identity comparison uses
-a PCA-50 pipeline shared by both of its arms, so that it measures decodability
-rather than preprocessing. Every number here is labelled with which produced it.
+\paragraph{Datasets, labels and probes.}
+In-corpus are the six PhysioNet/CinC~2021 sources, $87{,}606$ records analysed;
+held out is CODE-15\% \citep{code15}, $120{,}000$ exams from $102{,}385$
+patients, absent from every verified corpus in Table~\ref{tab:map}. The datasets
+share no label vocabulary, so we evaluate in the six classes that bind --- 1dAVb,
+RBBB, LBBB, SB, AF, ST --- reached through SNOMED-CT for the Challenge sources
+and through its own flags for CODE-15\%. Following \citet{eegstress}, frozen
+embeddings are probed with $\ell_2$-regularised logistic regression under
+patient-grouped 5-fold CV. The estimand's probe is \emph{un-projected}, since it
+is compared against a baseline that sees the raw signal and a bottleneck would
+bias the advantage; the identity comparison uses a PCA-50 pipeline shared by
+both of its arms. Per-dataset counts, the record drops, and the merged-SNOMED
+rule that silently costs one source $213$ LBBB positives when missed are in
+Appendix~\ref{app:methods}.
 
 \paragraph{Two comparators, reported side by side.}
 Advantage is measured against a supervised comparator, and which comparator is
@@ -310,31 +297,18 @@ it for both comparators, since it is a property of the pair. A self-check
 running the \emph{pretrained} tag in both arms must reproduce the real estimand
 exactly; if it does not, no placebo number from that run may be read.
 
-\paragraph{Pre-registration.}
-Committed before any quantitative number was inspected: $\Delta$ is the single
-primary estimand and every other comparison in this paper is descriptive, with
-no attached $p$-values; the in-corpus/held-out partition is fixed by
-Table~\ref{tab:map} before probes are run and no dataset moves columns
-afterwards; all splits, including probe cross-validation folds, are
-patient-disjoint; and if the interval for $\Delta$ covers zero we report that as
-the finding and lead with the map and the identity probes rather than re-cutting
-the estimand.
-
-
-\paragraph{Negative controls.}
-Three, all pre-committed. (i) A randomly initialised encoder with \emph{every}
-parameter re-drawn. We verify this rather than assert it: re-initialisation
-re-draws $100\%$ of the checkpoint's parameter elements. An earlier sweep
-reached only $94.72\%$, leaving the weight-normalised positional convolution ---
-which sits directly on the forward path this study reads --- at its pretrained
-values, and a control that is $5.28\%$ pretrained is weakened in exactly the
-direction that flatters the result. (ii) Label permutation at the \emph{patient}
-level, stricter than a record-level shuffle because within-patient label
-constancy is preserved; probes must collapse into $[0.45, 0.55]$. (iii)
-Patient-level aggregation everywhere, since repeated records per patient inflate
-any record-level split. \textbf{The permutation control gates the rest of the
-paper}: if permuted labels score above chance the pipeline leaks, and no probe
-number may be reported.
+\paragraph{Pre-registration and controls.}
+Committed before any number was inspected: $\Delta$ is the single primary
+estimand, every other comparison is descriptive with no $p$-values, the
+partition is fixed by Table~\ref{tab:map} before probes run, all splits are
+patient-disjoint, and an interval covering zero is reported as the finding
+rather than re-cut. Three negative controls are pre-committed --- a fully
+re-drawn random-init encoder, patient-level label permutation, and patient-level
+aggregation throughout. \textbf{The permutation control gates the paper}: if
+permuted labels score above chance, no probe number may be reported.
+Appendix~\ref{app:methods} gives all three in full, including why we
+\emph{measure} rather than assert that re-initialisation reaches $100\%$ of the
+checkpoint's parameters.
 
 % =====================================================================
 \section{Results}
@@ -346,18 +320,15 @@ number may be reported.
 
 \paragraph{Negative controls first.}
 The permutation control passed and therefore licenses everything below: across
-all 14 (model, dataset) cells, macro-AUROC under patient-level label permutation
-lay in $[0.476, 0.511]$, inside the pre-registered $[0.45,0.55]$ band, with no
-cell outside it. Aggregating predictions to the patient before scoring moved no
-cell by more than $0.0014$ macro-AUROC, so nothing reported here depends on
-scoring at the record level. Pretraining does real work in both encoders, but by
-margins that differ by an order of magnitude. Against a random-initialised
-encoder of identical architecture, ECG-FM's median advantage across the seven
-datasets is $+0.0867$ macro-AUROC (minimum $+0.0671$); HuBERT-ECG's is $+0.0277$
-and falls to $+0.0070$ on Ningbo. A representation worth seven thousandths of an
-AUROC over an untrained one on a given dataset cannot carry a contamination
-effect on that dataset either, which bounds what any estimand can find for that
-model before it is computed.
+all 14 (model, dataset) cells, permuted-label macro-AUROC lay in $[0.476,
+0.511]$, inside the pre-registered band, and patient-level aggregation moved no
+cell by more than $0.0014$. Pretraining does real work in both encoders, by
+margins an order of magnitude apart: against a random-initialised encoder of
+identical architecture ECG-FM's median advantage is $+0.0867$ (minimum
+$+0.0671$), HuBERT-ECG's $+0.0277$, falling to $+0.0070$ on Ningbo. A
+representation worth seven thousandths of an AUROC over an untrained one cannot
+carry a contamination effect on that dataset either, which bounds what any
+estimand can find for that model before it is computed.
 
 \paragraph{The comparator, not the model, decides the answer
 (Figure~\ref{fig:gaps}).}
@@ -390,7 +361,7 @@ contamination inflates ECG-FM's measured advantage on the datasets it was
 pretrained on}. The headline effect belonged to the comparator.
 
 \paragraph{The null is not an artifact of the ceiling
-(Figure~\ref{fig:gaps}, right).}
+(Figure~\ref{fig:budget}).}
 A difference-of-advantages estimand cannot detect anything where neither arm can
 move, and under the strong comparator six of seven datasets sit within $0.034$ of a
 perfect score, with advantages within $\pm 0.007$ of zero
@@ -415,15 +386,13 @@ in-corpus dataset, so only the real-minus-placebo difference is readable from
 the fractional arms.}
 
 \paragraph{Dataset identity versus diagnosis.}
-Under the shared PCA-50 pipeline, \emph{diagnosis decodes better than dataset
-identity} for both models, not worse: median diagnosis AUROC $0.9747$ against
-median pairwise identity AUROC $0.9361$ for ECG-FM, and $0.9119$ against
-$0.8617$ for HuBERT-ECG, over all 56 cells with none non-finite. This is a
-failed replication of the EEG result the protocol was ported from
+Under the shared PCA-50 pipeline \emph{diagnosis decodes better than dataset
+identity} for both models, not worse --- median $0.9747$ against $0.9361$ for
+ECG-FM and $0.9119$ against $0.8617$ for HuBERT-ECG, over all 56 cells. This is
+a failed replication of the EEG result the protocol was ported from
 \citep{eegstress}, where identity decoded at $1.000$ and the clinical label at
-$0.528$. We therefore do \emph{not} claim these embeddings carry provenance
-rather than physiology; they carry both, and the clinical label is the
-better-decoded. Appendix~\ref{app:identity} has the full comparison.
+$0.528$, so we do \emph{not} claim these embeddings carry provenance rather than
+physiology (Appendix~\ref{app:identity}).
 
 % SPACE NOTE: the three figures are half-width (3.25in) by design, so any two
 % sit side by side in one figure environment if the body overruns 4 pages.
@@ -431,26 +400,12 @@ better-decoded. Appendix~\ref{app:identity} has the full comparison.
 % experiment reports its own result.
 \begin{figure}[t]
 \centering
-\begin{minipage}[t]{0.49\linewidth}\centering
-\includegraphics[width=\linewidth]{../results/figures/gaps.pdf}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\linewidth}\centering
-% SWAP IN when the equal-budget sweep lands:
-% \includegraphics[width=\linewidth]{../results/figures/label_budget.pdf}
-\fbox{\begin{minipage}[c][1.9in][c]{0.95\linewidth}\centering
-\resultTODO{estimand across equal per-dataset label budgets, pretrained against
-placebo}\end{minipage}}
-\end{minipage}
-\caption{\textbf{Left:} the estimand under both comparators, pretrained encoder
-against its matched random-init placebo, with patient-level bootstrap 95\%
-intervals; filled markers are the pretrained arm, open the placebo. Under the
-original comparator the placebo reproduces $97\%$ of a $+0.0737$ effect; under
-the strong comparator both arms sit at zero. The reader's question is whether
-each pretrained arm separates from \emph{its own} placebo, so the pairs are
-adjacent and the intervals, not the points, carry the claim. \textbf{Right:} the
-same estimand under restricted supervised budgets. Both arms of the advantage
-receive the same budget at every point, and budgets are nested at a fixed seed,
-so a change between points is not a change of population.}
+\includegraphics[width=0.52\linewidth]{../results/figures/gaps.pdf}
+\caption{The estimand under both comparators, with patient-level bootstrap 95\%
+intervals; filled markers are the pretrained encoder, open its matched
+random-init placebo. Each pretrained arm should be read against \emph{its own}
+placebo, which is why the pairs are adjacent. The same estimand under restricted
+label budgets is Figure~\ref{fig:budget}.}
 \label{fig:gaps}
 \end{figure}
 
@@ -490,22 +445,19 @@ similarity measure: suggestive, not conclusive.
 
 \paragraph{The comparator was weak in a dataset-specific way, and the estimand
 inherited it.}
-The usual defence of an untuned comparator is that a difference of advantages
-cancels a uniformly weaker one. That defence has one failure mode --- a
-comparator weak in an arm-specific rather than uniform way --- and here it
-occurred rather than remaining hypothetical. \texttt{SmallResNet1d} collapses on
-one in-corpus dataset: macro-AUROC $0.700$ there against $0.85$--$0.97$
-elsewhere, and on a class present in $36\%$ of that dataset's records it scores
-$0.545$ with a standard deviation of $0.312$ across five seeds, ranging from
-$0.193$ to $0.923$ --- seeds landing on both sides of chance. The cause is the
-training loop rather than the data, and under the strong comparator the same
-dataset scores $0.993$. Because $\Delta$ averages over in-corpus datasets, that
-single collapse propagates. The narrow conclusion is that numbers computed
-against that comparator are not pretraining effects. The general one is that a
-difference-of-advantages estimand does not neutralise a weak comparator as
-cleanly as the cancelling argument suggests, and that a leave-one-out
-sensitivity and a random-init placebo are cheap enough that neither should be
-optional in this kind of study.
+A difference of advantages is meant to cancel a uniformly weaker comparator.
+That defence has one failure mode --- a comparator weak in an arm-specific way
+--- and here it occurred rather than remaining hypothetical.
+\texttt{SmallResNet1d} collapses on one in-corpus dataset: macro-AUROC $0.700$
+against $0.85$--$0.97$ elsewhere, and on a class present in $36\%$ of that
+dataset's records it scores $0.545$ with a standard deviation of $0.312$ across
+five seeds, ranging $0.193$ to $0.923$ --- seeds on both sides of chance. The
+cause is the training loop, not the data; the strong comparator scores $0.993$
+there. Because $\Delta$ averages over in-corpus datasets, that single collapse
+propagates. The general conclusion is that a difference-of-advantages estimand
+does not neutralise a weak comparator as cleanly as the cancelling argument
+suggests, and that a leave-one-out sensitivity and a random-init placebo are
+cheap enough that neither should be optional in this kind of study.
 
 Appendix~\ref{app:limits} covers the scope limits: one model in the estimand,
 one encoder whose pretraining barely clears its own random-init control, six
@@ -702,6 +654,41 @@ supervised baseline survives on genuinely held-out data.
 \section{Methods in full}
 \label{app:methods}
 
+\paragraph{Probes.}
+We follow \citet{eegstress} directly: embeddings are extracted from frozen
+encoders and probed with $\ell_2$-regularised logistic regression under 5-fold
+cross-validation grouped by patient. Two probe variants are used and are not
+interchangeable. The primary estimand's probe is \emph{un-projected}, since it
+compares against a supervised baseline that sees the raw signal and a
+50-dimensional bottleneck would bias the advantage; the identity comparison uses
+a PCA-50 pipeline shared by both of its arms, so that it measures decodability
+rather than preprocessing. Every number here is labelled with which produced it.
+
+\paragraph{Pre-registration.}
+Committed before any quantitative number was inspected: $\Delta$ is the single
+primary estimand and every other comparison in this paper is descriptive, with
+no attached $p$-values; the in-corpus/held-out partition is fixed by
+Table~\ref{tab:map} before probes are run and no dataset moves columns
+afterwards; all splits, including probe cross-validation folds, are
+patient-disjoint; and if the interval for $\Delta$ covers zero we report that as
+the finding and lead with the map and the identity probes rather than re-cutting
+the estimand.
+
+\paragraph{Negative controls.}
+Three, all pre-committed. (i) A randomly initialised encoder with \emph{every}
+parameter re-drawn. We verify this rather than assert it: re-initialisation
+re-draws $100\%$ of the checkpoint's parameter elements. An earlier sweep
+reached only $94.72\%$, leaving the weight-normalised positional convolution ---
+which sits directly on the forward path this study reads --- at its pretrained
+values, and a control that is $5.28\%$ pretrained is weakened in exactly the
+direction that flatters the result. (ii) Label permutation at the \emph{patient}
+level, stricter than a record-level shuffle because within-patient label
+constancy is preserved; probes must collapse into $[0.45, 0.55]$. (iii)
+Patient-level aggregation everywhere, since repeated records per patient inflate
+any record-level split. \textbf{The permutation control gates the rest of the
+paper}: if permuted labels score above chance the pipeline leaks, and no probe
+number may be reported.
+
 \paragraph{Probes, baseline and estimand.}
 We follow the protocol of \citet{eegstress} directly. Embeddings are extracted
 from frozen encoders and probed with $\ell_2$-regularised logistic regression
@@ -871,6 +858,24 @@ two spaces while the axis still claimed ``the same embeddings''. Diagnosis
 decodes better than provenance in both, reversing the EEG result this protocol
 was ported from.}
 \label{fig:identity}
+\end{figure}
+
+\section{The estimand under restricted label budgets}
+\label{app:budget}
+
+\begin{figure}[h]
+\centering
+% SWAP IN when the equal-budget sweep lands:
+% \includegraphics[width=0.52\linewidth]{../results/figures/label_budget.pdf}
+\fbox{\begin{minipage}[c][2.0in][c]{0.52\linewidth}\centering
+\resultTODO{the estimand across equal per-dataset label budgets, pretrained
+against placebo, with the full-label result drawn detached from the curve
+because at full labels each dataset uses all of its own patients --- the
+maximally unequal budget}\end{minipage}}
+\caption{Both arms of the advantage receive the same budget at every point, and
+budgets are nested at a fixed seed, so a change between points is not a change
+of population.}
+\label{fig:budget}
 \end{figure}
 
 \section{Comparator headroom}
