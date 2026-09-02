@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.24 (TeX Live 2022) (preloaded format=pdflatex 2022.9.9)  2 SEP 2026 12:49
+This is pdfTeX, Version 3.141592653-2.6-1.40.24 (TeX Live 2022) (preloaded format=pdflatex 2022.9.9)  2 SEP 2026 13:03
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -348,16 +348,16 @@ Package hyperref Info: Link coloring OFF on input line 85.
 
  [1
 
-{/Users/emreaktas/Library/TinyTeX/texmf-var/fonts/map/pdftex/updmap/pdftex.map}] [2] [3] [4]
-LaTeX Font Info:    Trying to load font information for OT1+pcr on input line 369.
+{/Users/emreaktas/Library/TinyTeX/texmf-var/fonts/map/pdftex/updmap/pdftex.map}] [2]
+LaTeX Font Info:    Trying to load font information for OT1+pcr on input line 276.
  (/Users/emreaktas/Library/TinyTeX/texmf-dist/tex/latex/psnfss/ot1pcr.fd
 File: ot1pcr.fd 2001/06/04 font definitions for OT1/pcr.
 )
 ! Font OT1/pcr/m/n/10.95=pcrr7t at 10.95pt not loadable: Metric (TFM) file not found.
 <to be read again> 
                    relax 
-l.369 1D CNN (\texttt{SmallResNet1d}
-                                    : a 5-layer convolutional stack with bat...
+l.276 (\texttt{SmallResNet1d}
+                             ) trained with a plain loop --- fixed batch order,
 I wasn't able to read the size data for this font,
 so I will ignore the font specification.
 [Wizards can fix TFM files using TFtoPL/PLtoTF.]
@@ -377,23 +377,6 @@ Missing character: There is no e in font nullfont!
 Missing character: There is no t in font nullfont!
 Missing character: There is no 1 in font nullfont!
 Missing character: There is no d in font nullfont!
-Missing character: There is no B in font nullfont!
-Missing character: There is no C in font nullfont!
-Missing character: There is no E in font nullfont!
-Missing character: There is no W in font nullfont!
-Missing character: There is no i in font nullfont!
-Missing character: There is no t in font nullfont!
-Missing character: There is no h in font nullfont!
-Missing character: There is no L in font nullfont!
-Missing character: There is no o in font nullfont!
-Missing character: There is no g in font nullfont!
-Missing character: There is no i in font nullfont!
-Missing character: There is no t in font nullfont!
-Missing character: There is no s in font nullfont!
-Missing character: There is no L in font nullfont!
-Missing character: There is no o in font nullfont!
-Missing character: There is no s in font nullfont!
-Missing character: There is no s in font nullfont!
 Missing character: There is no x in font nullfont!
 Missing character: There is no r in font nullfont!
 Missing character: There is no e in font nullfont!
@@ -415,45 +398,13 @@ Missing character: There is no i in font nullfont!
 Missing character: There is no g in font nullfont!
 Missing character: There is no h in font nullfont!
 Missing character: There is no t in font nullfont!
-[5]
-Missing character: There is no r in font nullfont!
-Missing character: There is no e in font nullfont!
-Missing character: There is no s in font nullfont!
-Missing character: There is no e in font nullfont!
-Missing character: There is no t in font nullfont!
-Missing character: There is no p in font nullfont!
-Missing character: There is no a in font nullfont!
-Missing character: There is no r in font nullfont!
-Missing character: There is no a in font nullfont!
-Missing character: There is no m in font nullfont!
-Missing character: There is no e in font nullfont!
-Missing character: There is no t in font nullfont!
-Missing character: There is no e in font nullfont!
-Missing character: There is no r in font nullfont!
-Missing character: There is no s in font nullfont!
-Missing character: There is no ( in font nullfont!
-Missing character: There is no ) in font nullfont!
-[6]
-<../results/figures/gaps.pdf, id=133, 241.13086pt x 134.35422pt>
+[3] [4]
+<../results/figures/gaps.pdf, id=128, 241.13086pt x 134.35422pt>
 File: ../results/figures/gaps.pdf Graphic file (type pdf)
 <use ../results/figures/gaps.pdf>
-Package pdftex.def Info: ../results/figures/gaps.pdf  used on input line 565.
-(pdftex.def)             Requested size: 291.2458pt x 162.28003pt.
-<../results/figures/ceiling.pdf, id=134, 403.69757pt x 147.56042pt>
-File: ../results/figures/ceiling.pdf Graphic file (type pdf)
-<use ../results/figures/ceiling.pdf>
-Package pdftex.def Info: ../results/figures/ceiling.pdf  used on input line 594.
-(pdftex.def)             Requested size: 469.75502pt x 171.70831pt.
-<../results/figures/figure2.pdf, id=135, 397.485pt x 231.26399pt>
-File: ../results/figures/figure2.pdf Graphic file (type pdf)
-<use ../results/figures/figure2.pdf>
-Package pdftex.def Info: ../results/figures/figure2.pdf  used on input line 608.
-(pdftex.def)             Requested size: 338.22418pt x 196.79056pt.
- [7]
-
-LaTeX Warning: Reference `fig:advantage' on page 8 undefined on input line 651.
-
-[8 <../results/figures/gaps.pdf>] [9]
+Package pdftex.def Info: ../results/figures/gaps.pdf  used on input line 435.
+(pdftex.def)             Requested size: 230.18253pt x 128.2549pt.
+ [5]
 Missing character: There is no S in font nullfont!
 Missing character: There is no m in font nullfont!
 Missing character: There is no a in font nullfont!
@@ -467,7 +418,7 @@ Missing character: There is no e in font nullfont!
 Missing character: There is no t in font nullfont!
 Missing character: There is no 1 in font nullfont!
 Missing character: There is no d in font nullfont!
-[10 <../results/figures/ceiling.pdf>] [11 <../results/figures/figure2.pdf>] (./main.bbl
+[6 <../results/figures/gaps.pdf>] (./main.bbl
 ! \textfont 0 is undefined (character h).
 \Url@FormatString ...\Url@String \UrlRight \m@th $
                                                   
@@ -1590,6 +1541,7 @@ stated character from an undefined font family. For example,
 plain TeX doesn't allow \it or \sl in subscripts. Proceed,
 and I'll try to forget that I needed that character.
 
+[7]
 ! \textfont 0 is undefined (character h).
 \Url@FormatString ...\Url@String \UrlRight \m@th $
                                                   
@@ -3390,7 +3342,6 @@ stated character from an undefined font family. For example,
 plain TeX doesn't allow \it or \sl in subscripts. Proceed,
 and I'll try to forget that I needed that character.
 
-[12]
 ! \textfont 0 is undefined (character h).
 \Url@FormatString ...\Url@String \UrlRight \m@th $
                                                   
@@ -4781,26 +4732,118 @@ stated character from an undefined font family. For example,
 plain TeX doesn't allow \it or \sl in subscripts. Proceed,
 and I'll try to forget that I needed that character.
 
-) [13] (./main.aux)
-
-LaTeX Warning: There were undefined references.
-
+) [8] [9] [10]
+Missing character: There is no S in font nullfont!
+Missing character: There is no m in font nullfont!
+Missing character: There is no a in font nullfont!
+Missing character: There is no l in font nullfont!
+Missing character: There is no l in font nullfont!
+Missing character: There is no R in font nullfont!
+Missing character: There is no e in font nullfont!
+Missing character: There is no s in font nullfont!
+Missing character: There is no N in font nullfont!
+Missing character: There is no e in font nullfont!
+Missing character: There is no t in font nullfont!
+Missing character: There is no 1 in font nullfont!
+Missing character: There is no d in font nullfont!
+Missing character: There is no B in font nullfont!
+Missing character: There is no C in font nullfont!
+Missing character: There is no E in font nullfont!
+Missing character: There is no W in font nullfont!
+Missing character: There is no i in font nullfont!
+Missing character: There is no t in font nullfont!
+Missing character: There is no h in font nullfont!
+Missing character: There is no L in font nullfont!
+Missing character: There is no o in font nullfont!
+Missing character: There is no g in font nullfont!
+Missing character: There is no i in font nullfont!
+Missing character: There is no t in font nullfont!
+Missing character: There is no s in font nullfont!
+Missing character: There is no L in font nullfont!
+Missing character: There is no o in font nullfont!
+Missing character: There is no s in font nullfont!
+Missing character: There is no s in font nullfont!
+Missing character: There is no x in font nullfont!
+Missing character: There is no r in font nullfont!
+Missing character: There is no e in font nullfont!
+Missing character: There is no s in font nullfont!
+Missing character: There is no n in font nullfont!
+Missing character: There is no e in font nullfont!
+Missing character: There is no t in font nullfont!
+Missing character: There is no 1 in font nullfont!
+Missing character: There is no d in font nullfont!
+Missing character: There is no 1 in font nullfont!
+Missing character: There is no 0 in font nullfont!
+Missing character: There is no 1 in font nullfont!
+Missing character: There is no p in font nullfont!
+Missing character: There is no o in font nullfont!
+Missing character: There is no s in font nullfont!
+Missing character: There is no w in font nullfont!
+Missing character: There is no e in font nullfont!
+Missing character: There is no i in font nullfont!
+Missing character: There is no g in font nullfont!
+Missing character: There is no h in font nullfont!
+Missing character: There is no t in font nullfont!
+[11]
+Missing character: There is no r in font nullfont!
+Missing character: There is no e in font nullfont!
+Missing character: There is no s in font nullfont!
+Missing character: There is no e in font nullfont!
+Missing character: There is no t in font nullfont!
+Missing character: There is no p in font nullfont!
+Missing character: There is no a in font nullfont!
+Missing character: There is no r in font nullfont!
+Missing character: There is no a in font nullfont!
+Missing character: There is no m in font nullfont!
+Missing character: There is no e in font nullfont!
+Missing character: There is no t in font nullfont!
+Missing character: There is no e in font nullfont!
+Missing character: There is no r in font nullfont!
+Missing character: There is no s in font nullfont!
+Missing character: There is no ( in font nullfont!
+Missing character: There is no ) in font nullfont!
+[12]
+<../results/figures/figure2.pdf, id=258, 397.485pt x 231.26399pt>
+File: ../results/figures/figure2.pdf Graphic file (type pdf)
+<use ../results/figures/figure2.pdf>
+Package pdftex.def Info: ../results/figures/figure2.pdf  used on input line 865.
+(pdftex.def)             Requested size: 338.22418pt x 196.79056pt.
+<../results/figures/ceiling.pdf, id=259, 403.69757pt x 147.56042pt>
+File: ../results/figures/ceiling.pdf Graphic file (type pdf)
+<use ../results/figures/ceiling.pdf>
+Package pdftex.def Info: ../results/figures/ceiling.pdf  used on input line 884.
+(pdftex.def)             Requested size: 469.75502pt x 171.70831pt.
+ [13 <../results/figures/figure2.pdf>] [14 <../results/figures/ceiling.pdf>]
+Missing character: There is no S in font nullfont!
+Missing character: There is no m in font nullfont!
+Missing character: There is no a in font nullfont!
+Missing character: There is no l in font nullfont!
+Missing character: There is no l in font nullfont!
+Missing character: There is no R in font nullfont!
+Missing character: There is no e in font nullfont!
+Missing character: There is no s in font nullfont!
+Missing character: There is no N in font nullfont!
+Missing character: There is no e in font nullfont!
+Missing character: There is no t in font nullfont!
+Missing character: There is no 1 in font nullfont!
+Missing character: There is no d in font nullfont!
+[15] [16] (./main.aux)
 Package rerunfilecheck Info: File `main.out' has not changed.
-(rerunfilecheck)             Checksum: 02B8A47754EF7E5C988E26F3B5A08EAF;511.
+(rerunfilecheck)             Checksum: ED1AE015AD88D4FDC4C55045A8688BF6;1587.
  ) 
 Here is how much of TeX's memory you used:
- 10158 strings out of 477035
- 159276 string characters out of 5827219
- 521159 words of memory out of 5000000
- 31100 multiletter control sequences out of 15000+600000
+ 10188 strings out of 477035
+ 159600 string characters out of 5827219
+ 520437 words of memory out of 5000000
+ 31110 multiletter control sequences out of 15000+600000
  493593 words of font info for 71 fonts, out of 8000000 for 9000
  14 hyphenation exceptions out of 8191
- 72i,9n,77p,747b,567s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 72i,10n,77p,902b,559s stack positions out of 10000i,1000n,20000p,200000b,200000s
 {/Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/enc/dvips/base/8r.enc}</Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/urw/times/utmb8a.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/urw/times/utmr8a.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/urw/times/utmri8a.pfb>
-Output written on main.pdf (13 pages, 235384 bytes).
+Output written on main.pdf (16 pages, 250866 bytes).
 PDF statistics:
- 336 PDF objects out of 1000 (max. 8388607)
- 246 compressed objects within 3 object streams
- 66 named destinations out of 1000 (max. 500000)
- 56 words of extra memory for PDF output out of 10000 (max. 10000000)
+ 418 PDF objects out of 1000 (max. 8388607)
+ 324 compressed objects within 4 object streams
+ 86 named destinations out of 1000 (max. 500000)
+ 104 words of extra memory for PDF output out of 10000 (max. 10000000)
 
