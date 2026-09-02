@@ -36,6 +36,10 @@
 % Every number that is not yet licensed for reporting is wrapped in
 % \resultTODO so that an unfilled placeholder is impossible to miss in a
 % compiled PDF.  Grep for "resultTODO" before submitting.
+% Confidence intervals are set through \ci so the line may break after the
+% comma: a single $[lo, hi]$ math group is unbreakable and overfulls the
+% column whenever it lands at a line end.
+\newcommand{\ci}[2]{$[#1$, $#2]$}
 \newcommand{\resultTODO}[1]{\textcolor{red}{\textbf{[RESULT TBD: #1]}}}
 % \needscite marks a factual claim about prior work that the authors have
 % NOT yet verified against a primary source.  It must be empty at freeze.
@@ -107,9 +111,15 @@ stress-testing protocol \citep{eegstress} to ECG: frozen-embedding linear probes
 on six shared rhythm and conduction classes, against a supervised per-dataset
 baseline, comparing in-corpus datasets against held-out CODE-15\%, with
 dataset-identity probes and pre-registered negative controls.
-\resultTODO{one-sentence results clause: the pre-registered
-in-corpus-minus-held-out advantage gap with its patient-level bootstrap CI.
-Pending the random-init control re-extraction.}
+Under a weak
+comparator the in-corpus-minus-held-out advantage gap is $+0.0737$ (95\% CI
+\ci{+0.0681}{+0.0799}), but a random-initialised encoder --- which cannot have
+been contaminated --- reproduces $97\%$ of it; under a comparator that does not
+collapse, the gap falls to $+0.0066$ \ci{+0.0010}{+0.0129} against a placebo of
+$+0.0056$ \ci{-0.0015}{+0.0128}, and the pretrained encoder never separates from
+its placebo at any label budget we tested. We report the pre-registered null,
+and argue that the placebo, not the estimand, is the load-bearing part of any
+such measurement.
 \end{abstract}
 
 % =====================================================================
@@ -466,59 +476,143 @@ score above chance the pipeline leaks, and no probe number may be reported.
 \paragraph{Negative controls first.}
 The permutation control passed and therefore licenses everything below: across
 all 14 (model, dataset) cells, macro-AUROC under patient-level label permutation
-lay in $[0.472, 0.511]$, inside the pre-registered $[0.45,0.55]$ band, with no
-cell outside it.
-\resultTODO{random-init encoder macro-AUROC against the pretrained encoder, from
-the full-coverage re-initialisation (see the \emph{verify} note in
-Section~\ref{sec:methods}). Full per-dataset control table goes in the appendix.}
+lay in $[0.476, 0.511]$, inside the pre-registered $[0.45,0.55]$ band, with no
+cell outside it. Aggregating predictions to the patient before scoring moved no
+cell by more than $0.0014$ macro-AUROC, so nothing reported here depends on
+scoring at the record level. Pretraining does real work in both encoders, but by
+margins that differ by an order of magnitude. Against a random-initialised
+encoder of identical architecture, ECG-FM's median advantage across the seven
+datasets is $+0.0867$ macro-AUROC (minimum $+0.0671$); HuBERT-ECG's is $+0.0277$
+and falls to $+0.0070$ on Ningbo. A representation worth seven thousandths of an
+AUROC over an untrained one on a given dataset cannot carry a contamination
+effect on that dataset either, which bounds what any estimand can find for that
+model before it is computed.
 
-\paragraph{In-corpus versus held-out advantage (Figure~\ref{fig:advantage}).}
-\resultTODO{$\Delta$ with its patient-level bootstrap 95\% CI; the per-dataset
-in-corpus advantages and the held-out advantage; one sentence on whether the CI
-excludes zero, and, if it does not, the pre-registered null statement.}
+\paragraph{The comparator, not the model, decides the answer
+(Figure~\ref{fig:gaps}).}
+Under the supervised comparator we specified first, a small untuned 1D CNN,
+the primary estimand is $\Delta = +0.0737$, with 95\% CI \ci{+0.0681}{+0.0799}.
+It excludes zero and reads as a large contamination effect. It is an artifact,
+and two pre-registered checks say so. First, the effect is one dataset:
+ECG-FM's advantage over that comparator is $+0.3886$ on Ningbo against $+0.003$
+to $+0.072$ on the other five in-corpus datasets. The comparator had collapsed
+there, scoring $0.6052$ macro-AUROC with sinus bradycardia at $0.2604$ ---
+\emph{below} chance, at $36\%$ prevalence. Second, and dispositively, the
+placebo reproduces $97\%$ of the effect. With a random-initialised encoder,
+which cannot have been contaminated by construction, the estimand is
+$\Delta_{\text{placebo}} = +0.0716$, with 95\% CI \ci{+0.0649}{+0.0784} and
+the same one-dataset signature: $+0.3181$ on Ningbo, negative on every other
+in-corpus dataset. The estimand was measuring where the comparator failed, and the
+partition in Table~\ref{tab:map} was incidental to it.
+
+\paragraph{Under a sound comparator, no effect survives.}
+Replacing the comparator with XResNet1d101 under a tuned recipe
+\citep{ptbxlbench} removes the collapse: the comparator now scores $0.9936$ on
+Ningbo and $\ge 0.9666$ on six of seven datasets. The estimand falls by an order
+of magnitude, to $\Delta = +0.0066$ \ci{+0.0010}{+0.0129}. That interval excludes
+zero, but the matched placebo is $+0.0056$ \ci{-0.0015}{+0.0128}: the difference
+between a pretrained encoder and an untrained one is $+0.0010$ macro-AUROC.
+Leave-one-dataset-out agrees --- dropping CPSC-Extra, the only dataset where the
+comparator retains real headroom, takes the estimand to $+0.0001$. We therefore
+report the pre-registered null: \textbf{we find no evidence that pretraining
+contamination inflates ECG-FM's measured advantage on the datasets it was
+pretrained on}. The headline effect belonged to the comparator.
+
+\paragraph{The null is not an artifact of the ceiling
+(Figure~\ref{fig:budget}).}
+A difference-of-advantages estimand cannot detect anything where neither arm can
+move, and under the strong comparator six of seven datasets sit within $0.034$ of
+a perfect score, with advantages within $\pm 0.007$ of zero (Figure~\ref{fig:ceiling}).
+``No effect'' and ``no room to measure one'' are different claims. We therefore
+re-ran the estimand under restricted supervised budgets, the standard
+self-supervised evaluation protocol, applied to the probe and the comparator
+together so that neither arm is handicapped. Two results follow. First, the raw
+estimand is uninterpretable on its own: across budgets it swings from $-0.0367$
+to $+0.0808$ --- a sign change --- while nothing about the corpus partition
+changes; what moves is how much supervision each dataset receives and how well
+the comparator is trained. Second, and this is the finding, \emph{the pretrained
+encoder never separates from its placebo at any budget}. At $1\%$, $5\%$ and
+$10\%$ of labels the placebo gap is the larger of the two, and
+$\Delta - \Delta_{\text{placebo}}$ is $-0.0715$, $-0.0220$ and $-0.0070$
+respectively, converging to $+0.0010$ at full labels. The null holds across a
+hundredfold range of label budgets and is not a ceiling effect.
+\resultTODO{equal-patient-budget arms (100/300/1000/2000 patients per dataset,
+job 1837526): $\Delta$ and $\Delta_{\text{placebo}}$ at each budget. These
+replace the fractional budgets above as the primary low-budget analysis --- a
+fraction gives the held-out corpus up to $29\times$ the labels of the smallest
+in-corpus dataset, so only the real-minus-placebo difference is readable from
+the fractional arms.}
 
 \paragraph{Dataset identity versus diagnosis (Figure~\ref{fig:identity}).}
-Under the shared PCA-50 pipeline, and for ECG-FM, \emph{diagnosis decodes better
-than dataset identity}, not worse: median diagnosis AUROC $0.9747$ across the
-seven datasets against median pairwise dataset-identity AUROC $0.9361$ across
-the 21 dataset pairs. We therefore do \emph{not} claim that these embeddings
-carry provenance rather than physiology; on our data they carry both, and the
-clinical label is the better-decoded of the two. What the identity arm does
-support is a narrower and more useful point about distributional distance, which
-we develop in Section~\ref{sec:limitations}.
-\resultTODO{the same two medians for HuBERT-ECG, the count of non-finite cells
-excluded, and the one-line takeaway.}
+Under the shared PCA-50 pipeline, \emph{diagnosis decodes better than dataset
+identity} for both models, not worse: for ECG-FM, median diagnosis AUROC
+$0.9747$ across the seven datasets against median pairwise dataset-identity
+AUROC $0.9361$ across the 21 dataset pairs; for HuBERT-ECG, $0.9119$ against
+$0.8617$. No cell was non-finite, so all 56 are included. This is a failed
+replication of the EEG result we ported \citep{eegstress}, where identity
+decoded at $1.000$ and the clinical label at $0.528$. We therefore do
+\emph{not} claim these embeddings carry provenance rather than physiology; on
+our data they carry both, and the clinical label is the better-decoded of the
+two. What the identity arm does support is a narrower point about
+distributional distance, which we develop in Section~\ref{sec:limitations}.
 
-% SPACE NOTE: each figure renders at 5.5x3.2in, i.e. ~2.6in tall at
-% 0.72\linewidth.  If the main text overruns 4 pages, the cheapest fix is to
-% put Figures 1 and 2 side by side in ONE figure environment at
-% 0.48\linewidth each (saves roughly half a page) before cutting prose.
+% SPACE NOTE: the three figures are half-width (3.25in) by design, so any two
+% sit side by side in one figure environment if the body overruns 4 pages.
+% Cut fig:ceiling first -- it motivates the budget experiment but the budget
+% experiment reports its own result.
 \begin{figure}[t]
 \centering
-% SWAP IN: \includegraphics[width=0.72\linewidth]{../results/figures/figure1.pdf}
-\fbox{\begin{minipage}[c][2.6in][c]{0.72\linewidth}\centering
-\resultTODO{Figure 1 --- macro-AUROC advantage over the supervised baseline,
-one point per dataset, in-corpus (open circles) vs.\ held-out (filled
-triangles). Generated by scripts/make\_figures.py; grayscale-safe by marker
-shape.}\end{minipage}}
-\caption{Advantage over a per-dataset supervised baseline, split by the
-Table~\ref{tab:map} partition. \resultTODO{one-line takeaway}}
-\label{fig:advantage}
+\includegraphics[width=0.62\linewidth]{../results/figures/gaps.pdf}
+\caption{The primary estimand under both comparators, pretrained encoder
+against its matched random-init placebo, with patient-level bootstrap 95\%
+intervals. Filled markers are the pretrained arm, open the placebo. Under the
+original comparator the placebo reproduces $97\%$ of a $+0.0737$ effect; under
+the strong comparator both arms sit at zero. The reader's question is whether
+each pretrained arm separates from \emph{its own} placebo, so the pairs are
+adjacent and the intervals, not the points, carry the claim.}
+\label{fig:gaps}
 \end{figure}
 
 \begin{figure}[t]
 \centering
-% SWAP IN: \includegraphics[width=0.72\linewidth]{../results/figures/figure2.pdf}
-\fbox{\begin{minipage}[c][2.6in][c]{0.72\linewidth}\centering
-\resultTODO{Figure 2 --- distribution of AUROC for decoding dataset identity
-vs.\ decoding diagnosis, each from a model's own frozen embeddings under the
-same standardisation $\rightarrow$ PCA-50 $\rightarrow$ logistic-regression
-pipeline. Dashed line at chance.}\end{minipage}}
-\caption{Dataset identity versus clinical label, same pipeline for both arms,
+% SWAP IN when job 1837526 lands:
+% \includegraphics[width=0.62\linewidth]{../results/figures/label_budget.pdf}
+\fbox{\begin{minipage}[c][2.2in][c]{0.62\linewidth}\centering
+\resultTODO{Figure --- the estimand across equal per-dataset label budgets,
+pretrained against placebo, with the full-label result drawn detached from the
+curve because at full labels each dataset uses all of its own patients, the
+maximally unequal budget.}\end{minipage}}
+\caption{The estimand under restricted supervised budgets. Both arms of the
+advantage receive the same budget at every point, and budgets are nested at a
+fixed seed, so a change between points is not a change of population.
+\resultTODO{one-line takeaway}}
+\label{fig:budget}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../results/figures/ceiling.pdf}
+\caption{Why the full-label estimand needed a low-budget replication. Left:
+the strong comparator's macro-AUROC per dataset, as distance from a perfect
+score. Right: ECG-FM's advantage over it, as distance from zero. Six of seven
+datasets are at ceiling on the left and at zero on the right; the one dataset
+with real headroom (CPSC-Extra) is the one with a real advantage. We report
+this as a description of seven points and fit no line to it: Pearson over them
+is $+0.98$ but Spearman is $+0.39$, and removing CPSC-Extra takes Pearson to
+$+0.59$ and Spearman to $+0.03$. The apparent relationship is one point.}
+\label{fig:ceiling}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.72\linewidth]{../results/figures/figure2.pdf}
+\caption{Dataset identity versus clinical label, same standardisation
+$\rightarrow$ PCA-50 $\rightarrow$ logistic-regression pipeline for both arms,
 one panel per model. The panels are kept separate because each model's AUROCs
 live in its own embedding space; pooling them would make each box a mixture of
-two spaces while the axis still claimed ``the same embeddings''.
-\resultTODO{one-line takeaway}}
+two spaces while the axis still claimed ``the same embeddings''. Diagnosis
+decodes better than provenance in both, reversing the EEG result this protocol
+was ported from.}
 \label{fig:identity}
 \end{figure}
 

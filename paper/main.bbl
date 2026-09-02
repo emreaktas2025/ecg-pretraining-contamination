@@ -1,0 +1,115 @@
+\begin{thebibliography}{13}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[ecg(2024)]{ecgfounder}
+An electrocardiogram foundation model built on over 10 million recordings with
+  external evaluation across multiple domains, 2024.
+\newblock Pre-trained on the Harvard-Emory ECG Database (10,771,552
+  recordings).
+
+\bibitem[Al-Masud et~al.(2026)Al-Masud, Lopez~Alcaraz, and
+  Strodthoff]{realitycheck}
+M~A Al-Masud, Juan~Miguel Lopez~Alcaraz, and Nils Strodthoff.
+\newblock Benchmarking {ECG} {FMs}: A reality check across clinical tasks.
+\newblock In \emph{International Conference on Learning Representations
+  (ICLR)}, 2026.
+\newblock URL \url{https://arxiv.org/abs/2509.25095}.
+\newblock arXiv:2509.25095; OpenReview xXRqWpt3Xr. TODO: page numbers once
+  proceedings pagination is final.
+
+\bibitem[Filice et~al.(2026)Filice, De~Rose, Bartucci, Calimeri, and
+  Perri]{holistic}
+Francesca Filice, Edoardo De~Rose, Simone Bartucci, Francesco Calimeri, and
+  Simona Perri.
+\newblock Looking beyond accuracy: A holistic benchmark of {ECG} foundation
+  models, 2026.
+\newblock URL \url{https://arxiv.org/abs/2601.21830}.
+
+\bibitem[Na et~al.(2024)Na, Park, Tae, and Joo]{stmem}
+Yeongyeon Na, Minje Park, Yunwon Tae, and Sunghoon Joo.
+\newblock Guiding masked representation learning to capture spatio-temporal
+  relationship of electrocardiogram, 2024.
+\newblock ICLR 2024. Pre-trains on Chapman, Ningbo and CODE-15 (188,480 ECGs).
+
+\bibitem[Strodthoff et~al.(2021)Strodthoff, Wagner, Schaeffter, and
+  Samek]{ptbxlbench}
+Nils Strodthoff, Patrick Wagner, Tobias Schaeffter, and Wojciech Samek.
+\newblock Deep learning for {ECG} analysis: Benchmarks and insights from
+  {PTB-XL}.
+\newblock \emph{IEEE Journal of Biomedical and Health Informatics}, 25\penalty0
+  (5):\penalty0 1519--1528, 2021.
+\newblock \doi{10.1109/JBHI.2020.3022989}.
+\newblock Benchmarks seven architectures on PTB-XL, \texttt{xresnet1d101} among
+  them; code at \url{https://github.com/helme/ecg_ptbxl_benchmarking}.
+
+\bibitem[Taleshinosrati et~al.(2026)Taleshinosrati, Wang, Phoemsuk,
+  Abolghasemi, Motlagh, Puthusserypady, Teichmann, and Peimankar]{foundaf}
+Amirhossein Taleshinosrati, Yangyang Wang, Atitaya Phoemsuk, Vahid Abolghasemi,
+  Naser~Hossein Motlagh, Sadasivan Puthusserypady, Daniel Teichmann, and
+  Abdolrahman Peimankar.
+\newblock {FOUND-AF}: Benchmarking {ECG} foundation models for atrial
+  fibrillation detection, 2026.
+\newblock URL \url{https://arxiv.org/abs/2608.03597}.
+
+\bibitem[{TODO: verify full author list}(2021)]{challenge2021}
+{TODO: verify full author list}.
+\newblock Will two do? varying dimensions in electrocardiography: The
+  {PhysioNet/Computing} in {Cardiology} challenge 2021. todo: verify exact
+  title and author list, 2021.
+\newblock URL \url{https://physionet.org/content/challenge-2021/1.0.3/}.
+\newblock Version 1.0.3. The training release pools eight previously separate
+  databases; the six relevant to this paper are what remains after ECG-FM's
+  exclusion of PTB and St Petersburg INCART.
+
+\bibitem[{TODO: verify full author list}(2023)]{mimicivecg}
+{TODO: verify full author list}.
+\newblock {MIMIC-IV-ECG}: Diagnostic electrocardiogram matched subset. todo:
+  verify exact title and author list, 2023.
+\newblock URL \url{https://physionet.org/content/mimic-iv-ecg/}.
+\newblock Version 1.0. Credentialed access. TODO: DOI and version date.
+
+\bibitem[{TODO: verify full author list (McKeen et al.)}(2025)]{ecgfm}
+{TODO: verify full author list (McKeen et al.)}.
+\newblock Todo: verify exact title of the ecg-fm paper.
+\newblock \emph{JAMIA Open}, 2025.
+\newblock URL \url{https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12530324/}.
+\newblock PMC12530324. TODO: journal, volume, issue, pages, DOI and year are
+  not yet verified against the primary source.
+
+\bibitem[{TODO: verify full author list (Ribeiro et al.)}(2021)]{code15}
+{TODO: verify full author list (Ribeiro et al.)}.
+\newblock {CODE-15\%}: A large scale annotated dataset of 12-lead {ECGs}. todo:
+  verify exact title and author list, 2021.
+\newblock URL \url{https://doi.org/10.5281/zenodo.4916206}.
+\newblock 345,779 exams from 233,770 patients, collected by the Telehealth
+  Network of Minas Gerais. 6 of 18 shards used here (120,000 exams / 102,385
+  patients).
+
+\bibitem[{TODO: verify full author list (Wagner et al.)}(2020)]{ptbxl}
+{TODO: verify full author list (Wagner et al.)}.
+\newblock {PTB-XL}, a large publicly available electrocardiography dataset.
+  todo: verify exact title and author list, 2020.
+\newblock URL \url{https://physionet.org/content/ptb-xl/}.
+\newblock Cited for the canonical release used to recover patient identifiers:
+  canonical v1.0.3 ships 21,799 records, while the Challenge 2021
+  redistribution froze an earlier release of 21,837. TODO: journal (Scientific
+  Data), volume, DOI.
+
+\bibitem[Wan et~al.(2025)Wan, Yu, Mao, Duan, and Ding]{openecg}
+Zhijiang Wan, Qianhao Yu, Jia Mao, Wenfeng Duan, and Cheng Ding.
+\newblock {OpenECG}: Benchmarking {ECG} foundation models with public 1.2
+  million records, 2025.
+\newblock URL \url{https://arxiv.org/abs/2503.00711}.
+
+\bibitem[Zare(2026)]{eegstress}
+Marzieh Zare.
+\newblock A negative-control protocol for clinical {EEG} foundation-model
+  benchmarks: Dataset identity and external-cohort stress testing, 2026.
+\newblock URL \url{https://arxiv.org/abs/2607.24519}.
+\newblock v3, updated 2026-08-13.
+
+\end{thebibliography}
