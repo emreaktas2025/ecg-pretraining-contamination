@@ -163,7 +163,8 @@ def _stub_arms_recording_comparator(monkeypatch):
 
     def fake_baseline(model, dataset, y, groups, seeds=5, arch="small",
                       recipe="original", epochs=30, batch_size=32,
-                      label_fraction=1.0):
+                      label_fraction=1.0, label_patients=None,
+                      min_steps=None):
         seen.append({"model": model, "arch": arch, "recipe": recipe,
                      "epochs": epochs, "batch_size": batch_size})
         return np.zeros((1, N_RECORDS, N_CLASSES))

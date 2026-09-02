@@ -183,7 +183,9 @@ def train_baseline(signals, labels, groups, seed: int = 0, epochs: int = 30,
                    device: str = "cuda", return_oof: bool = False,
                    arch: str = "small", recipe: str = "original",
                    batch_size: int = 32, lr: float = 1e-3,
-                   label_fraction: float = 1.0):
+                   label_fraction: float = 1.0,
+                   label_patients: int | None = None,
+                   min_steps: int | None = None):
     """Patient-disjoint held-out AUROC for a small, untuned 1D CNN. Returns the
     same per-class + macro AUROC dict shape as ``probes.linear.probe_auroc`` so
     the two can be compared class by class.
@@ -208,11 +210,18 @@ def train_baseline(signals, labels, groups, seed: int = 0, epochs: int = 30,
     docstring for why the two are separate axes.
 
     ``label_fraction`` restricts the supervised training budget to that
-    fraction of the TRAINING patients, leaving the 20% holdout untouched so
-    AUROCs stay comparable across fractions. It must be applied to this arm and
-    to the probe together: restricting one and not the other would manufacture
-    a change in advantage that has nothing to do with pretraining. The default
-    of 1.0 leaves every existing result bit-identical.
+    fraction of the TRAINING patients, and ``label_patients`` restricts it to
+    an absolute NUMBER of training patients; the 20% holdout is untouched by
+    either, so AUROCs stay comparable across budgets. Whichever is used must be
+    applied to this arm and to the probe together: restricting one and not the
+    other would manufacture a change in advantage that has nothing to do with
+    pretraining. The defaults leave every existing result bit-identical.
+
+    ``label_patients`` is the primary low-budget design. A fraction gives each
+    dataset a budget proportional to its size, and since the estimand differences
+    in-corpus against held-out datasets that differ 30-fold in size, a fraction
+    confounds the gap with absolute label count. See ``sampling`` for the
+    measured consequence.
     """
     if arch not in ARCHITECTURES:
         raise ValueError(f"unknown arch {arch!r}; expected one of "
@@ -228,10 +237,36 @@ def train_baseline(signals, labels, groups, seed: int = 0, epochs: int = 30,
     # The budget applies to the fit only. test_idx is deliberately untouched:
     # a holdout that shrank with the label fraction would change what is being
     # measured at the same time as how much data measures it.
-    if label_fraction < 1.0:
+    if label_fraction < 1.0 or label_patients is not None:
         train_idx = train_idx[
             subsample_patients(np.asarray(groups)[train_idx], label_fraction,
-                               seed=seed)]
+                               seed=seed, n_patients=label_patients)]
+
+    # EPOCHS ARE NOT A TRAINING BUDGET WHEN THE DATA SHRINKS. `epochs` fixes
+    # passes over the data, so a fit on 100 patients at batch 128 gets ONE
+    # optimiser step per epoch -- 30 steps total for a 101-layer network. The
+    # probe arm has no such dependence: logistic regression on frozen
+    # embeddings converges on 100 samples. Left alone, every low-budget point
+    # would show a large "foundation-model advantage" that is entirely an
+    # artifact of the comparator never having been trained -- the same failure
+    # that produced the +0.0737 headline this study had to retract.
+    #
+    # `min_steps` therefore raises the epoch count until the fit gets at least
+    # that many optimiser steps. The sweep sets it to 1,000, which is the
+    # optimiser-step count of the SMALLEST full-label arm (cpsc_extra: ~27
+    # steps/epoch x 30), so a low-budget comparator is trained at least as hard
+    # as the weakest comparator in the reference result. The one-cycle schedule
+    # is built from the realised count below, so it still anneals to zero.
+    #
+    # At the smallest budgets this will overfit. That is the honest behaviour
+    # of a supervised baseline given 100 labelled patients and is the regime
+    # the low-label protocol exists to expose; it is measured on an untouched
+    # 20% holdout, so overfitting costs the comparator AUROC rather than
+    # hiding in it. Undertraining would flatter the probe instead, which is
+    # the error that matters here.
+    steps_per_epoch = max(1, -(-len(train_idx) // batch_size))
+    if min_steps is not None:
+        epochs = max(epochs, -(-min_steps // steps_per_epoch))
 
     model = ARCHITECTURES[arch]().to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=lr)
@@ -245,7 +280,7 @@ def train_baseline(signals, labels, groups, seed: int = 0, epochs: int = 30,
         # a flat 1e-3 for 30 epochs is the configuration most likely to sit in
         # a bad basin for the whole run, which is the failure this baseline
         # exists to not have.
-        steps = max(1, -(-len(xb) // batch_size)) * epochs
+        steps = steps_per_epoch * epochs
         sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=lr,
                                                     total_steps=steps)
     else:

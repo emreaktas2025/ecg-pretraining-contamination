@@ -276,3 +276,63 @@ def test_label_fraction_skips_rather_than_drawing_a_one_point_curve(tmp_path, mo
     mod = _load_paper_figures(tmp_path, monkeypatch)
     mod.label_fraction()
     assert not (tmp_path / "results/figures/label_fraction.pdf").exists()
+
+
+# ---------------------------------------------------------------------------
+# The equal-budget sweep figure
+#
+# The primary low-label exhibit. Two things it must never do: draw a curve from
+# one point, and put the full-label result ON that curve -- at full labels each
+# dataset uses all of its own patients, which is the maximally unequal budget,
+# so joining it would present a different experiment as a continuation of this
+# one.
+# ---------------------------------------------------------------------------
+
+def _write_budget_pair(root, n, real_gap, plac_gap):
+    (root / "results/e2").mkdir(parents=True, exist_ok=True)
+    (root / "results/e4").mkdir(parents=True, exist_ok=True)
+    (root / f"results/e2/probes_xresnet1d101_n{n}.json").write_text(
+        _probes_with_baselines(real_gap, real_gap - 0.01, real_gap + 0.01))
+    (root / f"results/e4/placebo_xresnet1d101_n{n}.json").write_text(
+        _placebo_file(plac_gap, plac_gap - 0.01, plac_gap + 0.01))
+
+
+def test_label_budget_renders_once_two_budgets_have_landed(tmp_path, monkeypatch):
+    _write_budget_pair(tmp_path, 100, 0.030, 0.004)
+    _write_budget_pair(tmp_path, 300, 0.018, 0.003)
+    mod = _load_paper_figures(tmp_path, monkeypatch)
+    mod.label_budget()
+    assert (tmp_path / "results/figures/label_budget.pdf").exists()
+
+
+def test_label_budget_skips_rather_than_drawing_a_one_point_curve(
+        tmp_path, monkeypatch):
+    _write_budget_pair(tmp_path, 100, 0.030, 0.004)
+    mod = _load_paper_figures(tmp_path, monkeypatch)
+    mod.label_budget()
+    assert not (tmp_path / "results/figures/label_budget.pdf").exists()
+
+
+def test_label_budget_renders_without_the_full_label_reference(
+        tmp_path, monkeypatch):
+    """The detached full-label marker is optional chrome; its absence must not
+    stop the equal-budget curve from being drawn."""
+    _write_budget_pair(tmp_path, 100, 0.030, 0.004)
+    _write_budget_pair(tmp_path, 300, 0.018, 0.003)
+    mod = _load_paper_figures(tmp_path, monkeypatch)
+    mod.label_budget()
+    assert (tmp_path / "results/figures/label_budget.pdf").exists()
+
+
+def test_label_fraction_requires_both_arms_not_just_the_real_one(
+        tmp_path, monkeypatch):
+    """The secondary fraction figure is size-confounded, so its levels mean
+    nothing without the placebo that absorbs the confound. Two real points and
+    no placebo must not draw."""
+    (tmp_path / "results/e2").mkdir(parents=True)
+    for tag, gap in (("01", -0.0367), ("05", -0.0180)):
+        (tmp_path / f"results/e2/probes_xresnet1d101_lf{tag}.json").write_text(
+            _probes_with_baselines(gap, gap - 0.01, gap + 0.01))
+    mod = _load_paper_figures(tmp_path, monkeypatch)
+    mod.label_fraction()
+    assert not (tmp_path / "results/figures/label_fraction.pdf").exists()

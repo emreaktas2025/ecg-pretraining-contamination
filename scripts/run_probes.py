@@ -105,7 +105,9 @@ def compute_baseline_predictions(model: str, dataset: str, y: np.ndarray,
                                  recipe: str = "original",
                                  epochs: int = 30,
                                  batch_size: int = 32,
-                                 label_fraction: float = 1.0) -> np.ndarray:
+                                 label_fraction: float = 1.0,
+                                 label_patients: int | None = None,
+                                 min_steps: int | None = None) -> np.ndarray:
     """Per-seed held-out baseline predictions for one dataset, trained on
     ``model``'s own prepared signals over seeds 0..seeds-1.
 
@@ -142,7 +144,9 @@ def compute_baseline_predictions(model: str, dataset: str, y: np.ndarray,
     per_seed = [train_baseline(sig, y, groups, seed=s, return_oof=True,
                                arch=arch, recipe=recipe, epochs=epochs,
                                batch_size=batch_size,
-                               label_fraction=label_fraction)[1]
+                               label_fraction=label_fraction,
+                               label_patients=label_patients,
+                               min_steps=min_steps)[1]
                 for s in range(seeds)]
     return np.stack(per_seed)
 
@@ -153,7 +157,9 @@ def load_dataset_predictions(model: str,
                              recipe: str = "original",
                              epochs: int = 30,
                              batch_size: int = 32,
-                             label_fraction: float = 1.0
+                             label_fraction: float = 1.0,
+                             label_patients: int | None = None,
+                             min_steps: int | None = None
                              ) -> dict[str, DatasetPredictions]:
     """Fit each arm ONCE per dataset and cache its per-record predictions.
 
@@ -169,13 +175,47 @@ def load_dataset_predictions(model: str,
         d = embeddings_root() / model / ds
         _, fm_oof = probe_auroc(np.load(d / "embeddings.npy"), y, g,
                                 return_oof=True,
-                                label_fraction=label_fraction)
+                                label_fraction=label_fraction,
+                                label_patients=label_patients)
         cached[ds] = DatasetPredictions(
             y=y, groups=np.asarray(g), fm=fm_oof,
             baseline=compute_baseline_predictions(
                 model, ds, y, g, arch=arch, recipe=recipe, epochs=epochs,
-                batch_size=batch_size, label_fraction=label_fraction))
+                batch_size=batch_size, label_fraction=label_fraction,
+                label_patients=label_patients, min_steps=min_steps))
     return cached
+
+
+def budget_audit(datasets: list[str] = DATASETS) -> dict[str, dict[str, int]]:
+    """Per-dataset patient and record counts, written into every artifact.
+
+    An equal-patient budget is only meaningful if a reader can check that it
+    WAS equal and that every dataset could meet it. ``subsample_patients``
+    raises rather than silently capping, so a written artifact already proves
+    the budget was met -- but the counts also expose the thing the patient unit
+    does not equalise: datasets differ slightly in records per patient, so an
+    equal-patient budget is not an exactly equal-record budget. That residual
+    is small (unlike the 30-fold size spread a fraction budget leaves) and is
+    recorded here rather than argued away.
+
+    Reads only labels and patient ids, which are model-independent, so this
+    costs nothing next to the fits.
+    """
+    audit = {}
+    for ds in datasets:
+        # Descriptive provenance, not an input to any reported number, so a
+        # dataset with no extracted embeddings is omitted rather than raising.
+        # A run that actually FIT on a dataset cannot reach here with the file
+        # missing -- load_dataset_predictions opens the same path first and
+        # fails loudly -- so the only thing this tolerates is a run that did no
+        # fitting at all (every model skipped as ineligible or unextracted).
+        try:
+            path = _first_available(embeddings_root(), ds, "patient_ids.npy")
+        except FileNotFoundError:
+            continue
+        g = np.load(path, allow_pickle=True)
+        audit[ds] = {"patients": int(len(np.unique(g))), "records": int(len(g))}
+    return audit
 
 
 def scores_from_predictions(cached: dict[str, DatasetPredictions],
@@ -313,25 +353,48 @@ def main() -> None:
     # reference arm is untouched. A 101-layer net at batch 32 badly
     # under-occupies an H100, so the second comparator is run at 128.
     ap.add_argument("--batch-size", type=int, default=32)
+    ap.add_argument("--label-patients", type=int, default=None,
+                    help="NUMBER of training patients whose labels both arms "
+                         "may use, identical for every dataset (holdout "
+                         "untouched). This is the primary restricted-budget "
+                         "design: the full-label estimand is ceiling-limited, "
+                         "and an equal ABSOLUTE budget is what makes the "
+                         "in-corpus/held-out difference interpretable at low "
+                         "budgets. Applies to the probe AND the baseline "
+                         "together.")
     ap.add_argument("--label-fraction", type=float, default=1.0,
-                    help="fraction of TRAINING patients whose labels both arms "
-                         "may use (holdout untouched). The full-label estimand "
-                         "is ceiling-limited -- advantage tracks baseline "
-                         "headroom at r=0.98 -- so the estimand is also "
-                         "measured where headroom exists. Applies to the probe "
-                         "AND the baseline together.")
+                    help="SECONDARY: fraction of TRAINING patients both arms "
+                         "may use. Datasets differ 30-fold in size, so a "
+                         "fraction hands the held-out arm many times more "
+                         "labels than the in-corpus arms and confounds the "
+                         "gap with absolute label count -- read a fraction "
+                         "result only against its own placebo, which is "
+                         "subject to the same confound. Prefer "
+                         "--label-patients.")
     ap.add_argument("--no-loo-ci", action="store_true",
                     help="skip the bootstrap CI on each leave-one-dataset-out "
                          "gap (the point estimates are always reported). Costs "
                          "one extra 2,000-replicate bootstrap per in-corpus "
                          "dataset; nothing is refitted.")
+    ap.add_argument("--min-steps", type=int, default=None,
+                    help="floor on the comparator's optimiser steps, raising "
+                         "its epoch count when the label budget is small. "
+                         "Without it a 101-layer net given 100 patients at "
+                         "batch 128 trains for 30 steps and the probe wins on "
+                         "optimisation, not pretraining. The sweep uses 1000, "
+                         "the step count of the smallest full-label arm.")
     ap.add_argument("--out", default="probes.json",
                     help="filename under <results>/e2/; use a distinct name "
                          "for a non-default comparator so the original result "
                          "is never overwritten")
     args = ap.parse_args()
+    if args.label_patients is not None and args.label_fraction != 1.0:
+        ap.error("--label-patients and --label-fraction are two different "
+                 "budgets; pass one. They have no defined composition and the "
+                 "artifact could not say which produced it.")
     if ((args.arch, args.recipe) != ("small", "original")
-            or args.label_fraction != 1.0) and args.out == "probes.json":
+            or args.label_fraction != 1.0
+            or args.label_patients is not None) and args.out == "probes.json":
         ap.error("refusing to overwrite probes.json with a non-default "
                  "comparator: pass --out (e.g. probes_xresnet1d101.json). "
                  "The original result is the paper's reference arm and is "
@@ -364,7 +427,9 @@ def main() -> None:
                                           recipe=args.recipe,
                                           epochs=args.epochs,
                                           batch_size=args.batch_size,
-                                          label_fraction=args.label_fraction)
+                                          label_fraction=args.label_fraction,
+                                          label_patients=args.label_patients,
+                                          min_steps=args.min_steps)
         fm_scores = scores_from_predictions(cached, "fm")
         baselines[model] = scores_from_predictions(cached, "baseline")
 
@@ -400,8 +465,16 @@ def main() -> None:
                                 "comparator": {"arch": args.arch,
                                                "recipe": args.recipe,
                                                "epochs": args.epochs,
-                                               "batch_size": args.batch_size}})
-    print(f"wrote {out / args.out}  (comparator: {args.arch}/{args.recipe})")
+                                               "batch_size": args.batch_size},
+                                "budget": {"label_patients": args.label_patients,
+                                           "label_fraction": args.label_fraction,
+                                           "min_steps": args.min_steps,
+                                           "per_dataset": budget_audit()}})
+    budget = (f"{args.label_patients} patients/dataset"
+              if args.label_patients is not None
+              else f"{args.label_fraction:.0%} of patients")
+    print(f"wrote {out / args.out}  (comparator: {args.arch}/{args.recipe}, "
+          f"budget: {budget})")
 
 
 if __name__ == "__main__":

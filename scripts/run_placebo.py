@@ -71,7 +71,9 @@ logger = logging.getLogger(__name__)
 
 def comparator_provenance(fm_tag: str, baseline_tag: str, model: str,
                           arch: str, recipe: str, epochs: int,
-                          batch_size: int) -> dict:
+                          batch_size: int, label_fraction: float = 1.0,
+                          label_patients: int | None = None,
+                          min_steps: int | None = None) -> dict:
     """What this run actually was, recorded into its own output file.
 
     placebo.json and placebo_xresnet1d101.json have identical structure and
@@ -82,14 +84,18 @@ def comparator_provenance(fm_tag: str, baseline_tag: str, model: str,
     """
     return {"fm_tag": fm_tag, "baseline_tag": baseline_tag,
             "partition_model": model, "arch": arch, "recipe": recipe,
-            "epochs": epochs, "batch_size": batch_size}
+            "epochs": epochs, "batch_size": batch_size,
+            "label_fraction": label_fraction,
+            "label_patients": label_patients, "min_steps": min_steps}
 
 
 def load_placebo_predictions(fm_tag: str, baseline_tag: str,
                              datasets: list[str],
                              arch: str = "small", recipe: str = "original",
                              epochs: int = 30, batch_size: int = 32,
-                             label_fraction: float = 1.0
+                             label_fraction: float = 1.0,
+                             label_patients: int | None = None,
+                             min_steps: int | None = None
                              ) -> dict[str, DatasetPredictions]:
     """Same shape as ``run_probes.load_dataset_predictions``, but the two arms
     are allowed to come from different directories.
@@ -118,13 +124,15 @@ def load_placebo_predictions(fm_tag: str, baseline_tag: str,
                 f"{emb_path} contains non-finite values; R26 requires "
                 "extraction to refuse to write these. Re-extract this pair.")
         _, fm_oof = probe_auroc(emb, y, g, return_oof=True,
-                                label_fraction=label_fraction)
+                                label_fraction=label_fraction,
+                                label_patients=label_patients)
         cached[ds] = DatasetPredictions(
             y=y, groups=np.asarray(g), fm=fm_oof,
             baseline=compute_baseline_predictions(
                 baseline_tag, ds, y, g, arch=arch, recipe=recipe,
                 epochs=epochs, batch_size=batch_size,
-                label_fraction=label_fraction))
+                label_fraction=label_fraction,
+                label_patients=label_patients, min_steps=min_steps))
     return cached
 
 
@@ -148,13 +156,32 @@ def main() -> None:
                     help="training loop for the comparator")
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--batch-size", type=int, default=32)
+    ap.add_argument("--label-patients", type=int, default=None,
+                    help="equal per-dataset patient budget for BOTH arms; must "
+                         "match the run_probes.py arm this placebo controls "
+                         "for. A low-budget real arm read without its own "
+                         "matched placebo repeats exactly the error the "
+                         "placebo was introduced to catch.")
     ap.add_argument("--label-fraction", type=float, default=1.0,
-                    help="label budget for BOTH arms; must match the "
-                         "run_probes.py arm this placebo controls for")
+                    help="SECONDARY fractional budget for BOTH arms; must "
+                         "match the run_probes.py arm this placebo controls "
+                         "for. See run_probes.py for why the absolute budget "
+                         "is preferred.")
+    ap.add_argument("--min-steps", type=int, default=None,
+                    help="floor on the comparator's optimiser steps, raising "
+                         "its epoch count when the label budget is small. "
+                         "Without it a 101-layer net given 100 patients at "
+                         "batch 128 trains for 30 steps and the probe wins on "
+                         "optimisation, not pretraining. The sweep uses 1000, "
+                         "the step count of the smallest full-label arm.")
     ap.add_argument("--out", default="placebo.json")
     args = ap.parse_args()
+    if args.label_patients is not None and args.label_fraction != 1.0:
+        ap.error("--label-patients and --label-fraction are two different "
+                 "budgets; pass one.")
     if ((args.arch, args.recipe) != ("small", "original")
-            or args.label_fraction != 1.0) and args.out == "placebo.json":
+            or args.label_fraction != 1.0
+            or args.label_patients is not None) and args.out == "placebo.json":
         ap.error("refusing to overwrite placebo.json with a non-default "
                  "comparator: pass --out (e.g. placebo_xresnet1d101.json). "
                  "The two files answer different questions and are otherwise "
@@ -163,7 +190,8 @@ def main() -> None:
     cached = load_placebo_predictions(
         args.fm_tag, args.baseline_tag, DATASETS, arch=args.arch,
         recipe=args.recipe, epochs=args.epochs, batch_size=args.batch_size,
-        label_fraction=args.label_fraction)
+        label_fraction=args.label_fraction,
+        label_patients=args.label_patients, min_steps=args.min_steps)
     fm_scores = scores_from_predictions(cached, "fm")
     baselines = scores_from_predictions(cached, "baseline")
 
@@ -171,7 +199,8 @@ def main() -> None:
     result["ci"] = estimand_ci(args.model, cached)
     result["provenance"] = comparator_provenance(
         args.fm_tag, args.baseline_tag, args.model, args.arch, args.recipe,
-        args.epochs, args.batch_size)
+        args.epochs, args.batch_size, args.label_fraction,
+        args.label_patients, args.min_steps)
 
     ci = result["ci"]
     print(f"PLACEBO ({args.fm_tag} vs baseline on {args.baseline_tag} signals, "

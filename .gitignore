@@ -22,6 +22,13 @@ results/figures/*
 !results/e4/placebo.json
 !results/e4/placebo_selfcheck.json
 !results/e4/placebo_xresnet1d101.json
+# The restricted-budget sweep: one real arm and one matched placebo per
+# budget. Both halves of every pair are tracked -- a real arm committed
+# without its placebo is the error the placebo exists to catch.
+!results/e2/probes_xresnet1d101_n*.json
+!results/e4/placebo_xresnet1d101_n*.json
+!results/e2/probes_xresnet1d101_lf*.json
+!results/e4/placebo_xresnet1d101_lf*.json
 !results/figures/*.pdf
 data/raw/
 .ruff_cache/
