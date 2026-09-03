@@ -221,7 +221,7 @@ def _series(pattern: str, key: str, budgets):
     return out
 
 
-def label_budget(budgets=(100, 300, 1000, 2000)) -> None:
+def label_budget(budgets=(100, 300, 1000)) -> None:
     """The estimand across EQUAL per-dataset label budgets, real vs placebo.
 
     The full-label estimand is ceiling-limited -- six of seven comparators sit

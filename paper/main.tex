@@ -356,22 +356,28 @@ perfect score, with advantages within $\pm 0.007$ of zero
 (Appendix~\ref{app:ceiling}). ``No effect'' and ``no room to measure one'' are
 different claims, so we re-ran the estimand under restricted supervised budgets
 --- the standard self-supervised protocol --- applied to the probe and the
-comparator together so that neither arm is handicapped. Two results follow. First, the raw
-estimand is uninterpretable on its own: across budgets it swings from $-0.0367$
-to $+0.0808$ --- a sign change --- while nothing about the corpus partition
-changes; what moves is how much supervision each dataset receives and how well
-the comparator is trained. Second, and this is the finding, \emph{the pretrained
-encoder never separates from its placebo at any budget}. At $1\%$, $5\%$ and
-$10\%$ of labels the placebo gap is the larger of the two, and
-$\Delta - \Delta_{\text{placebo}}$ is $-0.0715$, $-0.0220$ and $-0.0070$
-respectively, converging to $+0.0010$ at full labels. The null holds across a
-hundredfold range of label budgets and is not a ceiling effect.
-\resultTODO{equal-patient-budget arms (100/300/1000/2000 patients per dataset,
-job 1837526): $\Delta$ and $\Delta_{\text{placebo}}$ at each budget. These
-replace the fractional budgets above as the primary low-budget analysis --- a
-fraction gives the held-out corpus up to $29\times$ the labels of the smallest
-in-corpus dataset, so only the real-minus-placebo difference is readable from
-the fractional arms.}
+comparator together so that neither arm is handicapped. Every dataset receives
+the same absolute budget: a \emph{fraction} would hand the held-out corpus up to
+$29\times$ the labels of the smallest in-corpus dataset and confound the
+estimand with dataset size (Appendix~\ref{app:budget}). Two results follow.
+First, the raw estimand is uninterpretable on its own: at equal budgets of 100,
+300 and $1{,}000$ labelled patients per dataset it reads $-0.0411$
+\ci{-0.0539}{-0.0284}, $-0.1534$ \ci{-0.1631}{-0.1437} and $-0.1893$
+\ci{-0.1982}{-0.1803} --- a swing of $0.15$ while nothing about the corpus
+partition changes. What moves is the comparator: in-corpus it climbs to
+$0.81$--$0.96$ macro-AUROC by $1{,}000$ patients while on CODE-15\%, the entire
+held-out arm, it reaches only $0.716$, so any competent representation buys more
+there than in-corpus. Second, and this is the finding, \emph{the pretrained encoder never
+separates from its placebo at any budget}. Both arms fall by the same
+$\approx 0.15$ across the ladder --- the placebo absorbs the budget-driven
+trend, which is what it is for --- leaving a near-constant offset:
+$\Delta - \Delta_{\text{placebo}}$ is $-0.0913$, $-0.0876$ and $-0.0814$, with
+non-overlapping intervals at every budget, converging to $+0.0010$ at full
+labels. We state this one-sided. The negative sign is pretraining helping most
+where the comparator is weakest, which here is the held-out corpus; it is not
+evidence against contamination. The claim is that the contamination direction is
+absent across a tenfold range of budgets and at full labels, and so is not a
+ceiling effect.
 
 \paragraph{Dataset identity versus diagnosis.}
 Under the shared PCA-50 pipeline \emph{diagnosis decodes better than dataset
@@ -853,18 +859,48 @@ was ported from.}
 
 \begin{figure}[h]
 \centering
-% SWAP IN when the equal-budget sweep lands:
-% \includegraphics[width=0.52\linewidth]{../results/figures/label_budget.pdf}
-\fbox{\begin{minipage}[c][2.0in][c]{0.52\linewidth}\centering
-\resultTODO{the estimand across equal per-dataset label budgets, pretrained
-against placebo, with the full-label result drawn detached from the curve
-because at full labels each dataset uses all of its own patients --- the
-maximally unequal budget}\end{minipage}}
-\caption{Both arms of the advantage receive the same budget at every point, and
-budgets are nested at a fixed seed, so a change between points is not a change
-of population.}
+\includegraphics[width=0.52\linewidth]{../results/figures/label_budget.pdf}
+\caption{The estimand at equal per-dataset label budgets, pretrained (filled)
+against its matched random-init placebo (open), with patient-level bootstrap
+95\% intervals. Both arms of the advantage receive the same budget at every
+point, and budgets are nested at a fixed seed, so a change between points is not
+a change of population. The full-label result is drawn detached from the curve:
+at full labels each dataset uses all of its own patients, which is the maximally
+\emph{unequal} budget, so it is a reference and not a fourth point.}
 \label{fig:budget}
 \end{figure}
+
+\paragraph{Why an absolute count and not a fraction.}
+The first version of this experiment swept a per-dataset \emph{fraction}, and the
+run is a clean demonstration of why that is the wrong budget. The estimand
+subtracts the held-out arm; that arm is CODE-15\% at $102{,}385$ patients and the
+smallest in-corpus dataset is CPSC-Extra at $3{,}453$, so at $1\%$ the subtracted
+side trains on $1{,}024$ patients against $35$--$349$ in-corpus --- up to
+$29\times$ more supervision on exactly the side that enters with a minus sign.
+The fractional arms gave $\Delta - \Delta_{\text{placebo}}$ of $-0.0715$,
+$-0.0220$ and $-0.0070$ at $1\%$, $5\%$ and $10\%$: a tenfold swing driven by the
+budget design rather than by anything about the corpus. Under equal counts the
+same contrast is flat ($-0.0913$, $-0.0876$, $-0.0814$), which is what a
+budget-independent nuisance should look like once the size confound is removed.
+We report the fractional arms only as this negative control on our own design.
+
+\paragraph{Training the comparator at small budgets.}
+A restricted budget shrinks the training set, and a fixed epoch count therefore
+shrinks the optimiser steps: at 100 patients and batch 128 the comparator would
+receive roughly $30$ steps for a 101-layer network, while the probe --- logistic
+regression on frozen embeddings --- converges regardless. Every low-budget point
+would then show a large ``foundation-model advantage'' that is an untrained
+comparator. We floor the comparator at $1{,}000$ optimiser steps, the step count
+of the smallest full-label arm, so a low-budget comparator is trained at least as
+hard as the weakest comparator in the full-label result; the one-cycle schedule
+is built from the realised step count and still anneals to zero.
+
+\paragraph{Leave-one-dataset-out.}
+At every budget, in both arms, all six leave-one-out point estimates carry the
+sign of that arm's overall gap and sit in a narrow band: at $100$ patients the
+range is $0.037$ (real, all negative) and $0.022$ (placebo, all positive), and by
+$1{,}000$ patients it is $0.017$ and $0.008$ (both all negative). No single
+in-corpus dataset carries the result.
 
 \section{Comparator headroom}
 \label{app:ceiling}
