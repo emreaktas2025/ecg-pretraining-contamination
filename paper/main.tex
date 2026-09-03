@@ -24,6 +24,11 @@
 % booktabs is the only package the class does not already provide.
 \usepackage{booktabs}
 
+% Table 1 is a full-width float and the class defaults give it a generous
+% separation with stretch; on a 4-page limit that is real estate.
+\setlength{\dbltextfloatsep}{12pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{10pt plus 2pt minus 2pt}
+
 \jmlrvolume{}
 \jmlryear{2026}
 \jmlrworkshop{Machine Learning for Health (ML4H) 2026}
@@ -83,20 +88,17 @@ A Contamination Map and What It Costs}
 \maketitle
 
 \begin{abstract}
-Four ECG foundation-model benchmark papers have appeared in eighteen months,
-and to our knowledge none that scores released third-party models reports its
+Four ECG foundation-model benchmark papers have appeared in eighteen months, and
+to our knowledge none that scores released third-party models reports its
 results \emph{partitioned} by whether an evaluation dataset lies inside or
 outside the compared model's pretraining corpus. Two raise the issue and leave
-it open: FOUND-AF states that ``complete exclusion of overlap cannot be
-guaranteed'', and \citet{holistic} concede that ``some of the evaluated FMs were
-pretrained on part of the datasets employed in this benchmark''. We take up that
-question. We first map, from primary sources, whether each of eight datasets was
-pretrained on, evaluated on, both, or verifiably neither, for five models. Every
-corpus is disclosed; the difficulty is that pooled naming hides the overlap ---
-ECG-FM's single stated source, PhysioNet/CinC 2021~v1.0.3, contains six of the
-datasets this wave scores it on. We then measure what the overlap costs,
-porting an EEG stress-testing protocol \citep{eegstress} to ECG. Under a weak
-comparator the in-corpus-minus-held-out advantage gap is $+0.0737$
+it open; \citet{holistic} concede that ``some of the evaluated FMs were
+pretrained on part of the datasets employed in this benchmark''. We map, from
+primary sources, whether each of eight datasets was pretrained on, evaluated on,
+both, or verifiably neither, for five models. Every corpus is disclosed, but
+pooled naming hides the overlap: ECG-FM's single stated source contains six of
+the datasets this wave scores it on. Under a weak comparator the
+in-corpus-minus-held-out gap is $+0.0737$
 \ci{+0.0681}{+0.0799}, but a random-initialised encoder --- which cannot have
 been contaminated --- reproduces $97\%$ of it. Under a comparator that does not
 collapse the gap is $+0.0066$ \ci{+0.0010}{+0.0129} against a placebo of
@@ -106,57 +108,47 @@ argue that the placebo, not the estimand, is the load-bearing part of such a
 measurement.
 \end{abstract}
 
+% The ML4H 2026 template requires a data and code availability statement
+% immediately after the abstract, and forbids linking code from the abstract
+% itself (indexing services redact such links).  Anonymous: no URL here.
+\paragraph{Data and code availability.}
+All data are de-identified secondary data needing no credentialed access:
+PhysioNet/CinC Challenge~2021~v1.0.3 \citep{challenge2021data}, PTB-XL
+\citep{ptbxl} and CODE-15\% \citep{code15} are CC~BY~4.0. MIMIC-IV-ECG
+\citep{mimicivecg} enters only as a pretraining corpus in Table~\ref{tab:map}
+and was never downloaded. Code and artifacts follow on acceptance.
+
 % =====================================================================
 \section{Introduction}
 % =====================================================================
 
-ECG foundation models are now benchmarked against one another routinely: at
-least four papers have done so in eighteen months --- OpenECG \citep{openecg},
-a reality check across 26 clinical tasks \citep{realitycheck}, a holistic
-representation-quality benchmark \citep{holistic}, and FOUND-AF
-\citep{foundaf}. Two of the four state in print that their evaluation datasets
-overlap the pretraining corpora of the models they score. \citet{foundaf} audit
-for overlap, act on it, and concede that ``complete exclusion of overlap cannot
-be guaranteed unless detailed data origin and history are available'';
-\citet{holistic} concede that ``some of the evaluated FMs were pretrained on
-part of the datasets employed in this benchmark'' and judge that avoiding it
-``was not feasible'' for want of an out-of-distribution ECG dataset.
-\citet{openecg} escapes the problem by owning its pretraining runs, and can
-therefore exclude each evaluation dataset in turn --- the experiment a benchmark
-of third-party models cannot run.
+Four papers have benchmarked ECG foundation models against one another in
+eighteen months \citep{openecg,realitycheck,holistic,foundaf}, and two say in
+print that their evaluation datasets overlap the pretraining corpora of the
+models they score: \citet{foundaf} concede that ``complete exclusion of overlap
+cannot be guaranteed unless detailed data origin and history are available'',
+and \citet{holistic} that ``some of the evaluated FMs were pretrained on part of
+the datasets employed in this benchmark'', judging that avoiding it ``was not
+feasible''. \citet{openecg} escapes it by owning its pretraining runs --- the
+experiment a benchmark of third-party models cannot run
+(Appendix~\ref{app:related}).
 
 \paragraph{What is missing is not awareness but partition.}
 We know of no benchmark of \emph{released} ECG foundation models that reports
-downstream performance split by whether an evaluation dataset lies inside or
-outside that model's pretraining corpus, and none of the four quantifies what
-the split would cost. That is the gap this paper addresses, and it is a validity
-question rather than an accuracy one. \textbf{No model here is the villain.}
-ECG-FM in particular names each pretraining source and its version, says which
-sources it dropped and why, and deliberately held out an institutional dataset
-so that a genuinely external evaluation would exist \citep{ecgfm}. The
-difficulty is downstream and structural: a corpus named as a pooled release
-rather than as the datasets that release contains lets a benchmark mix in-corpus
-and out-of-corpus scores into a single ranking without anyone intending it.
+performance split by whether an evaluation dataset lies inside or outside that
+model's pretraining corpus, and none of the four quantifies what the split would
+cost. It is a validity question rather than an accuracy one. \textbf{No model
+here is the villain}: ECG-FM names each pretraining source and its version, says
+which it dropped and why, and deliberately held out an institutional dataset so
+that a genuinely external evaluation would exist \citep{ecgfm}. The difficulty
+is structural --- a corpus named as a pooled release rather than as the datasets
+it contains lets a benchmark mix in-corpus and out-of-corpus scores into one
+ranking without anyone intending it.
 
-The sibling modality has already run this analysis. \citet{eegstress}
-stress-tested EEG foundation models with dataset-identity probes and targeted
-negative controls, finding dataset membership linearly decodable at AUROC
-$1.000$ for every encoder tested while the same encoders reached $0.527$ to
-$0.568$ on a matched clinical task. We port that protocol rather than invent
-one, to a dataset ecosystem \emph{more} entangled than EEG's because of
-PhysioNet Challenge pooling. Appendix~\ref{app:related} gives the survey in
-full, including the scope caveat \citet{eegstress} attach to their own identity
-result, which we carry.
-
-Our contributions are (i) a verifiable contamination map over five ECG
-foundation models, in which every corpus is disclosed and the overlap is
-hidden by pooled naming rather than by silence, and (ii) a
-pre-registered measurement of how much of the reported advantage over a
-supervised baseline survives on genuinely held-out data. The answer, under a
-comparator that does not collapse, is a null --- and the third contribution is
-the reason we can say so: without a random-init placebo the same pipeline
-reports a large effect.
-
+Porting the protocol \citet{eegstress} ran on EEG, we contribute a verifiable
+contamination map over five models, a pre-registered measurement of how much
+advantage over a supervised baseline survives on held-out data, and --- the
+reason we can report that answer as a null --- a random-init placebo.
 \section{The contamination map}
 \label{sec:map}
 % Target: 3/4 page.  Table 1 + the pooling mechanism + the unstated rate.
@@ -164,8 +156,8 @@ reports a large effect.
 
 \begin{table*}[t]
 \centering
-\footnotesize
-\setlength{\tabcolsep}{4.5pt}
+\scriptsize
+\setlength{\tabcolsep}{5pt}
 \begin{tabular}{lcccccccc}
 \toprule
 Model & Chapman & CPSC & CPSC-E & Georgia & Ningbo & PTB-XL & MIMIC-IV & CODE-15\% \\
@@ -179,309 +171,167 @@ ECGFounder  & \cellNeither & \cellNeither & \cellNeither & \cellNeither & \cellN
 \end{tabular}
 \caption{\textbf{The contamination map.} \cellPre{} = in the model's pretraining
 corpus; \cellEval{} = evaluated on but \emph{not} pretrained on; \cellBoth{} =
-both; \cellNeither{} = \emph{verified absent} from the pretraining corpus (not
-``no data''). Every cell is read from the model's own paper. Columns are the six
-Challenge 2021 sources ECG-FM retains, plus MIMIC-IV-ECG and our held-out
-corpus. Two rows deserve attention. HuBERT-ECG pretrains on every column,
-CODE-15\% included; ECGFounder pretrains on none of them, because its corpus is
-a single private institutional database.}
+both; \cellNeither{} = \emph{verified absent} (not ``no data''). Every cell is
+read from the model's own paper. Columns are the six Challenge~2021 sources
+ECG-FM retains, plus MIMIC-IV-ECG and our held-out corpus. HuBERT-ECG pretrains
+on every column; ECGFounder on none, its corpus being a single private database.}
 \label{tab:map}
 \end{table*}
-
-Table~\ref{tab:map} audits five ECG foundation models and we probe the two the
-benchmarking wave scores most often. It is bookkeeping; its value is that the
-partition it defines is the one the benchmarks do not report.
-
 \paragraph{Every corpus here is disclosed; the problem is how.}
+\paragraph{Every corpus is disclosed; the problem is how.}
 All five models state their pretraining corpora in a primary source, so the
 non-disclosure rate is zero and the finding is not that authors hide their data.
-It is that pooled naming defeats an audit by dataset name. Six of the seven
-datasets in this study are members of PhysioNet/CinC~2021, so the single phrase
-``PhysioNet 2021 v1.0.3'' in a pretraining section consumes six benchmark
-datasets at once, and a reader auditing overlap will not see ``PTB-XL'' in
-ECG-FM's corpus description because it is spelled ``Challenge 2021''. This is
-the documentation problem \citet{foundaf} name when they call for ``clearer
-documentation of pretraining datasets, exclusion criteria, and potential overlap
-with commonly used public benchmarks''.
+It is that pooled naming defeats an audit by dataset name: six of the seven
+datasets here belong to PhysioNet/CinC~2021, so a reader auditing overlap will
+not see ``PTB-XL'' in ECG-FM's corpus description because it is spelled
+``Challenge 2021''. This is the documentation problem \citet{foundaf} name in
+calling for ``clearer documentation of pretraining datasets, exclusion criteria,
+and potential overlap with commonly used public benchmarks''.%
 
-\paragraph{``Held out'' is a property of a pair, not of a dataset.}
-We chose CODE-15\% \citep{code15} as the held-out corpus because it is absent
-from ECG-FM's corpus and sits outside the Challenge~2021 pool. Table~\ref{tab:map}
-shows that this makes it held out \emph{for ECG-FM}, and for nothing else:
-HuBERT-ECG lists the CODE database among its pretraining sources, and CODE-15
-supplies $143{,}328$ of the $188{,}480$ recordings ST-MEM \citep{stmem} ever
-saw --- roughly three quarters. The corpus we picked as external because it is
-Brazilian, telehealth-collected and outside PhysioNet is inside the pretraining
-data of two of the five models here. A benchmark that calls a dataset
-``external'' without naming the model is therefore not making a statement. Our
-pre-registered rule follows: a model with no verified-absent dataset has no
-held-out arm and is excluded from the advantage estimand rather than measured
-against a contaminated column, which is why that estimand covers ECG-FM alone.
-Appendix~\ref{app:map} gives the per-cell sourcing, including ECGFounder, whose
-private $10.8$M-recording corpus is contamination-free on this table only
-because no reader can audit it.
-
-% =====================================================================
+\paragraph{``Held out'' is a property of a pair.}
+We chose CODE-15\% \citep{code15} because it is absent from ECG-FM's corpus and
+outside the Challenge~2021 pool --- which makes it held out \emph{for ECG-FM},
+and for nothing else. HuBERT-ECG lists the CODE database among its pretraining
+sources, and CODE-15 supplies $143{,}328$ of the $188{,}480$ recordings ST-MEM
+\citep{stmem} ever saw. A benchmark that calls a dataset ``external'' without
+naming the model is therefore not making a statement, and our pre-registered
+rule follows: a model with no verified-absent dataset has no held-out arm and is
+excluded from the estimand, which is why it covers ECG-FM alone.
+Appendix~\ref{app:map} gives the per-cell sourcing.
 \section{Methods}
 \label{sec:methods}
-% Target: 1/2 page.  Lean on the EEG protocol citation.
 % =====================================================================
 
-\paragraph{Datasets, labels and probes.}
-In-corpus are the six PhysioNet/CinC~2021 sources, $87{,}606$ records analysed;
-held out is CODE-15\% \citep{code15}, $120{,}000$ exams from $102{,}385$
-patients, absent from every verified corpus in Table~\ref{tab:map}. The datasets
-share no label vocabulary, so we evaluate in the six classes that bind --- 1dAVb,
-RBBB, LBBB, SB, AF, ST --- reached through SNOMED-CT for the Challenge sources
-and through its own flags for CODE-15\%. Following \citet{eegstress}, frozen
-embeddings are probed with $\ell_2$-regularised logistic regression under
-patient-grouped 5-fold CV. The estimand's probe is \emph{un-projected}, since it
-is compared against a baseline that sees the raw signal and a bottleneck would
-bias the advantage; the identity comparison uses a PCA-50 pipeline shared by
-both of its arms. Per-dataset counts, the record drops, and the merged-SNOMED
-rule that silently costs one source $213$ LBBB positives when missed are in
-Appendix~\ref{app:methods}.
-
-\paragraph{Two comparators, reported side by side.}
-Advantage is measured against a supervised comparator, and which comparator is
-used turns out to matter more than the estimand's definition suggests, so we
-report two. The \emph{reference} comparator is a deliberately untuned 1D CNN
-(\texttt{SmallResNet1d}) trained with a plain loop --- fixed batch order,
-unweighted loss, flat learning rate --- on the usual argument that a uniformly
-weaker comparator largely cancels between the two arms. The \emph{strong}
-comparator is \texttt{xresnet1d101}, among the strongest architectures
-benchmarked on PTB-XL by \citet{ptbxlbench}, trained with shuffled batches, a
-one-cycle schedule and per-class \texttt{pos\_weight}. Architecture and recipe
-move together, so this is not a clean A/B of either; we claim only that it is
-stronger. Both are trained per dataset on a patient-disjoint $20\%$ holdout over
-five seeds, and advantage is computed over the intersection of classes scorable
-by both arms. The pre-registered primary estimand is
+\paragraph{Data, labels and probes.}
+In-corpus are the six PhysioNet/CinC~2021 sources, $87{,}606$ records; held out
+is CODE-15\% \citep{code15}, $120{,}000$ exams from $102{,}385$ patients, absent
+from every verified corpus in Table~\ref{tab:map}. The datasets share no label
+vocabulary, so we evaluate in the six classes that bind --- 1dAVb, RBBB, LBBB,
+SB, AF, ST --- probing frozen embeddings with $\ell_2$-regularised logistic
+regression under patient-grouped 5-fold CV \citep{eegstress}. Which comparator
+the advantage is measured against matters more than the estimand's definition
+suggests, so we report two: a deliberately untuned 1D CNN
+(\texttt{SmallResNet1d}) and \texttt{xresnet1d101} \citep{ptbxlbench} under a
+tuned recipe, both trained per dataset on a patient-disjoint $20\%$ holdout over
+five seeds. The primary estimand is
 \begin{align*}
 \Delta \;=\;& \operatorname{mean}\bigl(\text{advantage} \mid \text{in-corpus}\bigr)\\
    -\;& \operatorname{mean}\bigl(\text{advantage} \mid \text{held-out}\bigr),
 \end{align*}
-with $\Delta > 0$ meaning contamination inflates reported gains. Intervals are
-patient-level bootstraps ($b = 2000$) over cached out-of-fold predictions, with
-no refitting. Because $\Delta$ averages over in-corpus datasets a single dataset
-can carry it, so we also report $\Delta$ with each in-corpus dataset dropped in
-turn. Appendix~\ref{app:methods} has training details, the like-for-like class
-rule and the bootstrap's validity conditions.
+with $\Delta > 0$ meaning contamination inflates reported gains; intervals are
+patient-level bootstraps ($b = 2000$) over cached out-of-fold predictions.
 
 \paragraph{The placebo estimand.}
-A difference of differences can be large for reasons that have nothing to do
-with pretraining --- differences between datasets, or between how the comparator
-behaves on them --- and $\Delta$ cannot distinguish those from contamination on
-its own. So we compute it a second time with the pretrained encoder replaced by
-a randomly initialised one of the same architecture, holding everything else
-fixed: the same comparator, seeds, labels, partition, class intersection and
-bootstrap. Exactly one thing changes, the directory the frozen embeddings are
-read from. An encoder that has never seen an ECG cannot have been contaminated
-by one, so a placebo near zero leaves the real $\Delta$ interpretable as a
-pretraining effect, while a placebo that reproduces it means $\Delta$ is
-measuring the datasets or the comparator, whatever its interval says. We report
-it for both comparators, since it is a property of the pair. A self-check
-running the \emph{pretrained} tag in both arms must reproduce the real estimand
-exactly; if it does not, no placebo number from that run may be read.
+A difference of differences can be large for reasons unrelated to pretraining,
+which $\Delta$ cannot distinguish from contamination on its own. So we compute it
+again with the pretrained encoder replaced by a randomly initialised one of the
+same architecture, holding comparator, seeds, labels, partition and bootstrap
+fixed; exactly one thing changes, the directory the embeddings are read from. An
+encoder that has never seen an ECG cannot have been contaminated by one, so a
+placebo that reproduces $\Delta$ means $\Delta$ is measuring the datasets or the
+comparator, whatever its interval says.%
 
-\paragraph{Pre-registration and controls.}
+\paragraph{Pre-registration.}
 Committed before any number was inspected: $\Delta$ is the single primary
-estimand, every other comparison is descriptive with no $p$-values, the
-partition is fixed by Table~\ref{tab:map} before probes run, all splits are
-patient-disjoint, and an interval covering zero is reported as the finding
-rather than re-cut. Three negative controls are pre-committed --- a fully
-re-drawn random-init encoder, patient-level label permutation, and patient-level
-aggregation throughout. \textbf{The permutation control gates the paper}: if
-permuted labels score above chance, no probe number may be reported.
-Appendix~\ref{app:methods} gives all three in full, including why we
-\emph{measure} rather than assert that re-initialisation reaches $100\%$ of the
-checkpoint's parameters.
-
-% =====================================================================
+estimand, all other comparisons are descriptive with no $p$-values, and an
+interval covering zero is reported as the finding rather than re-cut.
+\textbf{The permutation control gates the paper}: if permuted labels score above
+chance, no probe number may be reported. Appendix~\ref{app:methods} has the
+label space, training details, the like-for-like class rule and all three
+negative controls in full.
 \section{Results}
 \label{sec:results}
-% SKELETON.  Numbers land here only after the corresponding artifact exists.
-% Do not remove a \resultTODO without the corresponding number in
-% results/e2/probes.json, results/e3/identity.json or results/e4/controls.json.
 % =====================================================================
 
 \paragraph{Negative controls first.}
-The permutation control passed and therefore licenses everything below: across
-all 14 (model, dataset) cells, permuted-label macro-AUROC lay in $[0.476,
-0.511]$, inside the pre-registered band, and patient-level aggregation moved no
-cell by more than $0.0014$. Pretraining does real work in both encoders, by
-margins an order of magnitude apart: against a random-initialised encoder of
-identical architecture ECG-FM's median advantage is $+0.0867$ (minimum
-$+0.0671$), HuBERT-ECG's $+0.0277$, falling to $+0.0070$ on Ningbo. A
-representation worth seven thousandths of an AUROC over an untrained one cannot
-carry a contamination effect on that dataset either, which bounds what any
-estimand can find for that model before it is computed.
+The permutation control passed and licenses everything below: permuted-label
+macro-AUROC lay in $[0.476, 0.511]$ across all 14 (model, dataset) cells, inside
+the pre-registered band. Pretraining does real work in both encoders by margins
+an order of magnitude apart --- ECG-FM's median advantage over an
+identically-architected random encoder is $+0.0867$, HuBERT-ECG's $+0.0277$,
+falling to $+0.0070$ on Ningbo, which bounds what any estimand can find there.
 
-\paragraph{The comparator, not the model, decides the answer
-(Figure~\ref{fig:gaps}).}
-Under the supervised comparator we specified first, a small untuned 1D CNN,
-the primary estimand is $\Delta = +0.0737$, with 95\% CI \ci{+0.0681}{+0.0799}.
-It excludes zero and reads as a large contamination effect. It is an artifact,
-and two pre-registered checks say so. First, the effect is one dataset:
-ECG-FM's advantage over that comparator is $+0.3886$ on Ningbo against $+0.003$
-to $+0.072$ on the other five in-corpus datasets. The comparator had collapsed
-there, scoring $0.6052$ macro-AUROC with sinus bradycardia at $0.2604$ ---
-\emph{below} chance, at $36\%$ prevalence. Second, and dispositively, the
-placebo reproduces $97\%$ of the effect. With a random-initialised encoder,
-which cannot have been contaminated by construction, the estimand is
-$\Delta_{\text{placebo}} = +0.0716$, with 95\% CI \ci{+0.0649}{+0.0784} and
-the same one-dataset signature: $+0.3181$ on Ningbo, negative on every other
-in-corpus dataset. The estimand was measuring where the comparator failed, and the
-partition in Table~\ref{tab:map} was incidental to it.
+\paragraph{The comparator decides the answer.}
+Under the comparator we specified first, a small untuned 1D CNN
+(Figure~\ref{fig:gaps}), the primary estimand is $\Delta = +0.0737$ \ci{+0.0681}{+0.0799}: it excludes zero and reads
+as a large contamination effect. It is an artifact, and two pre-registered
+checks say so. The effect is one dataset --- ECG-FM's advantage there is
+$+0.3886$ against $+0.003$ to $+0.072$ elsewhere, where the comparator had
+collapsed to $0.6052$ macro-AUROC with sinus bradycardia \emph{below} chance at
+$36\%$ prevalence. And, dispositively, the placebo reproduces $97\%$ of it:
+$+0.0716$ \ci{+0.0649}{+0.0784}, same signature. The estimand was measuring
+where the comparator failed; the partition was incidental to it.
 
 \paragraph{Under a sound comparator, no effect survives.}
-Replacing the comparator with XResNet1d101 under a tuned recipe
-\citep{ptbxlbench} removes the collapse: the comparator now scores $0.9936$ on
-Ningbo and $\ge 0.9666$ on six of seven datasets. The estimand falls by an order
-of magnitude, to $\Delta = +0.0066$ \ci{+0.0010}{+0.0129}. That interval excludes
-zero, but the matched placebo is $+0.0056$ \ci{-0.0015}{+0.0128}: the difference
-between a pretrained encoder and an untrained one is $+0.0010$ macro-AUROC.
-Leave-one-dataset-out agrees --- dropping CPSC-Extra, the only dataset where the
-comparator retains real headroom, takes the estimand to $+0.0001$. We therefore
-report the pre-registered null: \textbf{we find no evidence that pretraining
-contamination inflates ECG-FM's measured advantage on the datasets it was
-pretrained on}. The headline effect belonged to the comparator.
+\texttt{xresnet1d101} under a tuned recipe \citep{ptbxlbench} removes the
+collapse --- $\ge 0.9666$ on six of seven datasets --- and the estimand falls by
+an order of magnitude to $+0.0066$ \ci{+0.0010}{+0.0129}. That excludes zero,
+but the matched placebo is $+0.0056$ \ci{-0.0015}{+0.0128}: a difference of
+$+0.0010$. Dropping CPSC-Extra, the only dataset where the comparator retains
+headroom, takes it to $+0.0001$. We report the pre-registered null: \textbf{we
+find no evidence that pretraining contamination inflates ECG-FM's measured
+advantage on the datasets it was pretrained on}.
 
-\paragraph{The null is not an artifact of the ceiling
-(Figure~\ref{fig:budget}).}
-A difference-of-advantages estimand cannot detect anything where neither arm can
-move, and under the strong comparator six of seven datasets sit within $0.034$ of a
-perfect score, with advantages within $\pm 0.007$ of zero
-(Appendix~\ref{app:ceiling}). ``No effect'' and ``no room to measure one'' are
-different claims, so we re-ran the estimand under restricted supervised budgets
---- the standard self-supervised protocol --- applied to the probe and the
-comparator together so that neither arm is handicapped. Every dataset receives
-the same absolute budget: a \emph{fraction} would hand the held-out corpus up to
-$29\times$ the labels of the smallest in-corpus dataset and confound the
-estimand with dataset size (Appendix~\ref{app:budget}). Two results follow.
-First, the raw estimand is uninterpretable on its own: at equal budgets of 100,
-300 and $1{,}000$ labelled patients per dataset it reads $-0.0411$
-\ci{-0.0539}{-0.0284}, $-0.1534$ \ci{-0.1631}{-0.1437} and $-0.1893$
-\ci{-0.1982}{-0.1803} --- a swing of $0.15$ while nothing about the corpus
-partition changes. What moves is the comparator: in-corpus it climbs to
-$0.81$--$0.96$ macro-AUROC by $1{,}000$ patients while on CODE-15\%, the entire
-held-out arm, it reaches only $0.716$, so any competent representation buys more
-there than in-corpus. Second, and this is the finding, \emph{the pretrained encoder never
-separates from its placebo at any budget}. Both arms fall by the same
-$\approx 0.15$ across the ladder --- the placebo absorbs the budget-driven
-trend, which is what it is for --- leaving a near-constant offset:
-$\Delta - \Delta_{\text{placebo}}$ is $-0.0913$, $-0.0876$ and $-0.0814$, with
-non-overlapping intervals at every budget, converging to $+0.0010$ at full
-labels. We state this one-sided. The negative sign is pretraining helping most
-where the comparator is weakest, which here is the held-out corpus; it is not
-evidence against contamination. The claim is that the contamination direction is
-absent across a tenfold range of budgets and at full labels, and so is not a
-ceiling effect.
+\paragraph{Not an artifact of the ceiling.}
+Where neither arm can move a difference-of-advantages estimand detects nothing,
+and six of seven datasets sit within $0.034$ of a perfect score
+(Appendix~\ref{app:ceiling}). So we re-ran it under restricted budgets, applied
+to probe and comparator together and equal in absolute patients across datasets,
+since a \emph{fraction} would hand the held-out corpus up to $29\times$ the
+labels of the smallest in-corpus dataset (Figure~\ref{fig:budget}). The raw
+estimand is uninterpretable alone: at 100, 300 and $1{,}000$ patients it reads
+$-0.0411$, $-0.1534$ and $-0.1893$, a swing of $0.15$ while the partition never
+changes, because the comparator reaches $0.81$--$0.96$ in-corpus but only
+$0.716$ on the held-out arm. The finding is that \emph{the pretrained
+encoder never separates from its placebo}: both arms fall by the same
+$\approx 0.15$, leaving $\Delta - \Delta_{\text{placebo}}$ near-constant at
+$-0.0913$, $-0.0876$ and $-0.0814$ with non-overlapping intervals, converging to
+$+0.0010$ at full labels. We state this one-sided: the negative sign is
+pretraining helping most where the comparator is weakest, not evidence against
+contamination.
 
-\paragraph{Dataset identity versus diagnosis.}
-Under the shared PCA-50 pipeline \emph{diagnosis decodes better than dataset
-identity} for both models, not worse --- median $0.9747$ against $0.9361$ for
-ECG-FM and $0.9119$ against $0.8617$ for HuBERT-ECG, over all 56 cells. This is
-a failed replication of the EEG result the protocol was ported from
-\citep{eegstress}, where identity decoded at $1.000$ and the clinical label at
-$0.528$, so we do \emph{not} claim these embeddings carry provenance rather than
-physiology (Appendix~\ref{app:identity}).
+\paragraph{Identity versus diagnosis.}
+Under a shared PCA-50 pipeline \emph{diagnosis decodes better than dataset
+identity} for both models --- median $0.9747$ against $0.9361$ for ECG-FM,
+$0.9119$ against $0.8617$ for HuBERT-ECG --- a failed replication of the EEG
+result the protocol came from, so we do \emph{not} claim these embeddings carry
+provenance rather than physiology (Appendix~\ref{app:identity}).%
 
-% SPACE NOTE: the three figures are half-width (3.25in) by design, so any two
-% sit side by side in one figure environment if the body overruns 4 pages.
-% Cut fig:ceiling first -- it motivates the budget experiment but the budget
-% experiment reports its own result.
-\begin{figure}[t]
-\centering
-\includegraphics[width=\linewidth]{../results/figures/gaps.pdf}
-\caption{The estimand under both comparators, with patient-level bootstrap 95\%
-intervals; filled markers are the pretrained encoder, open its matched
-random-init placebo. Each pretrained arm should be read against \emph{its own}
-placebo, which is why the pairs are adjacent. The same estimand under restricted
-label budgets is Figure~\ref{fig:budget}.}
-\label{fig:gaps}
-\end{figure}
 
 % =====================================================================
 \section{Limitations}
 \label{sec:limitations}
-% Target: 3/4 page.  This section is the paper's credibility; do not trim it
-% to make room for results prose.
+% The paper's credibility.  Nothing is dropped: all four keep a named
+% paragraph, and app:limits carries every one in full.
 % =====================================================================
 
-\paragraph{One held-out corpus, so the estimand cannot speak about held-out
-data in general.}
-The estimand is a difference of two means over datasets and the held-out arm
-contains exactly one. The patient-level bootstrap captures within-dataset
-sampling error; it cannot capture between-dataset variability in an arm of size
-one, so a narrow interval here is partly structural and is not evidence that the
-effect would replicate across other external corpora. The claim this design
-supports is that ECG-FM's advantage is smaller on CODE-15\% than on its
-pretraining corpora, not that it is smaller on held-out data in general. A
-second held-out corpus is the single most valuable extension of this work, and
-it is the same constraint \citet{holistic} met from the other side when they
-judged that avoiding overlap ``was not feasible''.
+\paragraph{One held-out corpus.}
+The held-out arm contains exactly one dataset, so the bootstrap captures
+within-dataset sampling error but no between-dataset variability and a narrow
+interval here is partly structural. This design supports the claim that ECG-FM's
+advantage is smaller on CODE-15\% than on its pretraining corpora, not that it
+is smaller on held-out data in general.
 
 \paragraph{Distribution shift is a competing explanation.}
 CODE-15\% differs from the in-corpus datasets on more axes than corpus
-membership: a different continent, a different care setting, and prevalences of
-$1.6$--$2.8\%$ against the Challenge sources'. Any held-out drop is therefore
-confounded with distributional distance, and a contamination-only reading is
-unavailable from Figure~\ref{fig:gaps} alone. The identity probes constrain this
-without resolving it: for ECG-FM, pairwise identity decodes at median AUROC
-$0.9361$ between two \emph{in-corpus} datasets and $0.9461$ between an in-corpus
-dataset and CODE-15\%, a difference of $+0.0100$ against a $5.8$-point
-performance gap. Corpus identity is close to a general property of this
-ecosystem rather than something special about the held-out boundary. That rests
-on 6 cross-arm pairs against 15 within-arm, one held-out corpus and one
-similarity measure: suggestive, not conclusive.
+membership --- continent, care setting, prevalence --- so any held-out drop is
+confounded with distributional distance. The identity probes constrain this
+without resolving it: pairwise identity decodes at median AUROC $0.9361$ within
+the in-corpus arm and $0.9461$ across the held-out boundary, $+0.0100$ against a
+$5.8$-point performance gap. On 6 cross-arm pairs against 15, suggestive rather than conclusive.
 
-\paragraph{The comparator was weak in a dataset-specific way, and the estimand
-inherited it.}
+\paragraph{The comparator was weak in a dataset-specific way.}
 A difference of advantages is meant to cancel a uniformly weaker comparator.
 That defence has one failure mode --- a comparator weak in an arm-specific way
---- and here it occurred rather than remaining hypothetical.
-\texttt{SmallResNet1d} collapses on one in-corpus dataset: macro-AUROC $0.700$
-against $0.85$--$0.97$ elsewhere, and on a class present in $36\%$ of that
-dataset's records it scores $0.545$ with a standard deviation of $0.312$ across
-five seeds, ranging $0.193$ to $0.923$ --- seeds on both sides of chance. The
-cause is the training loop, not the data; the strong comparator scores $0.993$
-there. Because $\Delta$ averages over in-corpus datasets, that single collapse
-propagates. The general conclusion is that a difference-of-advantages estimand
-does not neutralise a weak comparator as cleanly as the cancelling argument
-suggests, and that a leave-one-out sensitivity and a random-init placebo are
-cheap enough that neither should be optional in this kind of study.
-
-Appendix~\ref{app:limits} covers the scope limits: one model in the estimand,
-one encoder whose pretraining barely clears its own random-init control, six
-classes rather than native label sets, same-network provenance in the held-out
-corpus, linear probes, and data handling.
+--- and here it occurred. A leave-one-out sensitivity and a random-init placebo
+are cheap enough that neither should be optional.
 
 \paragraph{What would fix this.}
-Two changes, both cheap, and both already asked for in part by the papers
-surveyed here. Model papers should state pretraining corpora at version
-granularity and expand pooled releases: ``PhysioNet/CinC 2021 v1.0.3'' should be
-written out as the databases it contains, because that is the form a benchmark
-author can act on --- which is what \citet{foundaf} mean by ``clearer
-documentation of pretraining datasets, exclusion criteria, and potential overlap
-with commonly used public benchmarks''. Benchmark papers should go one step
-further than the overlap statement two of these four already make, and report
-in-corpus and out-of-corpus performance in separate columns rather than
-averaging them into one ranking. Neither needs new experiments: the first is a
-sentence, the second is a table any benchmark author can build from
-Table~\ref{tab:map}'s recipe.
-
-% =====================================================================
-% Data statement (ML4H expects one).  Keep short; move detail to appendix.
-% =====================================================================
-\paragraph{Data and ethics statement.}
-All datasets used here are de-identified, openly licensed secondary data; no new
-human-subjects contact occurred and no credentialed access was required.
-PhysioNet/CinC Challenge 2021~v1.0.3 and the canonical PTB-XL release are
-CC~BY~4.0, as is CODE-15\% on Zenodo. MIMIC-IV-ECG enters this paper only as a
-pretraining corpus in the map of Table~\ref{tab:map} and was never downloaded.
-No data left the compute environment, and no third-party API was used on any
-record.
-
+Model papers should expand pooled releases when stating pretraining corpora,
+since that is the form a benchmark author can act on; benchmark papers should
+report in-corpus and out-of-corpus performance in separate columns rather than
+averaging them. Neither needs new experiments; Appendix~\ref{app:limits} covers
+the remaining scope limits.
 \label{bodyend}
 \bibliographystyle{plainnat}
 \bibliography{refs}
@@ -729,6 +579,19 @@ one of the six Challenge sources, so mapping only the plain code would have left
 that source with $35$ LBBB positives instead of $248$, and every other source
 untouched. We map both members of every pair the Challenge declares equivalent.
 
+% MOVED OUT OF THE BODY 2026-09-03 to meet the 4-page Findings limit.
+% The four estimates it draws are all stated in Section 4; appendices are
+% explicitly not penalised, and the alternative was cutting Limitations.
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../results/figures/gaps.pdf}
+\caption{The estimand under both comparators, with patient-level bootstrap 95\%
+intervals; filled markers are the pretrained encoder, open its matched
+random-init placebo. Each arm is read against \emph{its own} placebo, which is
+why the pairs are adjacent. Restricted budgets: Figure~\ref{fig:budget}.}
+\label{fig:gaps}
+\end{figure}
+
 \paragraph{Two comparators, reported side by side.}
 Advantage is measured against a supervised comparator, and which comparator is
 used turns out to matter more than the estimand's definition suggests, so we
@@ -834,7 +697,9 @@ $0.9747$ across the seven datasets against median pairwise dataset-identity
 AUROC $0.9361$ across the 21 dataset pairs; for HuBERT-ECG, $0.9119$ against
 $0.8617$. No cell was non-finite, so all 56 are included. This is a failed
 replication of the EEG result we ported \citep{eegstress}, where identity
-decoded at $1.000$ and the clinical label at $0.528$. We therefore do
+decoded at $1.000$ while the matched three-class clinical task reached $0.527$
+(LaBraM) to $0.568$ (REVE), against $0.734$ for a classical comparator. We
+therefore do
 \emph{not} claim these embeddings carry provenance rather than physiology; on
 our data they carry both, and the clinical label is the better-decoded of the
 two. What the identity arm does support is a narrower point about
