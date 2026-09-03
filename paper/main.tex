@@ -2,35 +2,32 @@
 %  ML4H 2026 -- Findings track (4 pages main text, unlimited refs/appendix)
 %  Deadline 2026-09-10.  Submission is ANONYMOUS.
 %
-%  TEMPLATE SWAP INSTRUCTIONS (no network here, so this file uses plain
-%  `article` as a stand-in).  When the official ML4H 2026 style arrives:
-%    1. Replace the \documentclass line and the geometry/margin settings
-%       below with the template's \documentclass{jmlr} (PMLR-style) preamble.
-%    2. Delete the "STANDALONE PREAMBLE" block (marked below) wholesale --
-%       the template supplies title/author/abstract machinery of its own.
-%    3. Keep everything from \begin{document} onward, plus the macro block
-%       marked "PAPER MACROS -- KEEP", which the template does not provide.
-%    4. The template ships its own bibliography style; drop the
-%       \bibliographystyle line if it conflicts.
-%    5. Anonymous mode: the template has an \editors/\author anonymisation
-%       switch.  Ensure it is ON, and check that no repository URL or
-%       institution name survives in captions or the data statement.
+%  TEMPLATE SWAP DONE 2026-09-03.  The official ML4H 2026 template is the
+%  `jmlr` class with the `wcp` option -- TWO COLUMN, letter paper -- confirmed
+%  from the template PDF at
+%  overleaf.com/latex/templates/machine-learning-for-health-ml4h-2026-template.
+%  Everything below was previously set against single-column `article` with
+%  1in margins, which is a much wider measure, so every page count taken
+%  before this date was measured against the wrong geometry.
+%
+%  The class loads amsmath, amssymb, graphicx, xcolor, natbib, url, hyperref,
+%  algorithm2e and others ITSELF; loading them again clashes on options
+%  (natbib especially).  It raises a hard error on geometry, tabularx, subfig,
+%  amsthm, epsfig and psfig.  Only booktabs is ours to load.
+%
+%  STILL TO CHECK BEFORE SUBMISSION: that no repository URL or institution
+%  name survives in captions or the data statement.
 % =====================================================================
 
-\documentclass[11pt]{article}
+\documentclass[wcp,twocolumn]{jmlr}
 
-% ---------------- STANDALONE PREAMBLE (delete on template swap) -------
-\usepackage[margin=1in]{geometry}
-\usepackage{times}
-% ----------------------------------------------------------------------
-
-\usepackage{amsmath}
+% booktabs is the only package the class does not already provide.
 \usepackage{booktabs}
-\usepackage{graphicx}
-\usepackage{xcolor}
-\usepackage[numbers]{natbib}
-\usepackage{url}
-\usepackage[hidelinks]{hyperref}
+
+\jmlrvolume{}
+\jmlryear{2026}
+\jmlrworkshop{Machine Learning for Health (ML4H) 2026}
+\editors{Under Review for ML4H 2026}
 
 % ---------------- PAPER MACROS -- KEEP ON TEMPLATE SWAP ---------------
 % Every number that is not yet licensed for reporting is wrapped in
@@ -57,10 +54,10 @@
 \newcommand{\cellEval}{$\circ$}       % evaluated on, but NOT pretrained on
 % ----------------------------------------------------------------------
 
-\title{Benchmarking ECG Foundation Models on Their Own Pretraining Data:\\
+\title[Benchmarking ECG Foundation Models on Their Own Pretraining Data]{%
+Benchmarking ECG Foundation Models on Their Own Pretraining Data:\\
 A Contamination Map and What It Costs}
-\author{Anonymous}
-\date{}
+\author{\Name{Anonymous Author(s)}}
 
 % ---------------------------------------------------------------------
 % LENGTH BUDGET (re-measured 2026-08-29, after the R28 reframe, before
@@ -165,9 +162,10 @@ reports a large effect.
 % Target: 3/4 page.  Table 1 + the pooling mechanism + the unstated rate.
 % =====================================================================
 
-\begin{table}[t]
+\begin{table*}[t]
 \centering
 \footnotesize
+\setlength{\tabcolsep}{4.5pt}
 \begin{tabular}{lcccccccc}
 \toprule
 Model & Chapman & CPSC & CPSC-E & Georgia & Ningbo & PTB-XL & MIMIC-IV & CODE-15\% \\
@@ -188,7 +186,7 @@ corpus. Two rows deserve attention. HuBERT-ECG pretrains on every column,
 CODE-15\% included; ECGFounder pretrains on none of them, because its corpus is
 a single private institutional database.}
 \label{tab:map}
-\end{table}
+\end{table*}
 
 Table~\ref{tab:map} audits five ECG foundation models and we probe the two the
 benchmarking wave scores most often. It is bookkeeping; its value is that the
@@ -258,10 +256,10 @@ move together, so this is not a clean A/B of either; we claim only that it is
 stronger. Both are trained per dataset on a patient-disjoint $20\%$ holdout over
 five seeds, and advantage is computed over the intersection of classes scorable
 by both arms. The pre-registered primary estimand is
-\[
-\Delta \;=\; \operatorname{mean}\bigl(\text{advantage} \mid \text{in-corpus}\bigr)
-\;-\; \operatorname{mean}\bigl(\text{advantage} \mid \text{held-out}\bigr),
-\]
+\begin{align*}
+\Delta \;=\;& \operatorname{mean}\bigl(\text{advantage} \mid \text{in-corpus}\bigr)\\
+   -\;& \operatorname{mean}\bigl(\text{advantage} \mid \text{held-out}\bigr),
+\end{align*}
 with $\Delta > 0$ meaning contamination inflates reported gains. Intervals are
 patient-level bootstraps ($b = 2000$) over cached out-of-fold predictions, with
 no refitting. Because $\Delta$ averages over in-corpus datasets a single dataset
@@ -394,7 +392,7 @@ physiology (Appendix~\ref{app:identity}).
 % experiment reports its own result.
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.52\linewidth]{../results/figures/gaps.pdf}
+\includegraphics[width=\linewidth]{../results/figures/gaps.pdf}
 \caption{The estimand under both comparators, with patient-level bootstrap 95\%
 intervals; filled markers are the pretrained encoder, open its matched
 random-init placebo. Each pretrained arm should be read against \emph{its own}
@@ -484,6 +482,7 @@ pretraining corpus in the map of Table~\ref{tab:map} and was never downloaded.
 No data left the compute environment, and no third-party API was used on any
 record.
 
+\label{bodyend}
 \bibliographystyle{plainnat}
 \bibliography{refs}
 
@@ -761,10 +760,10 @@ averaged, so probe and baseline macro-AUROCs are never compared over different
 class sets.
 
 The pre-registered primary estimand is
-\[
-\Delta \;=\; \operatorname{mean}\bigl(\text{advantage} \mid \text{in-corpus}\bigr)
-\;-\; \operatorname{mean}\bigl(\text{advantage} \mid \text{held-out}\bigr),
-\]
+\begin{align*}
+\Delta \;=\;& \operatorname{mean}\bigl(\text{advantage} \mid \text{in-corpus}\bigr)\\
+   -\;& \operatorname{mean}\bigl(\text{advantage} \mid \text{held-out}\bigr),
+\end{align*}
 with $\Delta > 0$ meaning contamination inflates reported gains. Intervals are
 patient-level bootstraps ($b = 2000$) resampling patients over cached
 out-of-fold predictions, with no refitting; replicates in which a class is
@@ -843,7 +842,7 @@ distributional distance, which we develop in Section~\ref{sec:limitations}.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.72\linewidth]{../results/figures/figure2.pdf}
+\includegraphics[width=\linewidth]{../results/figures/figure2.pdf}
 \caption{Dataset identity versus clinical label, same standardisation
 $\rightarrow$ PCA-50 $\rightarrow$ logistic-regression pipeline for both arms,
 one panel per model. The panels are kept separate because each model's AUROCs
@@ -859,7 +858,7 @@ was ported from.}
 
 \begin{figure}[h]
 \centering
-\includegraphics[width=0.52\linewidth]{../results/figures/label_budget.pdf}
+\includegraphics[width=\linewidth]{../results/figures/label_budget.pdf}
 \caption{The estimand at equal per-dataset label budgets, pretrained (filled)
 against its matched random-init placebo (open), with patient-level bootstrap
 95\% intervals. Both arms of the advantage receive the same budget at every
