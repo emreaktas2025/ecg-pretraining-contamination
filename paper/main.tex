@@ -476,13 +476,13 @@ Table~\ref{tab:map}'s recipe.
 % Data statement (ML4H expects one).  Keep short; move detail to appendix.
 % =====================================================================
 \paragraph{Data and ethics statement.}
-All datasets used here are de-identified public or credentialed-access secondary
-data; no new human-subjects contact occurred. PhysioNet/CinC Challenge 2021 and
-MIMIC-IV-ECG were accessed under their PhysioNet terms, CODE-15\% under its
-Zenodo licence. No data left the compute environment, and no third-party API was
-used on any record.
-\needscite{confirm the exact PhysioNet credentialed-access wording and the
-CODE-15\% licence name before submission.}
+All datasets used here are de-identified, openly licensed secondary data; no new
+human-subjects contact occurred and no credentialed access was required.
+PhysioNet/CinC Challenge 2021~v1.0.3 and the canonical PTB-XL release are
+CC~BY~4.0, as is CODE-15\% on Zenodo. MIMIC-IV-ECG enters this paper only as a
+pretraining corpus in the map of Table~\ref{tab:map} and was never downloaded.
+No data left the compute environment, and no third-party API was used on any
+record.
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
@@ -516,7 +516,7 @@ ECG-FM pretrains on PhysioNet/CinC Challenge 2021~v1.0.3 together with
 MIMIC-IV-ECG~v1.0 \citep{mimicivecg}, and says so in its own paper
 \citep{ecgfm}. The Challenge 2021 release is not a dataset in its own right: it
 is a \emph{pool} of eight previously separate databases redistributed under one
-banner \citep{challenge2021}. After ECG-FM's stated exclusion of PTB and
+banner \citep{challenge2021,challenge2021data}. After ECG-FM's stated exclusion of PTB and
 St~Petersburg INCART for inconsistent sampling rates, the six that remain are
 CPSC, CPSC-Extra, PTB-XL, Georgia, Ningbo and Chapman-Shaoxing --- and all six
 are datasets on which this wave scores ECG-FM. \citet{realitycheck} evaluate it
@@ -1060,11 +1060,9 @@ ceiling performance. A protocol that is uniformly pessimistic about foundation
 models is not thereby biased about the difference between two of its own
 columns. We note that frozen-encoder evaluation is itself a published choice
 rather than an idiosyncratic one: \citet{foundaf} evaluate all nine of their
-models as frozen feature extractors.
-\needscite{whether \citet{realitycheck} or \citet{holistic} report linear-probe
-as well as fine-tuned numbers, which would let us anchor absolute performance
-against published values --- the evidence file does not record this either way,
-so verify before claiming it.}
+models as frozen feature extractors, and \citet{realitycheck} report both
+fine-tuned and frozen settings. We do not claim our absolute numbers are
+comparable to either, for the label-set reason above.
 
 \paragraph{Data handling.}
 Nineteen records (three in Georgia, sixteen in Ningbo; 0.02\% of the in-corpus

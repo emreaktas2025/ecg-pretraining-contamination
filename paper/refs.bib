@@ -26,14 +26,22 @@
 % Models under audit
 % ---------------------------------------------------------------------
 
+% Verified 2026-09-03 against the Europe PMC record for PMC12530324
+% (PMID 41113504): title, five-author list, JAMIA Open 8(5), article ooaf122,
+% DOI 10.1093/jamiaopen/ooaf122, first published 2025-10-16.  The PMC HTML
+% itself is behind a reCAPTCHA; the metadata came from the Europe PMC REST API,
+% which is the same record.
 @article{ecgfm,
-  title   = {TODO: verify exact title of the ECG-FM paper},
-  author  = {{TODO: verify full author list (McKeen et al.)}},
+  title   = {{ECG-FM}: an open electrocardiogram foundation model},
+  author  = {McKeen, Kaden and Masood, Sameer and Toma, Augustin and
+             Rubin, Barry and Wang, Bo},
   journal = {JAMIA Open},
+  volume  = {8},
+  number  = {5},
+  pages   = {ooaf122},
   year    = {2025},
-  note    = {PMC12530324. TODO: journal, volume, issue, pages, DOI and year
-             are not yet verified against the primary source.},
-  url     = {https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12530324/}
+  doi     = {10.1093/jamiaopen/ooaf122},
+  url     = {https://doi.org/10.1093/jamiaopen/ooaf122}
 }
 % Primary source for ECG-FM's pretraining corpus (PhysioNet/CinC Challenge
 % 2021 v1.0.3 + MIMIC-IV-ECG v1.0), for the exclusion of PTB and
@@ -41,21 +49,32 @@
 % evaluation being in-corpus with a patient-level split, and for the
 % deliberate hold-out of UHN-ECG.
 
+% Verified 2026-09-03 against the medRxiv API record for
+% 10.1101/2024.11.14.24317328, which lists four versions.  TITLE CHANGED AT v2:
+% v1 (2024-11-18) was "HuBERT-ECG: a self-supervised foundation model ...";
+% from v2 (2025-06-24) onward it is "HuBERT-ECG AS a self-supervised foundation
+% model ...".  We cite v4 (2026-06-01), the version current while this study
+% ran.  A reader searching the v1 title will not find the version we probed,
+% which is why the note carries both.
+% Author given names are recorded as initials by both medRxiv and Semantic
+% Scholar; they are not expanded here because we could not verify them.
+% "Coppola, E." is Edoardo Coppola, confirmed by the checkpoint account id.
+% The full text is served behind a bot challenge and was never retrieved; the
+% abstract reports 9.1M 12-lead ECGs from four countries with no dataset list,
+% so the SSL pretraining composition stays recorded as unstated in Table 1.
 @misc{hubertecg,
-  title        = {TODO: verify exact title of the HuBERT-ECG preprint},
-  author       = {{TODO: verify full author list}},
-  howpublished = {medRxiv preprint},
-  year         = {2025},
-  note         = {TODO: medRxiv DOI and posting date. The full text is served
-                  behind a bot challenge and could not be retrieved
-                  automatically; the abstract reports 9.1M 12-lead ECGs from
-                  four countries, with no dataset list, so the self-supervised
-                  pretraining composition is recorded as unstated in Table 1.
-                  Reachable equally-primary source: the authors' repository,
-                  Edoar-do/HuBERT-ECG, whose reproducibility/ README documents
-                  fine-tuning splits (not the SSL corpus) and names "the
-                  Ribeiro dataset" as part of Cardio-Learning. Checkpoint
-                  probed here: Edoardo-Coppola/hubert-ecg-base.}
+  title        = {{HuBERT-ECG} as a self-supervised foundation model for broad
+                  and scalable cardiac applications},
+  author       = {Coppola, E. and Savardi, M. and Massussi, M. and Adamo, M.
+                  and Metra, M. and Signoroni, A.},
+  howpublished = {medRxiv 2024.11.14.24317328},
+  year         = {2026},
+  doi          = {10.1101/2024.11.14.24317328},
+  note         = {Version 4, posted 2026-06-01; first posted 2024-11-18 under
+                  the title ``{HuBERT-ECG}: a self-supervised foundation model
+                  for broad and scalable cardiac applications''. Checkpoint
+                  probed here: Edoardo-Coppola/hubert-ecg-base.},
+  url          = {https://doi.org/10.1101/2024.11.14.24317328}
 }
 % Checkpoint id corrected 2026-08-29: earlier drafts said Edoardo-BS/
 % hubert-ecg-base, which 307-redirects and was never loaded.  The id above is
@@ -94,8 +113,7 @@
   year         = {2026},
   eprint       = {2509.25095},
   archivePrefix= {arXiv},
-  note         = {arXiv:2509.25095; OpenReview xXRqWpt3Xr. TODO: page numbers
-                  once proceedings pagination is final.},
+  note         = {arXiv:2509.25095; OpenReview xXRqWpt3Xr.},
   url          = {https://arxiv.org/abs/2509.25095}
 }
 % Accepted at ICLR 2026.  Submitted 2025-09-29, updated 2026-03-04; the
@@ -185,17 +203,44 @@
 % Datasets
 % ---------------------------------------------------------------------
 
-@misc{challenge2021,
+% Verified 2026-09-03.  The single entry that used to sit here conflated two
+% citable objects: it carried the CinC proceedings paper's TITLE but the
+% PhysioNet data landing page's URL.  PhysioNet asks for BOTH ("please cite the
+% original publication ... Additionally, when using this resource, please
+% cite"), so they are now two entries and both are cited at the one use site.
+% Proceedings author list from Crossref (14 authors, DOI
+% 10.23919/CinC53138.2021.9662687); data-release author list and DOI
+% (10.13026/34va-7q14) from the v1.0.3 landing page's own BibTeX, which lists
+% eight names and the year 2022 -- neither matches the proceedings paper, and
+% that is the resource's own record, not an error.
+@inproceedings{challenge2021,
   title        = {Will Two Do? Varying Dimensions in Electrocardiography: The
-                  {PhysioNet/Computing} in {Cardiology} Challenge 2021.
-                  TODO: verify exact title and author list},
-  author       = {{TODO: verify full author list}},
+                  {PhysioNet/Computing} in {Cardiology} Challenge 2021},
+  author       = {Reyna, Matthew A. and Sadr, Nadi and Perez Alday, Erick A.
+                  and Gu, Annie and Shah, Amit J. and Robichaux, Chad and
+                  Bahrami Rad, Ali and Elola, Andoni and Seyedi, Salman and
+                  Ansari, Sardar and Ghanbari, Hamid and Li, Qiao and
+                  Sharma, Ashish and Clifford, Gari D.},
+  booktitle    = {2021 Computing in Cardiology (CinC)},
+  pages        = {1--4},
   year         = {2021},
-  note         = {Version 1.0.3. The training release pools eight previously
-                  separate databases; the six relevant to this paper are what
-                  remains after ECG-FM's exclusion of PTB and
+  doi          = {10.23919/CinC53138.2021.9662687}
+}
+
+@misc{challenge2021data,
+  title        = {Will Two Do? Varying Dimensions in Electrocardiography: The
+                  {PhysioNet/Computing} in {Cardiology} Challenge 2021},
+  author       = {Reyna, Matthew and Sadr, Nadi and Gu, Annie and
+                  Perez Alday, Erick A. and Liu, Chengyu and Seyedi, Salman
+                  and Shah, Amit and Clifford, Gari},
+  year         = {2022},
+  publisher    = {PhysioNet},
+  doi          = {10.13026/34va-7q14},
+  note         = {Version 1.0.3, CC BY 4.0. The training release pools eight
+                  previously separate databases; the six relevant to this paper
+                  are what remains after ECG-FM's exclusion of PTB and
                   St Petersburg INCART.},
-  url          = {https://physionet.org/content/challenge-2021/1.0.3/}
+  url          = {https://doi.org/10.13026/34va-7q14}
 }
 % "Eight" is measured, not quoted: data/dx_mapping_scored.csv (tracked in this
 % repo) has eight database columns -- CPSC, CPSC_Extra, StPetersburg, PTB,
@@ -209,16 +254,26 @@
 % TODO: cite the PhysioNet landing page and the CinC proceedings paper
 % (CinC2021-134) as separate entries if the style guide prefers it.
 
+% Verified 2026-09-03 against the Zenodo API record for 4916206: title (lower
+% case "a large scale", as below), ten creators, published 2021-06-09,
+% CC BY 4.0, open access.
+% ONE DEPARTURE FROM THE RECORD, and it is a correction rather than a guess:
+% Zenodo spells the ninth creator "Schon, Thomas B" with an umlaut on the first
+% vowel ("Thomas"), which is a typo for Thomas B. Schoen of Uppsala.  We spell
+% the surname correctly and leave the given name as recorded.
 @misc{code15,
-  title        = {{CODE-15\%}: A Large Scale Annotated Dataset of 12-lead {ECGs}.
-                  TODO: verify exact title and author list},
-  author       = {{TODO: verify full author list (Ribeiro et al.)}},
+  title        = {{CODE-15\%}: a large scale annotated dataset of 12-lead {ECGs}},
+  author       = {Ribeiro, Ant{\^o}nio H. and Paixao, Gabriela M. M. and
+                  Lima, Emilly M. and Horta Ribeiro, Manoel and
+                  Pinto Filho, Marcelo M. and Gomes, Paulo R. and
+                  Oliveira, Derick M. and Meira Jr, Wagner and
+                  Sch{\"o}n, Thomas B. and Ribeiro, Antonio Luiz P.},
   year         = {2021},
   publisher    = {Zenodo},
   doi          = {10.5281/zenodo.4916206},
-  note         = {345,779 exams from 233,770 patients, collected by the
-                  Telehealth Network of Minas Gerais. 6 of 18 shards used here
-                  (120,000 exams / 102,385 patients).},
+  note         = {CC BY 4.0. 345,779 exams from 233,770 patients, collected by
+                  the Telehealth Network of Minas Gerais. 6 of 18 shards used
+                  here (120,000 exams / 102,385 patients).},
   url          = {https://doi.org/10.5281/zenodo.4916206}
 }
 % Exam and patient totals measured directly from the downloaded exams.csv.
@@ -227,26 +282,55 @@
 % in HuBERT-ECG's repository listing; the Limitations section makes this
 % point.  If SaMi-Trop is cited by name there, add an entry for it.
 
+% Verified 2026-09-03 against the v1.0 landing page's own BibTeX: sixteen
+% authors, published 2023-09-15, DOI 10.13026/4nqg-sb35.
+% CORRECTION: this entry said "Credentialed access".  It is not.  The landing
+% page is headed "Database Open Access" with the policy "Anyone can access the
+% files, as long as they conform to the terms of the specified license"
+% (Open Data Commons ODbL v1.0).  The paper's data-and-ethics statement
+% repeated the same error and is fixed in the same commit.  No MIMIC-IV-ECG
+% waveform was ever downloaded for this study -- it appears only in
+% corpora.py's map, as a corpus ECG-FM and MERL pretrained on.
 @misc{mimicivecg,
-  title        = {{MIMIC-IV-ECG}: Diagnostic Electrocardiogram Matched Subset.
-                  TODO: verify exact title and author list},
-  author       = {{TODO: verify full author list}},
+  title        = {{MIMIC-IV-ECG}: Diagnostic Electrocardiogram Matched Subset},
+  author       = {Gow, Brian and Pollard, Tom and Nathanson, Larry A. and
+                  Johnson, Alistair and Moody, Benjamin and
+                  Fernandes, Chrystinne and Greenbaum, Nathaniel and
+                  Waks, Jonathan W. and Eslami, Parastou and
+                  Carbonati, Tanner and Chaudhari, Ashish and
+                  Herbst, Elizabeth and Moukheiber, Dana and
+                  Berkowitz, Seth and Mark, Roger and Horng, Steven},
   year         = {2023},
   publisher    = {PhysioNet},
-  note         = {Version 1.0. Credentialed access. TODO: DOI and version date.},
-  url          = {https://physionet.org/content/mimic-iv-ecg/}
+  doi          = {10.13026/4nqg-sb35},
+  note         = {Version 1.0, open access under ODbL v1.0.},
+  url          = {https://doi.org/10.13026/4nqg-sb35}
 }
 
-@misc{ptbxl,
-  title        = {{PTB-XL}, a Large Publicly Available Electrocardiography
-                  Dataset. TODO: verify exact title and author list},
-  author       = {{TODO: verify full author list (Wagner et al.)}},
+% Verified 2026-09-03 against Crossref (DOI 10.1038/s41597-020-0495-6):
+% seven authors, Scientific Data 7(1), article 154, 2020.  The PhysioNet
+% v1.0.3 release is a separate object (DOI 10.13026/kfzx-aw45, CC BY 4.0,
+% open access); it is named in the note rather than given its own entry
+% because the paper cites this only for the record count, not as a
+% redistribution.
+@article{ptbxl,
+  title        = {{PTB-XL}, a large publicly available electrocardiography
+                  dataset},
+  author       = {Wagner, Patrick and Strodthoff, Nils and
+                  Bousseljot, Ralf-Dieter and Kreiseler, Dieter and
+                  Lunze, Fatima I. and Samek, Wojciech and
+                  Schaeffter, Tobias},
+  journal      = {Scientific Data},
+  volume       = {7},
+  number       = {1},
+  pages        = {154},
   year         = {2020},
+  doi          = {10.1038/s41597-020-0495-6},
   note         = {Cited for the canonical release used to recover patient
-                  identifiers: canonical v1.0.3 ships 21,799 records, while the
+                  identifiers: PhysioNet v1.0.3 ships 21,799 records, while the
                   Challenge 2021 redistribution froze an earlier release of
-                  21,837. TODO: journal (Scientific Data), volume, DOI.},
-  url          = {https://physionet.org/content/ptb-xl/}
+                  21,837.},
+  url          = {https://doi.org/10.1038/s41597-020-0495-6}
 }
 
 @article{ptbxlbench,
@@ -273,9 +357,14 @@
   note         = {ICLR 2024. Pre-trains on Chapman, Ningbo and CODE-15 (188,480 ECGs)}
 }
 
+% Author list added 2026-09-03 from the arXiv API record for 2410.04133; the
+% entry previously had no author field at all and rendered anonymous.
 @misc{ecgfounder,
   title        = {An Electrocardiogram Foundation Model Built on over 10 Million
                   Recordings with External Evaluation across Multiple Domains},
+  author       = {Li, Jun and Aguirre, Aaron and Moura, Junior and Liu, Che and
+                  Zhong, Lanhai and Sun, Chenxi and Clifford, Gari and
+                  Westover, Brandon and Hong, Shenda},
   year         = {2024},
   eprint       = {2410.04133},
   archivePrefix = {arXiv},
@@ -283,9 +372,14 @@
   note         = {Pre-trained on the Harvard-Emory ECG Database (10,771,552 recordings)}
 }
 
+% Author list added 2026-09-03 from the arXiv API record for 2403.06659; the
+% entry previously had no author field at all and rendered anonymous.  PMLR
+% page numbers are omitted rather than guessed.
 @inproceedings{merl,
   title     = {Zero-Shot {ECG} Classification with Multimodal Learning and
                Test-time Clinical Knowledge Enhancement},
+  author    = {Liu, Che and Wan, Zhongwei and Ouyang, Cheng and Shah, Anand
+               and Bai, Wenjia and Arcucci, Rossella},
   booktitle = {Proceedings of the 41st International Conference on Machine Learning},
   series    = {PMLR},
   volume    = {235},

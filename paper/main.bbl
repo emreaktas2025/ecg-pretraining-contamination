@@ -1,15 +1,9 @@
-\begin{thebibliography}{13}
+\begin{thebibliography}{14}
 \providecommand{\natexlab}[1]{#1}
 \providecommand{\url}[1]{\texttt{#1}}
 \expandafter\ifx\csname urlstyle\endcsname\relax
   \providecommand{\doi}[1]{doi: #1}\else
   \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
-
-\bibitem[ecg(2024)]{ecgfounder}
-An electrocardiogram foundation model built on over 10 million recordings with
-  external evaluation across multiple domains, 2024.
-\newblock Pre-trained on the Harvard-Emory ECG Database (10,771,552
-  recordings).
 
 \bibitem[Al-Masud et~al.(2026)Al-Masud, Lopez~Alcaraz, and
   Strodthoff]{realitycheck}
@@ -18,8 +12,7 @@ M~A Al-Masud, Juan~Miguel Lopez~Alcaraz, and Nils Strodthoff.
 \newblock In \emph{International Conference on Learning Representations
   (ICLR)}, 2026.
 \newblock URL \url{https://arxiv.org/abs/2509.25095}.
-\newblock arXiv:2509.25095; OpenReview xXRqWpt3Xr. TODO: page numbers once
-  proceedings pagination is final.
+\newblock arXiv:2509.25095; OpenReview xXRqWpt3Xr.
 
 \bibitem[Filice et~al.(2026)Filice, De~Rose, Bartucci, Calimeri, and
   Perri]{holistic}
@@ -29,11 +22,71 @@ Francesca Filice, Edoardo De~Rose, Simone Bartucci, Francesco Calimeri, and
   models, 2026.
 \newblock URL \url{https://arxiv.org/abs/2601.21830}.
 
+\bibitem[Gow et~al.(2023)Gow, Pollard, Nathanson, Johnson, Moody, Fernandes,
+  Greenbaum, Waks, Eslami, Carbonati, Chaudhari, Herbst, Moukheiber, Berkowitz,
+  Mark, and Horng]{mimicivecg}
+Brian Gow, Tom Pollard, Larry~A. Nathanson, Alistair Johnson, Benjamin Moody,
+  Chrystinne Fernandes, Nathaniel Greenbaum, Jonathan~W. Waks, Parastou Eslami,
+  Tanner Carbonati, Ashish Chaudhari, Elizabeth Herbst, Dana Moukheiber, Seth
+  Berkowitz, Roger Mark, and Steven Horng.
+\newblock {MIMIC-IV-ECG}: Diagnostic electrocardiogram matched subset, 2023.
+\newblock URL \url{https://doi.org/10.13026/4nqg-sb35}.
+\newblock Version 1.0, open access under ODbL v1.0.
+
+\bibitem[Li et~al.(2024)Li, Aguirre, Moura, Liu, Zhong, Sun, Clifford,
+  Westover, and Hong]{ecgfounder}
+Jun Li, Aaron Aguirre, Junior Moura, Che Liu, Lanhai Zhong, Chenxi Sun, Gari
+  Clifford, Brandon Westover, and Shenda Hong.
+\newblock An electrocardiogram foundation model built on over 10 million
+  recordings with external evaluation across multiple domains, 2024.
+\newblock Pre-trained on the Harvard-Emory ECG Database (10,771,552
+  recordings).
+
+\bibitem[McKeen et~al.(2025)McKeen, Masood, Toma, Rubin, and Wang]{ecgfm}
+Kaden McKeen, Sameer Masood, Augustin Toma, Barry Rubin, and Bo~Wang.
+\newblock {ECG-FM}: an open electrocardiogram foundation model.
+\newblock \emph{JAMIA Open}, 8\penalty0 (5):\penalty0 ooaf122, 2025.
+\newblock \doi{10.1093/jamiaopen/ooaf122}.
+\newblock URL \url{https://doi.org/10.1093/jamiaopen/ooaf122}.
+
 \bibitem[Na et~al.(2024)Na, Park, Tae, and Joo]{stmem}
 Yeongyeon Na, Minje Park, Yunwon Tae, and Sunghoon Joo.
 \newblock Guiding masked representation learning to capture spatio-temporal
   relationship of electrocardiogram, 2024.
 \newblock ICLR 2024. Pre-trains on Chapman, Ningbo and CODE-15 (188,480 ECGs).
+
+\bibitem[Reyna et~al.(2022)Reyna, Sadr, Gu, Perez~Alday, Liu, Seyedi, Shah, and
+  Clifford]{challenge2021data}
+Matthew Reyna, Nadi Sadr, Annie Gu, Erick~A. Perez~Alday, Chengyu Liu, Salman
+  Seyedi, Amit Shah, and Gari Clifford.
+\newblock Will two do? varying dimensions in electrocardiography: The
+  {PhysioNet/Computing} in {Cardiology} challenge 2021, 2022.
+\newblock URL \url{https://doi.org/10.13026/34va-7q14}.
+\newblock Version 1.0.3, CC BY 4.0. The training release pools eight previously
+  separate databases; the six relevant to this paper are what remains after
+  ECG-FM's exclusion of PTB and St Petersburg INCART.
+
+\bibitem[Reyna et~al.(2021)Reyna, Sadr, Perez~Alday, Gu, Shah, Robichaux,
+  Bahrami~Rad, Elola, Seyedi, Ansari, Ghanbari, Li, Sharma, and
+  Clifford]{challenge2021}
+Matthew~A. Reyna, Nadi Sadr, Erick~A. Perez~Alday, Annie Gu, Amit~J. Shah, Chad
+  Robichaux, Ali Bahrami~Rad, Andoni Elola, Salman Seyedi, Sardar Ansari, Hamid
+  Ghanbari, Qiao Li, Ashish Sharma, and Gari~D. Clifford.
+\newblock Will two do? varying dimensions in electrocardiography: The
+  {PhysioNet/Computing} in {Cardiology} challenge 2021.
+\newblock In \emph{2021 Computing in Cardiology (CinC)}, pages 1--4, 2021.
+\newblock \doi{10.23919/CinC53138.2021.9662687}.
+
+\bibitem[Ribeiro et~al.(2021)Ribeiro, Paixao, Lima, Horta~Ribeiro, Pinto~Filho,
+  Gomes, Oliveira, Meira~Jr, Sch{\"o}n, and Ribeiro]{code15}
+Ant{\^o}nio~H. Ribeiro, Gabriela M.~M. Paixao, Emilly~M. Lima, Manoel
+  Horta~Ribeiro, Marcelo~M. Pinto~Filho, Paulo~R. Gomes, Derick~M. Oliveira,
+  Wagner Meira~Jr, Thomas~B. Sch{\"o}n, and Antonio Luiz~P. Ribeiro.
+\newblock {CODE-15\%}: a large scale annotated dataset of 12-lead {ECGs}, 2021.
+\newblock URL \url{https://doi.org/10.5281/zenodo.4916206}.
+\newblock CC BY 4.0. 345,779 exams from 233,770 patients, collected by the
+  Telehealth Network of Minas Gerais. 6 of 18 shards used here (120,000 exams /
+  102,385 patients).
 
 \bibitem[Strodthoff et~al.(2021)Strodthoff, Wagner, Schaeffter, and
   Samek]{ptbxlbench}
@@ -55,49 +108,17 @@ Amirhossein Taleshinosrati, Yangyang Wang, Atitaya Phoemsuk, Vahid Abolghasemi,
   fibrillation detection, 2026.
 \newblock URL \url{https://arxiv.org/abs/2608.03597}.
 
-\bibitem[{TODO: verify full author list}(2021)]{challenge2021}
-{TODO: verify full author list}.
-\newblock Will two do? varying dimensions in electrocardiography: The
-  {PhysioNet/Computing} in {Cardiology} challenge 2021. todo: verify exact
-  title and author list, 2021.
-\newblock URL \url{https://physionet.org/content/challenge-2021/1.0.3/}.
-\newblock Version 1.0.3. The training release pools eight previously separate
-  databases; the six relevant to this paper are what remains after ECG-FM's
-  exclusion of PTB and St Petersburg INCART.
-
-\bibitem[{TODO: verify full author list}(2023)]{mimicivecg}
-{TODO: verify full author list}.
-\newblock {MIMIC-IV-ECG}: Diagnostic electrocardiogram matched subset. todo:
-  verify exact title and author list, 2023.
-\newblock URL \url{https://physionet.org/content/mimic-iv-ecg/}.
-\newblock Version 1.0. Credentialed access. TODO: DOI and version date.
-
-\bibitem[{TODO: verify full author list (McKeen et al.)}(2025)]{ecgfm}
-{TODO: verify full author list (McKeen et al.)}.
-\newblock Todo: verify exact title of the ecg-fm paper.
-\newblock \emph{JAMIA Open}, 2025.
-\newblock URL \url{https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12530324/}.
-\newblock PMC12530324. TODO: journal, volume, issue, pages, DOI and year are
-  not yet verified against the primary source.
-
-\bibitem[{TODO: verify full author list (Ribeiro et al.)}(2021)]{code15}
-{TODO: verify full author list (Ribeiro et al.)}.
-\newblock {CODE-15\%}: A large scale annotated dataset of 12-lead {ECGs}. todo:
-  verify exact title and author list, 2021.
-\newblock URL \url{https://doi.org/10.5281/zenodo.4916206}.
-\newblock 345,779 exams from 233,770 patients, collected by the Telehealth
-  Network of Minas Gerais. 6 of 18 shards used here (120,000 exams / 102,385
-  patients).
-
-\bibitem[{TODO: verify full author list (Wagner et al.)}(2020)]{ptbxl}
-{TODO: verify full author list (Wagner et al.)}.
+\bibitem[Wagner et~al.(2020)Wagner, Strodthoff, Bousseljot, Kreiseler, Lunze,
+  Samek, and Schaeffter]{ptbxl}
+Patrick Wagner, Nils Strodthoff, Ralf-Dieter Bousseljot, Dieter Kreiseler,
+  Fatima~I. Lunze, Wojciech Samek, and Tobias Schaeffter.
 \newblock {PTB-XL}, a large publicly available electrocardiography dataset.
-  todo: verify exact title and author list, 2020.
-\newblock URL \url{https://physionet.org/content/ptb-xl/}.
+\newblock \emph{Scientific Data}, 7\penalty0 (1):\penalty0 154, 2020.
+\newblock \doi{10.1038/s41597-020-0495-6}.
+\newblock URL \url{https://doi.org/10.1038/s41597-020-0495-6}.
 \newblock Cited for the canonical release used to recover patient identifiers:
-  canonical v1.0.3 ships 21,799 records, while the Challenge 2021
-  redistribution froze an earlier release of 21,837. TODO: journal (Scientific
-  Data), volume, DOI.
+  PhysioNet v1.0.3 ships 21,799 records, while the Challenge 2021
+  redistribution froze an earlier release of 21,837.
 
 \bibitem[Wan et~al.(2025)Wan, Yu, Mao, Duan, and Ding]{openecg}
 Zhijiang Wan, Qianhao Yu, Jia Mao, Wenfeng Duan, and Cheng Ding.
