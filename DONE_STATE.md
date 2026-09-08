@@ -171,7 +171,7 @@ scripts/              run_probes · run_placebo · run_identity · run_controls 
                       extract_embeddings · make_paper_figures · diagnose_baseline
 scripts/slurm/        staging, embedding, sweeps; every job writes a small status
                       file so monitoring is one `cat`, per CLAUDE.md
-tests/                492 tests, including tests/test_retracted_claims.py
+tests/                512 tests, including tests/test_retracted_claims.py
 paper/                main.tex (jmlr), refs.bib, main.pdf
 results/              e1 map · e2 probes · e3 identity · e4 controls+placebos ·
                       diagnostics · figures
@@ -316,7 +316,7 @@ does not currently pass exactly — see Reconciliation candidates.**
 
 ## 14. Testing and quality control
 
-492 tests `[observed]` (`uv run pytest -q`, 2026-09-08). The suite asserts properties, not
+512 tests `[observed]` (`uv run pytest -q`, 2026-09-08). The suite asserts properties, not
 just outputs — that a count budget is equal across datasets of very different size, that a
 budget a dataset cannot meet is an error rather than a silent cap, that a small budget starves
 the comparator *without* `min_steps`, that the one-cycle schedule uses the realised step
@@ -475,6 +475,8 @@ preprints. The ML4H four-page version stays at tag `ml4h-2026-findings`.
 - [ ] **G6** — arXiv preprint (at G2, not G5)
 - [ ] Placebo self-check reproduces the real estimand exactly, or its tolerance is stated and
       justified — see Reconciliation candidates
+- [ ] A licence chosen for this repository, and the CC BY-NC constraint on reproducing the
+      ST-MEM and HuBERT-ECG arms stated in the paper's code-availability note
 
 ## Reconciliation candidates
 
@@ -502,7 +504,14 @@ wording.** Question for the author: re-run the self-check and diff, or accept a 
 - **`[assumption]`** ST-MEM's `encoder.pth` is fetchable. It is hosted on Google Drive, which
   may require interactive confirmation; `PLAN.md` §10 makes this a gate rather than a
   presumption, and dropping E6 with the reason recorded is the stated fallback.
-- **`[assumption]`** ST-MEM's embedding dimension is 768 (ViT-B), inferred from the
-  architecture name rather than read off a loaded checkpoint.
+- ~~ST-MEM's embedding dimension is 768, inferred from the architecture name~~ —
+  **resolved 2026-09-08**: read directly off the authors' `st_mem_vit_base` factory, which
+  passes `width=768`. Now `[observed]` from source rather than inferred.
+- **Licensing, `[observed]` 2026-09-08 and newly recorded:** ST-MEM **and** HuBERT-ECG are
+  both **CC BY-NC 4.0**; ECG-FM is MIT. Research use is permitted, but neither NC model's
+  source or weights may be vendored into a released repository, which is why the ST-MEM
+  loader imports from a user-supplied clone. This repository has **no licence of its own
+  yet** — an open decision for the author, recorded in `docs/THIRD_PARTY.md` rather than
+  resolved here, because a licence grants rights to other people.
 - **`[assumption]`** The repository name `ml4h-contamination` is kept deliberately; this was
   my inference from the cost of renaming staged cluster paths, not a stated decision.

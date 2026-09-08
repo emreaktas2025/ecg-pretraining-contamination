@@ -52,6 +52,7 @@ for the regression guard.
 """
 import os
 import pathlib
+import sys
 import re
 from dataclasses import dataclass
 
@@ -68,6 +69,33 @@ ECGFM_DEFAULT_CHECKPOINT = (
 # NEVER use mimic_iv_ecg_finetuned.pt here -- it is supervised on MIMIC labels
 # and would contaminate the study differently than the pretrained checkpoint
 # this pipeline requires.
+
+
+# ST-MEM (VUNO Inc., ICLR 2024). Two things about it are load-bearing and are
+# recorded here rather than in a commit message.
+#
+# LICENCE. ST-MEM's code and weights are CC BY-NC 4.0 -- NonCommercial. Academic
+# research use is exactly what that permits, so the science is fine. What is NOT
+# fine is vendoring their source into this repository: this project promises a
+# code release, and copying CC BY-NC code into it would encumber the whole
+# bundle. So the encoder is imported from a SEPARATE clone the user provides via
+# ECGCONTAM_STMEM_REPO, and this repository distributes none of their code.
+# (HuBERT-ECG's checkpoint is CC BY-NC 4.0 too; ECG-FM's is MIT. See
+# docs/THIRD_PARTY.md.)
+#
+# INPUT CONTRACT, read off the authors' own configs rather than guessed
+# (configs/pretrain/st_mem.yaml and configs/downstream/st_mem.yaml):
+# 250 Hz, seq_len 2250 (= 9 s), 12 leads, patch_size 75. Their eval transform is
+# highpass 0.67 / lowpass 40 / standardize over the last two axes, applied to
+# three crops per record.
+STMEM_REPO_ENV = "ECGCONTAM_STMEM_REPO"
+STMEM_CHECKPOINT_ENV = "ECGCONTAM_STMEM_CHECKPOINT"
+STMEM_DEFAULT_CHECKPOINT = (
+    "/scratch/maktas2/ecgcontam/checkpoints/st_mem_vit_base_encoder.pth"
+)
+STMEM_SEQ_LEN = 2250
+STMEM_PATCH_SIZE = 75
+STMEM_NUM_LEADS = 12
 
 
 @dataclass(frozen=True)
@@ -116,6 +144,24 @@ MODELS: dict[str, ModelSpec] = {
                         # nondeterminism (mask) or the wrong-layer/wrong-dim
                         # output (features_only).
                         forward_kwargs=(("mask", False), ("features_only", True))),
+    # NOT YET VERIFIED against real weights -- the checkpoint is Google-Drive
+    # hosted and was unavailable when this was written. Written to the authors'
+    # published contract; PLAN.md gate G1 is what promotes it from written to
+    # working, and until G1 passes no ST-MEM number may be reported.
+    #
+    # seconds=9 because 2250 samples / 250 Hz. embed_dim=768 is READ from their
+    # st_mem_vit_base factory (width=768), not inferred from the name "ViT-B".
+    # flatten_leads=False: forward_encoding indexes leads on their own axis and
+    # would silently mis-embed a flattened input.
+    #
+    # No forward_kwarg and no forward_kwargs: built with num_classes=None, the
+    # model's head is nn.Identity, so forward(series) already returns the
+    # (b, 768) pooled embedding. pool_output passes a 2-D tensor through
+    # unchanged, which is why that path needs no special case -- and
+    # tests/test_registry.py pins it, because "else h" is a silent branch.
+    "st_mem": ModelSpec("st_mem", STMEM_DEFAULT_CHECKPOINT,
+                        native_fs=250, seconds=9, embed_dim=768,
+                        flatten_leads=False),
 }
 
 
@@ -461,7 +507,131 @@ def load_model(spec: ModelSpec, random_init: bool = False, seed: int = 0):
         if random_init:
             model = _reinit_ecg_fm_random_init(model, seed=seed)
         return model.eval()
+    if spec.name == "st_mem":
+        return _load_st_mem(spec, random_init=random_init, seed=seed)
     raise KeyError(spec.name)
+
+
+def _import_st_mem_factory():
+    """Import `st_mem_vit_base` from a SEPARATE ST-MEM clone.
+
+    Not vendored, deliberately: ST-MEM is CC BY-NC 4.0 and this repository is
+    released. See the licence note above STMEM_REPO_ENV.
+
+    The import is awkward for a reason worth stating. ST-MEM's package is a
+    TOP-LEVEL `models`, and `st_mem_vit.py` does `from models.encoder.vit
+    import TransformerBlock`, so the clone root must be on `sys.path` -- there
+    is no way to load it by file path alone. `models` is about as collision-
+    prone a name as exists, so this checks for an already-imported top-level
+    `models` that is NOT theirs and refuses rather than silently binding to
+    whatever got there first. A wrong `TransformerBlock` would load, run, and
+    produce embeddings of the right shape from the wrong model.
+    """
+    repo = os.environ.get(STMEM_REPO_ENV)
+    if not repo:
+        raise ImportError(
+            f"ST-MEM requires a clone of the authors' repository, and "
+            f"{STMEM_REPO_ENV} is not set. It is NOT vendored here on purpose: "
+            f"ST-MEM is CC BY-NC 4.0 and this repository is released, so "
+            f"copying it in would encumber the whole release. Run: "
+            f"`git clone https://github.com/bakqui/ST-MEM && export "
+            f"{STMEM_REPO_ENV}=$PWD/ST-MEM`."
+        )
+    repo_path = pathlib.Path(repo).expanduser()
+    if not (repo_path / "models" / "encoder" / "st_mem_vit.py").is_file():
+        raise FileNotFoundError(
+            f"{STMEM_REPO_ENV}={repo_path} does not look like an ST-MEM "
+            f"checkout: models/encoder/st_mem_vit.py is missing."
+        )
+
+    existing = sys.modules.get("models")
+    if existing is not None:
+        origin = getattr(existing, "__file__", "") or ""
+        if str(repo_path) not in origin:
+            raise ImportError(
+                f"A different top-level `models` package is already imported "
+                f"from {origin!r}. Importing ST-MEM now would either shadow it "
+                f"or bind to it, and binding to it would build a "
+                f"structurally-valid encoder out of the wrong TransformerBlock "
+                f"-- right shape, wrong model, no error. Refusing."
+            )
+
+    if str(repo_path) not in sys.path:
+        sys.path.insert(0, str(repo_path))
+    from models.encoder.st_mem_vit import st_mem_vit_base  # noqa: E402
+    return st_mem_vit_base
+
+
+def _st_mem_state_dict(blob):
+    """Pull a state dict out of whatever the released checkpoint wraps it in.
+
+    The authors distribute `encoder.pth` via Google Drive and the archive's
+    internal shape is not documented, so this accepts the three conventional
+    layouts and REFUSES anything else rather than guessing. Guessing wrong here
+    would load a partial state dict, leave most of the encoder at its random
+    initialisation, and produce a "pretrained" arm that is mostly placebo --
+    the single most damaging failure available to this study.
+    """
+    if not isinstance(blob, dict):
+        raise TypeError(f"unexpected checkpoint object: {type(blob).__name__}")
+    for key in ("model", "state_dict", "encoder"):
+        inner = blob.get(key)
+        if isinstance(inner, dict):
+            return inner
+    if any(isinstance(v, torch.Tensor) for v in blob.values()):
+        return blob
+    raise KeyError(
+        f"could not find a state dict in the ST-MEM checkpoint; top-level "
+        f"keys were {sorted(blob)[:12]}. Refusing to guess."
+    )
+
+
+def _load_st_mem(spec: ModelSpec, *, random_init: bool, seed: int):
+    # Resolve and validate the checkpoint BEFORE constructing anything. Building
+    # a ViT-B and then discovering the weights are missing wastes the
+    # allocation and reports the real problem late, which on a cluster means
+    # hours into a job rather than at submission.
+    checkpoint_path = None
+    if not random_init:
+        checkpoint_path = pathlib.Path(
+            os.environ.get(STMEM_CHECKPOINT_ENV, spec.checkpoint))
+        if not checkpoint_path.is_file():
+            raise FileNotFoundError(
+                f"ST-MEM checkpoint not found at {checkpoint_path}. Set "
+                f"{STMEM_CHECKPOINT_ENV}. Use the ENCODER-ONLY checkpoint, not "
+                f"the full encoder+decoder one: the decoder is the "
+                f"masked-autoencoder reconstruction head and is not part of "
+                f"the representation this study probes."
+            )
+
+    factory = _import_st_mem_factory()
+    if random_init:
+        # Seed BEFORE construction: every parameter here is created by
+        # torch.randn inside __init__, so the seed must be set first for the
+        # control to be reproducible.
+        torch.manual_seed(seed)
+    model = factory(num_leads=STMEM_NUM_LEADS, num_classes=None,
+                    seq_len=STMEM_SEQ_LEN, patch_size=STMEM_PATCH_SIZE)
+    if random_init:
+        return model.eval()
+
+    state = _st_mem_state_dict(
+        torch.load(checkpoint_path, map_location="cpu"))
+    missing, unexpected = model.load_state_dict(state, strict=False)
+    # strict=False so a released checkpoint carrying decoder or head tensors
+    # loads at all -- but a real MISS means encoder weights stayed random, so
+    # that is an error, not a warning. This is the check that would have caught
+    # a silently-half-loaded encoder.
+    real_missing = [k for k in missing if not k.startswith("head.")]
+    if real_missing:
+        raise RuntimeError(
+            f"ST-MEM checkpoint did not populate {len(real_missing)} encoder "
+            f"tensors, e.g. {real_missing[:5]}. Those parameters would stay at "
+            f"their random initialisation, making the 'pretrained' arm partly "
+            f"a placebo. Check that {checkpoint_path} is the encoder-only "
+            f"release for st_mem_vit_base."
+        )
+    return model.eval()
 
 
 def to_model_input(spec: ModelSpec, signals: np.ndarray) -> torch.Tensor:
