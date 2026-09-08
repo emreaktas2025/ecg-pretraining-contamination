@@ -1,269 +1,294 @@
 # Pretraining Contamination in ECG Foundation Models
 
-**Target:** ML4H 2026, **Findings track**, 4 pages + unlimited appendix, non-archival.
-**Deadline:** 2026-09-10, 11:59 PM AoE. **Internal freeze: 2026-09-08.**
-**Plan written:** 2026-08-26. **Days available: 15.**
+**Target:** [TMLR](https://jmlr.org/tmlr/) — rolling submission, archival, no page limit.
+**Deadline:** none. Submission is gated on the work in §6, not on a date.
+**Plan v1 written:** 2026-08-26 (ML4H 2026 Findings, 4 pages, non-archival).
+**Plan v2 written:** 2026-09-08, after the ML4H submission was abandoned.
+
+---
+
+## 0. Why this plan was rewritten
+
+Plan v1 targeted ML4H 2026 Findings: four pages, non-archival, fifteen days. That
+submission was abandoned on 2026-09-08, two days before its deadline. The work it
+produced is complete and correct — a four-page body, zero unfilled markers, 481 passing
+tests — and is preserved at tag `ml4h-2026-findings`.
+
+Losing the deadline changes what the right paper is. The v1 paper reports a
+**pre-registered null** on **one model** with a **held-out arm of size one**, in four
+pages against a hard limit that pushed most of the method into an appendix. That is a
+defensible Findings paper. It is not yet a defensible archival one, because the obvious
+reviewer question — *how would you have detected an effect if there were one?* — has no
+good answer when the held-out arm contains a single dataset.
+
+TMLR is the right home for the paper this can become, and the reason is specific rather
+than a matter of prestige. TMLR's acceptance criteria are *"are the claims made in the
+submission supported by accurate, convincing and clear evidence"* and *"would some
+individuals in TMLR's audience be interested"* — explicitly **not** novelty or
+significance. A rigorously-controlled null is a first-class TMLR outcome and a hard sell
+almost everywhere else. It is archival with a DOI, it has no page limit (so the method
+returns to the body), and it is rolling (so the work sets the schedule).
+
+The cost of that fit is that TMLR will hold the null to a standard of *power*, not just
+correctness. §5 is what buys that.
 
 ---
 
 ## 1. The claim
 
 > The 2026 wave of ECG foundation-model benchmarks evaluates models on datasets those
-> models were pretrained on. We quantify how much of the reported advantage survives
-> when evaluation is restricted to genuinely held-out data, and we show that frozen
-> ECG-FM embeddings linearly encode dataset identity.
+> models were pretrained on. We map the overlap from primary sources, measure how much
+> of the reported advantage over a supervised baseline survives on genuinely held-out
+> data, and show that the measurement is uninterpretable without a random-initialised
+> placebo — which reproduces 97% of the effect the naive estimand reports.
 
-Two findings, one paper:
+Three contributions, in the order they should be read:
 
-- **F1 (contamination map).** A verifiable audit of which public ECG datasets sit inside
-  which foundation model's pretraining corpus, and therefore which published benchmark
-  numbers are in-corpus rather than held-out.
-- **F2 (it matters).** Performance split by in-corpus vs. held-out, plus dataset-identity
-  probes on frozen embeddings, showing the gap is not cosmetic.
+- **C1 (the map).** A verifiable audit of which public ECG datasets sit inside which
+  foundation model's pretraining corpus. Every corpus is disclosed; the overlap is
+  hidden by *pooled naming*, not by silence.
+- **C2 (the measurement).** A pre-registered estimand for what the overlap costs,
+  reported across models, held-out corpora, label budgets, and adaptation regimes.
+- **C3 (the method, and the real contribution).** The random-init placebo. Without it
+  this same pipeline reports Δ = +0.0737 with a CI excluding zero, and that number is an
+  artifact of comparator collapse. **The placebo, not the estimand, is the load-bearing
+  part of a contamination measurement.** C3 is what generalises past ECG.
 
-F1 alone is a short paper. F1 + F2 is the paper.
+## 2. Status as of 2026-09-08
 
-## 2. Why this is defensible and not out of the blue
+Complete, verified, and in the repository:
 
-**The sibling modality already did it.** [Stress-Testing EEG Foundation Models for Clinical
-Decoding: Dataset Identity and Targeted Negative Controls](https://arxiv.org/html/2607.24519v1)
-(2026-07) ran exactly this analysis for EEG and found dataset identity decodable at
-AUROC 1.000 at PCA-50, while the actual clinical target decoded at 0.528. A randomly
-initialized encoder *beat* the pretrained one by 9 pp on cross-population transfer.
+| | Result |
+|---|---|
+| E1 contamination map | 5 models × 8 datasets, every cell read from a primary source. Non-disclosure rate **zero** |
+| E2 primary estimand | Δ = **+0.0066** [+0.0010, +0.0129] under `xresnet1d101`/strong |
+| E4 matched placebo | Δ_placebo = **+0.0056** [−0.0015, +0.0128]; difference **+0.0010** |
+| E2 under the weak comparator | Δ = **+0.0737** [+0.0681, +0.0799] — an artifact; the placebo reproduces **97%** of it |
+| E3 identity probes | Diagnosis decodes *better* than dataset identity (0.9747 vs 0.9361 for ECG-FM) — a **failed** replication of the EEG result, reported as such |
+| E5 equal label budgets | 100/300/1000 patients/dataset; Δ − Δ_placebo flat at −0.091, −0.088, −0.081, never positive |
+| Engineering | 481 tests; paper builds clean; retraction guard (`tests/test_retracted_claims.py`) |
 
-We are porting a published, reviewer-legible protocol to a modality where nobody has run
-it — and where the dataset ecosystem is *more* entangled than EEG's, because of PhysioNet
-Challenge pooling. That framing is the paper's shield: it is not a novel method we are
-asking reviewers to trust, it is a known method applied where it was needed and skipped.
-
-**The benchmark wave skipped it.** Four ECG-FM benchmark papers in the last twelve months
-— [OpenECG](https://arxiv.org/pdf/2503.00711), [Reality Check](https://arxiv.org/html/2509.25095v1),
-[Holistic Benchmark](https://arxiv.org/html/2601.21830v1) (2026-01),
-[FOUND-AF](https://arxiv.org/html/2608.03597v1) (2026-08) — and none audit
-pretraining/evaluation overlap. The lane is crowded on *accuracy* and empty on *validity*.
+**The pre-registered null held, and it held under stress.** What it does not yet have is
+power: one model, one held-out dataset, one adaptation regime.
 
 ## 3. Established facts
 
-**Confirmed from primary sources (2026-08-26):**
+Every row verified against a primary source. Corrected rows are marked; the errors are
+kept visible rather than quietly overwritten.
 
 | Fact | Source |
 |---|---|
-| ECG-FM pretrains on 1,405,625 samples from **PhysioNet 2021 v1.0.3 + MIMIC-IV-ECG v1.0** | [ECG-FM paper](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12530324/) |
-| PhysioNet 2021 v1.0.3 **is** CPSC, CPSC-Extra, PTB-XL, Georgia, Ningbo, Chapman (PTB and INCART excluded for sampling rate) | ECG-FM paper, [Challenge 2021](https://physionet.org/content/challenge-2021/1.0.3/sources/) |
-| ECG-FM evaluates on MIMIC-IV-ECG — **which is in its own pretraining set** — split by patient only | ECG-FM paper |
-| ECG-FM excluded UHN-ECG from pretraining deliberately, and says so | ECG-FM paper |
-| PhysioNet 2021 totals 131,149 annotated recordings across nine databases | [CinC2021-134](https://www.physionet.org/files/challenge-2021/1.0.2/papers/CinC2021-134.pdf) |
+| ECG-FM pretrains on 1,405,625 samples from **PhysioNet 2021 v1.0.3 + MIMIC-IV-ECG v1.0** | [ECG-FM, JAMIA Open 8(5):ooaf122](https://doi.org/10.1093/jamiaopen/ooaf122) |
+| PhysioNet 2021 v1.0.3 pools **eight** databases; ECG-FM excludes PTB and St Petersburg INCART for sampling rate, leaving six | [Challenge 2021 v1.0.3](https://doi.org/10.13026/34va-7q14); `data/dx_mapping_scored.csv` |
+| ECG-FM evaluates on MIMIC-IV-ECG — **inside its own pretraining set** — split by patient only | ECG-FM paper |
+| ECG-FM deliberately held out UHN-ECG, and says so | ECG-FM paper |
+| HuBERT-ECG states its corpus outright; checkpoint is `Edoardo-Coppola/hubert-ecg-base` | [medRxiv 2024.11.14.24317328 v4](https://doi.org/10.1101/2024.11.14.24317328) |
+| ST-MEM pretrains on Chapman + Ningbo + CODE-15 (188,480 ECGs); PTB-XL and CPSC2018 are **evaluation only** | [ST-MEM, ICLR 2024](https://arxiv.org/abs/2402.09450) |
+| ST-MEM input contract: **250 Hz, 2250 samples (9 s), 12-lead, patch 75**; highpass 0.67, lowpass 40, standardize; eval over 3 crops | [`configs/{pretrain,downstream}/st_mem.yaml`](https://github.com/bakqui/ST-MEM) |
+| MERL pretrains on MIMIC-IV-ECG waveform–report pairs and nothing else | [MERL, ICML 2024](https://arxiv.org/abs/2403.06659) |
+| ECGFounder pretrains on the private Harvard-Emory database (10,771,552 recordings) | [arXiv 2410.04133](https://arxiv.org/abs/2410.04133) |
+| CODE-15%: 345,779 exams / 233,770 patients, TNMG Brazil, 400 Hz, CC BY 4.0 | [Zenodo 4916206](https://doi.org/10.5281/zenodo.4916206) |
+| EEG precedent: identity decodes at 1.000; matched clinical task **0.527 (LaBraM) to 0.568 (REVE)** against 0.734 for a classical comparator | [Zare 2026, arXiv 2607.24519 v3](https://arxiv.org/abs/2607.24519) |
 
-**The consequence, stated plainly:** PTB-XL, CPSC, Chapman, and Georgia are the standard
-ECG-FM evaluation benchmarks. All four are inside ECG-FM's pretraining corpus. ECG-FM is
-not being sloppy — its paper is transparent about this and it deliberately held out UHN.
-The failure is downstream, in benchmark papers that compare models on PTB-XL without
-accounting for who pretrained on PTB-XL.
-
-**To verify in E1 (do not assert until checked):**
-
-- HuBERT-ECG's pretraining composition. Reported as 9.1M ECGs / 164 conditions; the
-  medRxiv full text 403s to automated fetch, so pull the PDF manually. Expect substantial
-  public-pool overlap but **do not claim it before reading the dataset table.**
-- ECGFounder, ST-MEM (188,480 ECGs), MERL (MIMIC-IV-ECG waveform+report) corpora.
-- Which specific model/benchmark pairs in the four benchmark papers are in-corpus.
-
-## 3.1 The held-out set — the design decision E2 depends on
-
-E2 is undefined unless a genuinely held-out dataset exists. If every public ECG corpus is
-inside PhysioNet 2021, there is no "out" column and the primary estimand cannot be formed.
-
-**Resolution: CODE-15%.** 345,779 exams from 233,770 patients, collected by the Telehealth
-Network of Minas Gerais across 800+ Brazilian municipalities, 2010–2016, 400 Hz, with
-143,328 exams providing clean 10-second segments. Openly available on
-[Zenodo](https://doi.org/10.5281/zenodo.4916206). It is **not** among PhysioNet 2021's nine
-databases, whose sources are Chinese (CPSC, Ningbo, Chapman), German (PTB-XL), and American
-(Georgia).
-
-This also buys a second axis: CODE-15% is a different continent, a different care setting
-(telehealth screening, not hospital), and a different decade mix. If the held-out drop is
-large, distributional distance is a competing explanation for contamination and we must say
-so. E3's identity probes are what separate the two, which is why E3 is not optional.
-
-**Verification required in E1:** confirm CODE/CODE-15% appears in no surveyed model's
-pretraining corpus. If any model pretrained on it, that model is excluded from E2 rather
-than the design being changed.
-
-## 3.2 Common label space
-
-Datasets do not share a label vocabulary: Challenge sources are SNOMED-CT coded, PTB-XL
-ships diagnostic superclasses, CODE-15% ships six abnormality flags.
-
-**Resolution: the six CODE-15% classes**, since they are the binding constraint and all six
-appear in the Challenge scored set — 1dAVb, RBBB, LBBB, SB, AF, ST. Every dataset is mapped
-into this six-label multi-label space via SNOMED-CT. Records with no positive label are
-retained as all-negative; they are not dropped.
-
-Consequence to state in the paper: we measure contamination on six common rhythm and
-conduction classes, not on each benchmark's full native label set. This narrows scope and
-must appear in Limitations. It also makes every number comparable across six datasets,
-which the full-label alternative does not.
+**Corrections carried from v1.**
+<!-- retracted-ok(5): the next five lines name the retracted claims on purpose; deleting them would hide the corrections rather than make them -->
+v1 asserted PhysioNet 2021 pools *nine* databases totalling *131,149* recordings (v1.0.2
+proceedings figure, never verified against the v1.0.3 tree we staged), gave HuBERT-ECG's
+checkpoint as `Edoardo-BS/...` (a 307 redirect that was never loaded), and quoted the EEG
+clinical figure as *0.528* (which appears nowhere in that paper). Each is now guarded by
+`tests/test_retracted_claims.py`.
 
 ## 4. Research questions
 
 - **RQ1.** For each (model, benchmark) pair in the recent ECG-FM benchmarking literature,
-  is the benchmark inside the model's stated pretraining corpus?
-- **RQ2.** Does the reported advantage over a supervised baseline shrink on held-out
-  datasets relative to in-corpus ones?
-- **RQ3.** Do frozen embeddings linearly encode *dataset identity*, and does that
-  decodability exceed decodability of the clinical label?
+  is the benchmark inside the model's stated pretraining corpus? *(Answered: C1.)*
+- **RQ2.** Does the advantage over a supervised baseline shrink on held-out datasets
+  relative to in-corpus ones — **beyond what a random-initialised encoder shows**?
+  *(Answered for ECG-FM: no. §5 asks it with power.)*
+- **RQ3.** Do frozen embeddings linearly encode dataset identity more strongly than the
+  clinical label? *(Answered: no, for both encoders. A failed replication, reported.)*
+- **RQ4 (new).** Does the null survive when the held-out arm contains more than one
+  dataset, when a second model is measured, and when the model is **fine-tuned** rather
+  than probed — which is how the benchmarks under audit actually use these models?
 
-RQ1 is bookkeeping and cannot fail. RQ2 and RQ3 are the empirical risk.
+RQ4 is the archival paper's centre of gravity. RQ1–RQ3 are done.
 
-## 5. Experiments
+## 5. Experiments still to run
 
-### E1 — Contamination map *(no compute; 2 days)*
-Read the dataset section of every model paper and every benchmark paper. Build one table:
-rows = models, columns = public ECG datasets, cells ∈ {pretrained-on, evaluated-on, both,
-neither, unstated}. **"Unstated" is a finding, not a gap** — report the rate of
-non-disclosure as a transparency result.
+Ordered by (value to the null's credibility) ÷ (cost). Each carries its own
+pre-registration, written and committed **before** the run — see §6.
 
-*Output:* Table 1. This is the paper's spine and it exists before any GPU runs.
+### E6 — ST-MEM: a second model with a two-dataset held-out arm *(H100; ~2 days)*
 
-### E2 — Held-out vs. in-corpus performance *(H100; 3 days)*
-Frozen-embedding linear probes for each model on each dataset, in the §3.2 six-class space.
-Compare against a supervised baseline trained per-dataset. Partition results
-by the E1 map.
+The highest-leverage experiment in this plan, and it needs **no new data**.
+`src/ecgcontam/corpora.py` already records ST-MEM as pretrained on Chapman + Ningbo (+
+CODE-15) and **verified absent** from CPSC-Extra and Georgia. Both are staged.
 
-**Baseline (amended 2026-08-29, R27).** The baseline is `SmallResNet1d`, a small,
-deliberately ordinary CNN — NOT `xresnet1d101` as an earlier draft of this section said.
-Task 8 specified an ordinary, untuned reference on purpose: its job is to be plain and
-reproducible, and section 7's objection table already committed to reporting it per
-dataset so readers can compare against published numbers. The estimand is a DIFFERENCE
-of advantages, so a uniformly weaker baseline largely cancels between the arms — but the
-paper must describe what actually ran, and reviewers will ask.
+So ST-MEM has a fully-formed estimand today: in-corpus = {Chapman, Ningbo}, **held-out =
+{CPSC-Extra, Georgia}** — an arm of size two, which is what the bootstrap needs to
+capture between-dataset variability at all. It simultaneously answers *"one model"* and
+*"one held-out dataset"*, the two objections a reviewer reaches for first.
 
-**Models (checkpoints confirmed available 2026-08-26):**
+Work: vendor the ST-MEM encoder (`st_mem_vit_base`), fetch `encoder.pth` (Google Drive —
+manual, one-time), add a `ModelSpec` with the §3 contract, extract embeddings, run probes
++ matched placebo. The existing `ModelSpec` already carries `native_fs`/`seconds`/
+`forward_kwarg(s)` generically, so no pipeline special-casing is required.
 
-| Model | Checkpoint | Pretraining corpus | Native fs |
-|---|---|---|---|
-| ECG-FM (90.9M, wav2vec2.0) | [`wanglab/ecg-fm`](https://huggingface.co/wanglab/ecg-fm) | PhysioNet 2021 v1.0.3 + MIMIC-IV-ECG v1.0 | 500 Hz |
-| HuBERT-ECG base | [`Edoardo-BS/hubert-ecg-base`](https://huggingface.co/Edoardo-BS/hubert-ecg-base) | 9.1M ECGs — **composition to verify in E1** | 100 Hz |
+*Risk:* the checkpoint is Google-Drive-hosted and may need interactive confirmation. If it
+cannot be fetched, E6 is dropped and said so — not substituted with a guess.
 
-Additional models are added only if their checkpoint loads and their corpus is documented.
-A model whose corpus cannot be verified is reported in Table 1 as `unstated` and excluded
-from E2 — it is never guessed at.
+### E7 — PTB and INCART as additional held-out corpora for ECG-FM *(H100; ~1 day)*
 
-**Datasets:** in-corpus = PTB-XL, CPSC, CPSC-Extra, Chapman, Ningbo, Georgia.
-Held-out = CODE-15%. MIMIC-IV-ECG is in-corpus for ECG-FM and *possibly* held-out for
-HuBERT-ECG; if E1 confirms that asymmetry it becomes a second contrast at no extra cost.
+ECG-FM's own paper says it dropped PTB and St Petersburg INCART for inconsistent sampling
+rates. That makes them **verified absent** — and they ship inside the Challenge 2021
+v1.0.3 release already downloaded. Staging them takes ECG-FM's held-out arm from one
+dataset to three.
 
-*Primary estimand, pre-registered:* mean advantage over baseline on in-corpus datasets
-minus mean advantage on held-out datasets. Positive = contamination inflates reported gains.
+*Gate, to run before committing:* both are small (PTB ~290 patients, INCART ~32) and the
+six-class SNOMED overlap must be checked first. If a class has too few positives to score,
+that dataset enters with fewer scorable classes under the existing like-for-like rule, or
+is dropped with the reason recorded. **Small is not a problem to hide with a wide CI; it
+is a reason to say the arm is small.** Their value is that they are differently-shaped
+from CODE-15% — clinical and Holter rather than Brazilian telehealth — which is what
+separates corpus membership from distributional distance.
 
-*Output:* Figure 1.
+### E8 — Fine-tuning arm *(H100; ~4 days, the expensive one)*
 
-### E3 — Dataset-identity probes *(H100 + interactive; 2 days)*
-Port the EEG protocol directly:
-1. Linear probe to separate dataset pairs from frozen embeddings; **PCA-50** before probing.
-2. Compare against decodability of the clinical label under the *same* pipeline.
-3. Report both as AUROC on the same axes.
+The deepest open objection. We probe; the benchmarks under audit mostly **fine-tune**. A
+contamination effect could live in the fine-tuning regime and be invisible to a frozen
+probe, which would mean the estimand answers a question adjacent to the one the field
+asks. Reality Check reports both regimes, so the comparison is legible to reviewers.
 
-*Output:* Figure 2. The headline number is `AUROC(dataset identity)` vs.
-`AUROC(diagnosis)` for the same embeddings.
+Run the primary estimand a second time with the encoder fine-tuned end-to-end, same
+partition, same placebo (a fine-tuned random-init encoder is still a valid control), same
+bootstrap. This is the arm that lets the paper claim the null is about *pretraining
+contamination* rather than about *linear probes*.
 
-### E4 — Negative controls *(cheap; 1 day)*
-Non-negotiable; the EEG paper's credibility rests on these and so does ours:
-- **Random-init encoder.** Same architecture, untrained weights. If it matches pretrained,
-  pretraining is not what is being measured.
-- **Label permutation.** Probes must collapse to chance.
-- **Patient-level aggregation.** Aggregate predictions per patient, not per record.
-  *(Records-per-patient inflates any record-level split; MIMIC-IV-ECG's median is 2 with a
-  long tail. Split by patient everywhere, including inside probe cross-validation.)*
+### E9 — Recipe-only comparator *(H100; ~half a day)*
 
-*Output:* Appendix table. One line in the main text.
+The strong comparator changes architecture **and** recipe together, and the paper admits
+it. One run of `SmallResNet1d` under the strong recipe separates them. Cheap, and it
+directly supports C3: it says *which half* of the comparator killed the +0.0737.
+
+### E10 — Near-duplicate detection inside PhysioNet 2021 *(CPU, `preempt`; ~2 days)*
+
+The map is at dataset granularity. Record-level near-duplication — the same patient or
+tracing redistributed across pooled sources — is unmeasured, and would upgrade C1 from
+*documented* overlap to *measured* overlap. CPU-heavy, resumable, checkpointed.
+
+### E11 — Matched-shift control *(no new compute)*
+
+Strengthens the distribution-shift limitation. Current evidence is 6 cross-arm pairs
+against 15 within-arm. Reuse the existing identity embeddings to find in-corpus pairs
+whose distributional distance matches the in-corpus↔CODE-15% distance, and show the
+advantage gap does not appear there. Analysis-only.
 
 ## 6. Pre-registration
 
-Committed before any E2/E3 number is looked at:
+**v1 commitments, honoured, unchanged:** Δ is the single primary estimand; every other
+comparison is descriptive with no p-values; the partition is fixed by the map before
+probes run; all splits patient-disjoint; bootstrap at the patient level, b = 2,000; an
+interval covering zero is reported as the finding and never re-cut.
 
-- Primary estimand is E2's in-corpus-minus-held-out advantage gap. Everything else is
-  secondary or descriptive.
-- Held-out set is fixed by the E1 map **before** running E2. No moving a dataset between
-  columns after seeing results.
-- All splits are patient-disjoint. Probe CV is grouped by patient.
-- Bootstrap CIs at the patient level, b = 2,000.
-- **Pre-committed null result:** if the E2 gap CI covers zero, the paper reports that as
-  the finding and leads with E1 + E3. It does not get re-cut into a different estimand.
+**Amendments for v2, and the honesty problem they create.** E6–E11 are being specified
+*after* v1's results were seen. That is not a pre-registration in the strict sense and the
+paper must not pretend otherwise. The rules:
 
-Write this section into the submission itself. Findings reviewers reward it and it costs
-about 80 words.
+1. Each new arm gets its estimand, its placebo, and its exclusion rules written into this
+   file **and committed** before the run that produces its numbers. Git history is the
+   evidence, which is why they go here and not in a notebook.
+2. The paper reports **v1's estimand as pre-registered** and **E6–E11 as confirmatory
+   extensions specified after v1**, in those words. A reader must be able to tell which
+   is which without asking.
+3. No new arm may replace the primary estimand. If E6 or E8 contradicts v1, the paper
+   reports the contradiction — it does not promote the new arm to headline.
+4. Every real arm ships with a matched placebo at identical settings. A real arm read
+   without its own control is the exact error C3 exists to name.
 
-## 7. Paper shape (4 pages)
+**Pre-committed for E6:** ST-MEM's estimand is in-corpus {chapman, ningbo} minus held-out
+{cpsc_extra, georgia}, over the classes scorable in all four. If ST-MEM's embeddings fail
+the permutation control, no ST-MEM number is reported.
+
+**Pre-committed for E8:** the fine-tuned arm's comparator is the same `xresnet1d101`/
+strong recipe at the same budget. If fine-tuning changes the estimand's sign relative to
+the probe arm, that is the finding and it leads.
+
+## 7. Paper shape (TMLR — no page limit)
+
+The four-page ML4H body was 38% shorter than the material warranted; the cut is recorded
+in commit `9330f05` and reverses cleanly.
 
 | | |
 |---|---|
-| §1 Intro | The benchmark wave, and the question it skipped. ½ page |
-| §2 The map | Table 1 + the PhysioNet-2021 pooling mechanism. ¾ page |
-| §3 Method | Probes, controls, splits. Short — cite the EEG protocol. ½ page |
-| §4 Results | Figure 1, Figure 2, controls in one line. 1½ pages |
-| §5 Limitations & what to do | Reporting standard: state your pretraining corpora; report in/out-of-corpus separately. ¾ page |
+| §1 Intro | The benchmark wave and the question it skipped |
+| §2 The map | Table 1, the pooling mechanism, per-cell sourcing **back in the body** |
+| §3 Method | Probes, comparators, the placebo, controls — **restored from the appendix** |
+| §4 Results | Primary estimand, the comparator artifact, budgets, ST-MEM, fine-tuning |
+| §5 The placebo as method | C3 promoted to its own section. This is what generalises |
+| §6 Limitations | All of them, at full length |
+| §7 What to do | The reporting standard |
 
-Three exhibits maximum. Everything else goes to the appendix, which is unlimited.
+Figures return to the body: `gaps.pdf`, `label_budget.pdf`, `ceiling.pdf`, `identity`.
 
-## 8. Schedule
+## 8. Milestones
 
-| Dates | Work | Gate |
-|---|---|---|
-| Aug 26–28 | E1 contamination map; pull all model papers | **Table 1 exists.** If overlap is negligible, stop and re-plan — this is the kill gate |
-| Aug 28–29 | Data staging, env setup, model checkpoints | Embeddings extract for one model end-to-end |
-| Aug 30–Sep 1 | E2 probes + baselines | Figure 1 draft |
-| Sep 1–2 | E3 identity probes | Figure 2 draft |
-| Sep 2–3 | E4 controls | Controls pass, or the result is withdrawn |
-| Sep 3–6 | Write full draft | Complete 4 pages, not a skeleton |
-| Sep 6–8 | Revise, appendix, anonymize, LaTeX template | **Internal freeze Sep 8** |
-| Sep 9–10 | Buffer, OpenReview submission | Submitted with a day to spare |
+No dates — TMLR is rolling. Gates, in order:
 
-**The Aug 28 gate is real.** If E1 shows the overlap is small or the corpora are too
-under-documented to map, that is a two-day loss, not a fifteen-day one. Do not proceed to
-E2 on the assumption the map will look how we expect.
+| Gate | Meaning |
+|---|---|
+| **G1** ST-MEM loads and passes the permutation control | E6 is real; if it fails, E6 is dropped and said so |
+| **G2** E6 + E7 land with matched placebos | The held-out arm is ≥ 2 datasets for ≥ 2 models. **This is the minimum bar for submission** |
+| **G3** E9 lands | The comparator claim is de-confounded |
+| **G4** E8 lands | The null covers the regime the field actually uses |
+| **G5** Paper restructured, all figures in body, appendix trimmed to true supplement | Draft complete |
+| **G6** arXiv preprint | Priority established — do this at G2, not G5 |
+
+**G2 is the submission bar.** G3–G4 strengthen it; G1 may remove E6 entirely. Submitting
+at G2 with E8 named as future work is acceptable; submitting before G2 is not, because
+the null would have no more power than the version already abandoned.
 
 ## 9. Compute
 
-Fits comfortably in the CIRC envelope; nothing here is close to the caps.
+Unchanged envelope, unchanged rules — see `CLAUDE.md`, which is binding.
 
-- **Embedding extraction + baselines:** `h100` QOS, `node=1` (the only cap), 5-day wall.
-  Frozen forward passes over ~200k ECGs is hours, not days. Run models as an array.
-- **Probes, PCA, bootstrap:** `interactive`, 24 cores / 128 GB / 12 h. This is the binding
-  constraint but probes are cheap. **Do not request 32 cores on interactive** — it parks as
-  `QOSMaxCpuPerUserLimit` with no error.
-- **Near-duplicate detection**, if E1 warrants it: CPU-heavy and resumable, so `preempt`
-  (uncapped, ~50 nodes, 2-day wall) rather than `standard`. Checkpoint it.
-- **Stage all data to `/scratch`, never `$HOME`.** Home is over soft quota on a 5-day
-  clock; scratch has ~985 GB free.
+- **Embeddings + baselines + fine-tuning:** `h100` QOS, `node=1` cap, 5-day wall. E8 is
+  the only arm that approaches the wall; check its projected time against
+  `label_budget_sweep.sh`'s lesson — that sweep was priced at 5× under because only the
+  *training* set shrinks while inference and bootstraps do not.
+- **Probes, PCA, bootstrap:** `interactive`, ≤ 24 cores (32 parks as `QOSMaxCpuPerUserLimit`).
+- **E10 near-duplicate scan:** `preempt`, checkpointed and resumable.
+- **Stage to `/scratch`, never `$HOME`.**
+- **Every arm writes a small status file** so monitoring is one `cat`, not a `grep` across
+  growing logs.
 
 ## 10. Risks
 
 | Risk | Mitigation |
 |---|---|
-| E1 shows little overlap | Aug 28 kill gate. Fall back to the reproducibility study |
-| Pretraining corpora under-documented | Non-disclosure rate becomes a reported transparency finding |
-| E2 gap CI covers zero | Pre-committed: report the null, lead with E1 + E3 |
-| Checkpoints unavailable or won't load | Check availability on **day 1**, before anything else. Drop models rather than slip |
-| Scooped between now and Sep 10 | Findings is non-archival with no exclusivity, so a preprint on submission day costs nothing. Low risk over 15 days |
-| Reviewers read it as an attack on ECG-FM | It is not — ECG-FM disclosed its corpus and held out UHN. Say so explicitly in §1. The finding is about downstream benchmark practice |
+| ST-MEM checkpoint unfetchable (Google Drive) | G1 is a gate, checked first. Drop E6 and say so rather than substitute |
+| PTB/INCART too small or too few scorable classes | E7's gate runs before staging. A small arm is reported as small |
+| E8 shows contamination where the probe arm showed none | **This is a result, not a failure.** It would mean the estimand is regime-dependent, which is publishable and is why E8 is run |
+| Reviewers read the null as uninformative | Power is the answer: ≥2 models, ≥2 held-out datasets, 4 label budgets, 2 regimes. That is what G2–G4 buy |
+| Post-hoc specification of E6–E11 read as p-hacking | §6's rules, and git history as the evidence. Report v1 as pre-registered and v2 as confirmatory, explicitly |
+| Scooped during a rolling review | G6: preprint at G2, not at submission |
+| Reviewers read it as an attack on ECG-FM | It is not. ECG-FM disclosed its corpus and held out UHN. Say so in §1, as v1 did |
 
 ## 11. Out of scope
 
-Named so they don't creep in:
-
-- Pretraining any model.
+- Pretraining any model from scratch.
 - Proposing a new architecture or a decontaminated foundation model.
 - A new benchmark suite.
 - Anything requiring URMC or institutional data.
 - Any claim about a model whose pretraining corpus we could not verify from its paper.
+- **MERL and ECGFounder estimands.** MERL's only in-corpus dataset is MIMIC-IV-ECG (90 GB,
+  never downloaded); ECGFounder has no in-corpus column at all. Both stay in the map as
+  Table 1 rows; neither gets an estimand. Named here so it does not creep in.
 
 ## 12. Logistics
 
-- **Reciprocal reviewer:** one author must register to review ≥3 papers at submission, or
-  risk desk rejection. Settle who, this week.
-- ML4H 2026 LaTeX template ([Overleaf](https://www.overleaf.com/latex/templates/machine-learning-for-health-ml4h-2026-template/sqgwhtyswgcy)),
-  anonymized. Submission via OpenReview.
-- Declare track (Findings), general area — **Models and Methods** — and subject areas.
-- Findings is non-archival: arXiv preprint is permitted after acceptance and concurrent
-  submission is allowed, so this does not burn a later archival venue.
+- **TMLR:** submit via OpenReview. No anonymity requirement conflict with arXiv — TMLR
+  is single-blind for the author and permits preprints, so G6 costs nothing.
+- **Action editor** is assigned; expect a first decision in ~2 months of rolling review.
+- The ML4H four-page version is preserved at tag `ml4h-2026-findings`. It is not deleted;
+  it is the record of what was submittable on 2026-09-08.
+- **Reciprocal reviewing** no longer applies (that was an ML4H requirement).

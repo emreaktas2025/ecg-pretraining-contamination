@@ -60,7 +60,43 @@ class Retraction:
     says "an earlier draft reported a 50% non-disclosure rate; that was our
     error"; deleting that sentence would hide the correction rather than make
     it.
+
+    Prefer the LINE-level marker below to a whole-file exemption. Exempting a
+    file is blunt: PLAN.md both states current facts and records superseded
+    ones, so exempting it for +0.0581 would stop guarding the half that
+    matters.
     """
+
+
+# `retracted-ok: <reason>` exempts the line it appears on. `retracted-ok(N):
+# <reason>` also exempts the next N lines, for prose that names an error across
+# a paragraph. The count is EXPLICIT on purpose: an open-ended block marker
+# would quietly swallow whatever was appended after it, which is exactly how
+# the five original retractions survived. The reason is required -- an
+# unexplained exemption is a retracted claim wearing a badge.
+#
+# Written as a comment in whatever the host format is: <!-- ... --> in
+# Markdown, % in LaTeX, # in Python.
+LINE_EXEMPTION_RE = re.compile(
+    r"retracted-ok(?:\((?P<span>\d{1,2})\))?:\s*(?P<reason>[^\n]{12,})")
+MAX_EXEMPTION_SPAN = 12
+
+
+def _exempt_lines(lines: list[str]) -> set[int]:
+    """0-indexed line numbers exempted by a marker."""
+    exempt: set[int] = set()
+    for i, line in enumerate(lines):
+        m = LINE_EXEMPTION_RE.search(line)
+        if not m:
+            continue
+        exempt.add(i)
+        span = int(m.group("span") or 0)
+        assert span <= MAX_EXEMPTION_SPAN, (
+            f"line {i + 1}: retracted-ok span of {span} is too broad; an "
+            f"exemption that large is a file-level allowlist in disguise"
+        )
+        exempt.update(range(i + 1, i + 1 + span))
+    return exempt
 
 
 RETRACTIONS = (
@@ -226,9 +262,11 @@ def test_a_retracted_claim_has_not_come_back(retraction: Retraction):
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        for lineno, line in enumerate(text.splitlines(), start=1):
-            if regex.search(line):
-                hits.append(f"  {rel}:{lineno}: {line.strip()[:110]}")
+        lines = text.splitlines()
+        exempt = _exempt_lines(lines)
+        for i, line in enumerate(lines):
+            if regex.search(line) and i not in exempt:
+                hits.append(f"  {rel}:{i + 1}: {line.strip()[:110]}")
 
     assert not hits, (
         f"\nRETRACTED CLAIM HAS REAPPEARED\n"
@@ -237,9 +275,36 @@ def test_a_retracted_claim_has_not_come_back(retraction: Retraction):
         f"  retracted in: {retraction.retracted_in}\n"
         f"found in:\n" + "\n".join(hits) +
         "\n\nIf this occurrence is legitimate -- a passage that reports the "
-        "error on purpose -- add the file to that Retraction's allowed_in with "
-        "a reason. Do not loosen the pattern."
+        "error on purpose -- mark THAT LINE with a `retracted-ok: <reason>` "
+        "comment, or, if the whole file is a record of superseded work, add it "
+        "to that Retraction's allowed_in with a reason. Do not loosen the "
+        "pattern."
     )
+
+
+def test_every_line_exemption_carries_a_reason():
+    """An exemption with no reason is a retracted claim wearing a badge.
+
+    The regex requires >=12 characters after the colon, so this test is really
+    checking the inverse: that nobody wrote a bare `retracted-ok` that the
+    regex ignored, leaving them believing a line was exempt when it is not.
+    """
+    bare = re.compile(r"retracted-ok(?:\(\d{1,2}\))?(?!\s*(?:\(\d{1,2}\))?:\s*\S)")
+    offenders = []
+    for path in _scanned_files():
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        if path.name == "test_retracted_claims.py":
+            continue
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if bare.search(line):
+                offenders.append(f"  {_rel(path)}:{lineno}")
+    assert not offenders, (
+        "`retracted-ok` with no reason does not exempt anything -- the scan "
+        "still fails on these lines and the author will not know why:\n"
+        + "\n".join(offenders))
 
 
 def test_every_retraction_documents_why_and_where():
