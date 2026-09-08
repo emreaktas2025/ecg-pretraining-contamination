@@ -1,11 +1,11 @@
 # DONE_STATE — ml4h-contamination
 
-> **Done-state version:** 1 · **Last synchronized:** 2026-08-30
-> **Plan of record:** `PLAN.md` · `docs/superpowers/plans/2026-08-26-ecg-pretraining-contamination.md`
+> **Done-state version:** 2 · **Last synchronized:** 2026-09-08
+> **Plan of record:** `PLAN.md` (v2) · `docs/superpowers/plans/2026-08-26-ecg-pretraining-contamination.md`
 > — both external, read-only.
 
 <!-- done-state-sync
-PLAN.md c75d1293b1085b4d
+PLAN.md 9f8beb3555f33f59
 docs/superpowers/plans/2026-08-26-ecg-pretraining-contamination.md 64d5abca41ac4d45
 -->
 
@@ -13,453 +13,496 @@ docs/superpowers/plans/2026-08-26-ecg-pretraining-contamination.md 64d5abca41ac4
 a target not yet measured. `[hypothesis]` = an open question. `[assumption]` = inferred while
 writing this document; all listed at the end. No number here is untagged.
 
+**Repository name.** The directory is still `ml4h-contamination` after the venue changed to
+TMLR. Renaming it would break every staged path on the cluster for no scientific gain; the
+name is a historical artifact, not a claim about where this is going.
+
 ---
 
 ## 1. Project summary
 
-A four-page ML4H 2026 **Findings** paper, plus the codebase that produces every number in it,
-answering a question the 2026 wave of ECG foundation-model benchmarks skipped: **those models
-are frequently evaluated on datasets they were pretrained on.**
+An archival **TMLR** paper, plus the codebase that produces every number in it, answering a
+question the 2026 wave of ECG foundation-model benchmarks skipped: **those models are
+frequently evaluated on datasets they were pretrained on.**
 
-Two findings, one paper:
+Three contributions, in the order a reader should meet them:
 
-- **F1 — the contamination map.** A verifiable audit of which public ECG datasets sit inside
-  which foundation model's pretraining corpus, and therefore which published benchmark
-  numbers are in-corpus rather than held-out. Non-disclosure is reported as a rate, because
-  *"unstated" is a finding, not a gap.*
-- **F2 — it matters.** Downstream performance split by in-corpus versus held-out, plus
-  dataset-identity probes on frozen embeddings, showing the gap is not cosmetic.
+- **C1 — the contamination map.** A verifiable audit of which public ECG datasets sit inside
+  which foundation model's pretraining corpus. Every corpus in the map *is* disclosed in a
+  primary source; the overlap is hidden by **pooled naming**, not by silence. One phrase —
+  "PhysioNet/CinC 2021 v1.0.3" — consumes six benchmark datasets at once.
+- **C2 — the measurement.** A pre-registered estimand for what that overlap costs, reported
+  across models, held-out corpora, label budgets, and adaptation regimes.
+- **C3 — the placebo, and the real contribution.** A random-initialised encoder run through
+  the identical pipeline. Without it this same code reports Δ = +0.0737 with a CI excluding
+  zero, and that number is an artifact of comparator collapse. **The placebo, not the
+  estimand, is the load-bearing part of a contamination measurement.** C3 is what
+  generalises past ECG, and it is why the paper is worth archiving rather than filing.
 
-F1 alone is a short paper; F1 + F2 is the paper. The audience is the clinical-ML community
-that builds and consumes these benchmarks, and the concrete deliverable is a reporting
-standard: state your pretraining corpora, and report in-corpus and held-out performance
-separately.
+The deliverable is a reporting standard: state your pretraining corpora at version
+granularity, expand pooled releases into the datasets they contain, and report in-corpus and
+held-out performance in separate columns.
 
-**This is explicitly not an attack on any one model.** ECG-FM disclosed its corpus and held
-out UHN; the finding is about downstream benchmark practice, and the paper says so in §1.
+**This is explicitly not an attack on any one model.** ECG-FM disclosed its corpus and
+deliberately held out UHN-ECG; the finding is about downstream benchmark practice, and the
+paper says so in §1.
+
+> **Superseded (2026-09-08):** version 1 of this document described a four-page, non-archival
+> **ML4H 2026 Findings** submission due 2026-09-10. That submission was completed and then
+> abandoned on 2026-09-08. It is preserved at tag `ml4h-2026-findings` and is not deleted:
+> it is the record of what was submittable on that date. TMLR was chosen because its
+> acceptance criteria are evidential rather than novelty-based, which is the right home for a
+> rigorously-controlled null, and because its lack of a page limit returns the method to the
+> body from the appendix the four-page limit had exiled it to.
 
 ## 2. Problem and motivation
 
-A foundation model's advantage over a supervised baseline is the headline number in every
-benchmark paper. That number is only meaningful if the evaluation data was not in the
-pretraining corpus. In ECG specifically, three things collide:
+Four ECG foundation-model benchmarks appeared in eighteen months. Two of them state in print
+that their evaluation datasets overlap the pretraining corpora of the models they score, and
+neither quantifies the cost. None of the four reports performance **partitioned** by whether
+an evaluation dataset lies inside or outside a given model's corpus.
 
-- The public dataset pool is small and heavily pooled. PhysioNet 2021 alone aggregates
-  several of the datasets that later appear as independent benchmarks.
-- Pretraining corpora are inconsistently documented. **Half the model/benchmark pairs
-  examined leave the relationship unstated** `[observed]` (`results/e1/summary.json`,
-  `unstated_rate` = 0.5).
-- Nobody re-partitions the results. A single pooled AUROC hides whether the gain came from
-  data the encoder had already seen.
+The mechanism is structural rather than anyone's fault. PhysioNet/CinC 2021 redistributes
+eight previously separate databases under one banner. A model paper that names its corpus as
+"PhysioNet 2021 v1.0.3" has disclosed everything and still leaves a benchmark author unable
+to see that PTB-XL, CPSC, CPSC-Extra, Chapman, Ningbo and Georgia are all inside it.
 
-Simpler responses fail. Asking authors to hold out one dataset does not help when the corpora
-overlap in undocumented ways. Reporting a single average across benchmarks is precisely the
-operation that hides the effect. And a model whose corpus cannot be verified cannot be
-corrected for at all — which is why this project reports such models as `unstated` and
-excludes them from the quantitative arm rather than guessing.
+The protocol is ported, not invented: Zare (2026) ran dataset-identity probes and targeted
+negative controls on EEG foundation models. Porting a published, reviewer-legible protocol to
+a modality where it was skipped is the paper's shield.
 
 ## 3. Final system architecture
 
 ```
-  ┌─────────────────────────────────────────────────────────────┐
-  │ E1  CONTAMINATION MAP        (no compute — the paper's spine)│
-  │ read every model paper + benchmark paper                     │
-  │ cell ∈ {pretrained-on, evaluated-on, both, neither, unstated}│
-  │ corpora.py                            → results/e1/table1.md │
-  └───────────────────────────┬─────────────────────────────────┘
+  ┌──────────────────────────────────────────────────────────────┐
+  │ E1  CONTAMINATION MAP        (no compute — the paper's spine) │
+  │ five models x eight datasets, every cell from a primary source│
+  │ cell in {pretrained-on, evaluated-on, both, neither, unstated}│
+  │ corpora.py                            → results/e1/summary.json│
+  └───────────────────────────┬──────────────────────────────────┘
                               │  fixes the in-corpus / held-out
                               │  partition BEFORE any probe runs
                               ▼
-  ┌─────────────────────────────────────────────────────────────┐
-  │ DATA          registry.py → ptbxl · cpsc · cpsc_extra ·      │
-  │               chapman · ningbo · georgia   [in-corpus]       │
-  │                            code15          [held-out]        │
-  │ preprocess.py → resample to each model's native fs           │
-  │ labels.py     → the six-class space: 1dAVb RBBB LBBB SB AF ST│
-  └───────────────────────────┬─────────────────────────────────┘
+  ┌──────────────────────────────────────────────────────────────┐
+  │ DATA          registry.py → ptbxl · cpsc · cpsc_extra ·       │
+  │               chapman · ningbo · georgia                      │
+  │                            code15 · ptb · incart   [held-out] │
+  │ preprocess.py → resample to each model's native contract      │
+  │ labels.py     → six-class space: 1dAVb RBBB LBBB SB AF ST     │
+  │ sampling.py   → equal ABSOLUTE patient budgets, nested by seed│
+  └───────────────────────────┬──────────────────────────────────┘
                               ▼
-  ┌─────────────────────────────────────────────────────────────┐
-  │ ENCODERS (frozen)          embed.py, extract_embeddings.py   │
-  │  ECG-FM      90.9M, wav2vec2.0, 500 Hz                       │
-  │  HuBERT-ECG  base,            100 Hz                         │
-  │  random-init same architectures, untrained     [control]     │
-  └───────────────────────────┬─────────────────────────────────┘
+  ┌──────────────────────────────────────────────────────────────┐
+  │ ENCODERS (frozen)          embed.py, extract_embeddings.py    │
+  │  ECG-FM      90.9M, wav2vec2.0,  500 Hz / 5 s                 │
+  │  HuBERT-ECG  base,               100 Hz / 5 s, leads flattened│
+  │  ST-MEM      ViT-B/75,           250 Hz / 9 s, 3-crop eval    │
+  │  random-init same architectures, untrained        [PLACEBO]   │
+  └───────────────────────────┬──────────────────────────────────┘
                               ▼
-        ┌─────────────────────┼─────────────────────┐
-        ▼                     ▼                     ▼
-  ┌───────────┐      ┌────────────────┐    ┌────────────────┐
-  │ E2 PROBES │      │ E3 IDENTITY    │    │ E4 CONTROLS    │
-  │ linear on │      │ PCA-50, then   │    │ random-init    │
-  │ frozen emb│      │ probe dataset  │    │ label permute  │
-  │ vs Small  │      │ PAIRS; compare │    │ patient-level  │
-  │ ResNet1d  │      │ against the    │    │ aggregation    │
-  │ baseline  │      │ diagnosis probe│    │                │
-  │           │      │ on the SAME    │    │ non-negotiable │
-  │           │      │ pipeline       │    │                │
-  └─────┬─────┘      └───────┬────────┘    └───────┬────────┘
-        │                    │                     │
-        ▼                    ▼                     ▼
-   Figure 1             Figure 2              appendix table
-   the estimand:        AUROC(identity)       "controls pass, or
-   mean advantage       vs AUROC(diagnosis)   the result is withdrawn"
-   in-corpus MINUS
-   mean advantage       ── all with patient-disjoint splits and
-   held-out                patient-level bootstrap CIs, b=2000 ──
+        ┌─────────────────────┼──────────────────┬────────────────┐
+        ▼                     ▼                  ▼                ▼
+  ┌───────────┐      ┌────────────────┐  ┌──────────────┐ ┌─────────────┐
+  │ E2 PROBES │      │ E3 IDENTITY    │  │ E4 CONTROLS  │ │ E5 BUDGETS  │
+  │ linear on │      │ PCA-50, then   │  │ random-init  │ │ 100/300/1000│
+  │ frozen emb│      │ probe dataset  │  │ label permute│ │ patients per│
+  │ vs TWO    │      │ PAIRS; compare │  │ patient-level│ │ dataset, and│
+  │comparators│      │ against the    │  │ aggregation  │ │ min_steps to│
+  │ (see §9)  │      │ diagnosis probe│  │              │ │ stop starving│
+  │           │      │ on the SAME    │  │non-negotiable│ │ the comparator│
+  └─────┬─────┘      └───────┬────────┘  └──────┬───────┘ └──────┬──────┘
+        │                    │                  │                │
+        └────────────────────┴────────┬─────────┴────────────────┘
+                                      ▼
+                    EVERY REAL ARM HAS A MATCHED PLACEBO
+                    at identical settings. A real arm read
+                    without its own control is the error the
+                    placebo exists to name.
+                                      ▼
+             gaps.pdf · label_budget.pdf · ceiling.pdf · identity
+             ── patient-disjoint splits, patient-level bootstrap, b=2000 ──
 ```
 
-The load-bearing structural property is that **E1 fixes the partition before E2 runs**. Once
-a dataset is assigned to the in-corpus or held-out column, it cannot move after results are
-seen. Without that ordering the primary estimand would be unfalsifiable.
+Two load-bearing structural properties:
+
+1. **E1 fixes the partition before E2 runs.** Once a dataset is assigned to the in-corpus or
+   held-out column it cannot move after results are seen. Without that ordering the primary
+   estimand would be unfalsifiable.
+2. **Every real arm ships with a matched placebo.** This is enforced in the sweep scripts and
+   asserted in `tests/test_label_budget.py`, not left to discipline.
 
 ## 4. Technical inventory
 
 | Layer | Choice | Why |
 |---|---|---|
 | Language | Python, `uv`-managed | |
-| DL | `torch==2.2.2` (exact pin), `transformers<5` | checkpoint loading reproducibility |
-| Encoders | ECG-FM (`wanglab/ecg-fm`), HuBERT-ECG base (`Edoardo-BS/hubert-ecg-base`) | the two whose checkpoints load and whose corpora are documented enough to try |
-| Baseline | `SmallResNet1d` — deliberately ordinary, untuned | its job is to be plain and reproducible, not strong |
-| Probes | scikit-learn linear probes, PCA-50 for E3 | ports the EEG protocol directly |
+| DL | `torch==2.2.2` (exact pin), `transformers<5` | checkpoint-loading reproducibility |
+| Encoders | ECG-FM (`wanglab/ecg-fm`), HuBERT-ECG base (`Edoardo-Coppola/hubert-ecg-base`), ST-MEM (`st_mem_vit_base`, encoder-only) | the models whose corpora are documented *and* whose checkpoints load |
+| Comparators | `SmallResNet1d` (reference, deliberately untuned) **and** `xresnet1d101` under a tuned recipe | which comparator is used decides the answer — see §9 |
+| Probes | scikit-learn linear probes; PCA-50 for E3 only | ports the EEG protocol directly |
 | Signals | `wfdb`, `h5py`, `numpy<2`, `scipy`, `pandas` | |
 | Stats | `stats/bootstrap.py`, `stats/estimand.py` — patient-level bootstrap, b=2000 | |
-| Figures | `matplotlib` → `results/figures/figure{1,2}.pdf` | |
-| Cluster | CIRC SLURM: `h100` QOS for extraction, `interactive` for probes, `preempt` for near-duplicate detection | |
-| Paper | LaTeX, ML4H 2026 template, anonymized, OpenReview | |
+| Figures | `matplotlib` → `results/figures/*.pdf`, grayscale-native, Type-42 fonts | must survive monochrome printing |
+| Cluster | CIRC SLURM: `h100` for extraction/fine-tuning, `interactive` (≤24 cores) for probes, `preempt` for near-duplicate detection | `CLAUDE.md` is binding |
+| Paper | LaTeX, `jmlr` class, TMLR | |
 
 Nothing is pretrained here, no new architecture is proposed, and no new benchmark is built —
 all three are named out of scope in `PLAN.md` §11 so they cannot creep in.
+
+<!-- retracted-ok(3): the Superseded note below names the wrong checkpoint id on purpose; deleting it would hide the correction -->
+> **Superseded (2026-09-08):** the encoder row previously gave HuBERT-ECG's checkpoint as
+> `Edoardo-BS/hubert-ecg-base`. That id 307-redirects and was never loaded; the id the
+> registry actually passes to `from_pretrained` is `Edoardo-Coppola/hubert-ecg-base`.
+> Guarded by `tests/test_retracted_claims.py`.
 
 ## 5. Repository and code organization
 
 ```
 src/ecgcontam/
-  corpora.py              the E1 map: model × dataset → relationship
-  datasets/registry.py    one adapter per dataset (ptbxl_meta, code15, challenge)
-  labels.py               the six-class harmonized space
-  preprocess.py           resampling to each encoder's native fs
-  models/embed.py         frozen forward passes
-  models/baseline.py      SmallResNet1d
-  models/registry.py      checkpoint resolution
-  probes/linear.py        E2
-  probes/identity.py      E3
-  probes/controls.py      E4
-  scoring.py, serialize.py
-  stats/estimand.py       the pre-registered primary estimand
-  stats/bootstrap.py      patient-level bootstrap
-scripts/  build_map · extract_embeddings · run_probes · run_identity ·
-          run_controls · run_placebo · make_figures · verify_* · diagnose_baseline
-scripts/slurm/  embed.sbatch · stage_{code15,challenge2021}.sh · submit_*.sh
-results/  e1/{summary.json,table1.md,table1.tex} · e2/probes.json ·
-          e3/identity.json · e4/controls.json · figures/figure{1,2}.pdf
-paper/    main.tex, refs.bib
-tests/    ~10 modules incl. verifiers for staged data integrity
+  corpora.py          the map: five models x eight datasets, cell-by-cell sourced
+  sampling.py         patient-level subsampling; ABSOLUTE counts, nested by seed
+  datasets/registry.py, labels.py, preprocess.py
+  models/registry.py  ModelSpec: native_fs, seconds, embed_dim, flatten_leads,
+                      forward_kwarg(s) — read generically, never special-cased
+  models/baseline.py  both comparators, plus the min_steps optimiser-step floor
+  probes/linear.py, probes/controls.py
+  stats/bootstrap.py, stats/estimand.py
+scripts/              run_probes · run_placebo · run_identity · run_controls ·
+                      extract_embeddings · make_paper_figures · diagnose_baseline
+scripts/slurm/        staging, embedding, sweeps; every job writes a small status
+                      file so monitoring is one `cat`, per CLAUDE.md
+tests/                492 tests, including tests/test_retracted_claims.py
+paper/                main.tex (jmlr), refs.bib, main.pdf
+results/              e1 map · e2 probes · e3 identity · e4 controls+placebos ·
+                      diagnostics · figures
 ```
 
-The `verify_*` scripts are a category of their own: staged data is checked for integrity
-before it is used, because a silently truncated shard would produce a plausible wrong number.
+`tests/test_retracted_claims.py` is structural rather than incidental: it turns every
+retracted claim into a standing assertion carrying the claim, why it was wrong, and the
+commit that retracted it. Five claims were retracted in this project and each was later found
+still sitting somewhere the retraction had missed. It is the reason a sixth cannot.
 
 ## 6. Development and runtime environment
 
-Development is local; every compute-bearing step runs on CIRC.
+`uv` for dependency resolution; `torch` pinned exactly. The Mac drives; the cluster computes.
+**No analysis script, one-liner, or test suite ever runs on a CIRC login node** — `CLAUDE.md`
+carries the tiering and it is binding. Real compute is always `sbatch`; medium work is wrapped
+in `srun -p interactive`; monitoring polls at ≥10-minute intervals and prefers a status file
+to a `grep` across growing logs.
 
-| Workload | Partition | Notes |
-|---|---|---|
-| Embedding extraction + baselines | `h100` QOS, `node=1`, 5-day wall | frozen forward passes over ~200k ECGs — hours, not days; run as an array |
-| Probes, PCA, bootstrap | `interactive`, 24 cores / 128 GB / 12 h | the binding constraint, though probes are cheap |
-| Near-duplicate detection (if E1 warrants) | `preempt`, uncapped, 2-day wall | CPU-heavy and resumable, so checkpoint it |
-
-Two operational facts are recorded because both cost real time to discover: **requesting 32
-cores on `interactive` parks the job as `QOSMaxCpuPerUserLimit` with no error message**, and
-**all data stages to `/scratch`, never `$HOME`** — home is over soft quota on a 5-day clock
-while scratch has ~985 GB free.
+`ECGCONTAM_DATA` (staged inputs, read) and `ECGCONTAM_RESULTS` (this pipeline's outputs,
+written) are deliberately separate variables so one mistaken `export` cannot conflate them.
+Neither carries through a non-interactive `ssh … sbatch`, so submissions pass
+`--export=ALL,…` explicitly and the job refuses to start rather than write to the wrong tree.
 
 ## 7. Data sources
 
-| Dataset | Arm | Role |
-|---|---|---|
-| PTB-XL | in-corpus | |
-| CPSC, CPSC-Extra | in-corpus | |
-| Chapman, Ningbo, Georgia | in-corpus | pooled into PhysioNet 2021, which is the mechanism the map exposes |
-| **CODE-15%** | **held-out** | the comparison arm the whole estimand rests on |
-| MIMIC-IV-ECG | in-corpus for ECG-FM, possibly held-out for HuBERT-ECG | a second contrast at no extra cost if E1 confirms the asymmetry |
+| Dataset | Role | Patients | Licence |
+|---|---|---|---|
+| PTB-XL, CPSC, CPSC-Extra, Chapman, Ningbo, Georgia | in-corpus for ECG-FM | 18,869 / 6,877 / 3,453 / 10,247 / 34,889 / 10,341 `[observed]` (`budget.per_dataset` in `results/e2/probes_xresnet1d101_n100.json`) | CC BY 4.0 |
+| CODE-15% | held out for ECG-FM | 102,385 `[observed]` (same source) | CC BY 4.0 |
+| PTB, St Petersburg INCART | held out for ECG-FM — **verified absent**, because ECG-FM's paper says it dropped them for inconsistent sampling rate | ~290 / ~32 `[expected]`, from the Challenge 2021 release notes | CC BY 4.0 |
+| MIMIC-IV-ECG | **map only** — a corpus ECG-FM and MERL pretrained on. Never downloaded | — | ODbL v1.0, open access |
 
-Labels are harmonized into a six-class space — `1dAVb`, `RBBB`, `LBBB`, `SB`, `AF`, `ST` —
-because it is the largest space all datasets share. Where a dataset does not carry a class,
-the cell is `null` rather than zero: CPSC has no `SB` or `ST` `[observed]`
-(`results/e2/probes.json`).
-
-**All splits are patient-disjoint, including inside probe cross-validation.** Records per
-patient inflate any record-level split; MIMIC-IV-ECG's median is 2 with a long tail.
+All openly licensed; **no credentialed access is required anywhere in this project**, and no
+data leaves the compute environment.
 
 ## 8. Pipeline
 
-```
-stage to /scratch → verify shard integrity → resample to native fs
-  → frozen forward pass (h100, array over models)  → embeddings
-  → E2 linear probes vs SmallResNet1d baseline, grouped by patient
-  → E3 PCA-50 → identity probes over dataset pairs + diagnosis probe, same pipeline
-  → E4 random-init / label-permutation / patient-level aggregation
-  → patient-level bootstrap, b=2000
-  → results/e*/ → make_figures.py → paper/main.tex
-```
+Stage to `/scratch` → resample per encoder contract → map labels into the six-class space via
+SNOMED-CT (Challenge sources) or native flags (CODE-15%) → extract frozen embeddings →
+probe, with a matched comparator trained per dataset on a patient-disjoint 20% holdout over
+five seeds → estimand + patient-level bootstrap → figures.
 
-## 9. Core logic — the estimand
+Records with no positive label are retained as all-negative rather than dropped. Nineteen
+records (three Georgia, sixteen Ningbo; 0.02% of the in-corpus total `[observed]`) are
+dropped for non-finite raw samples, which propagate through the convolutional stack.
 
-**Primary, pre-registered:**
+## 9. Core logic — the estimand, and the two things that decide it
+
+The pre-registered primary estimand:
 
 ```
-gap = mean advantage over baseline on IN-CORPUS datasets
-    − mean advantage over baseline on HELD-OUT datasets
+Δ = mean(advantage | in-corpus) − mean(advantage | held-out)
 ```
 
-Positive means contamination inflates reported gains. "Advantage" is the encoder's probe
-AUROC minus the per-dataset supervised baseline's, macro-averaged over the six classes.
+with Δ > 0 meaning contamination inflates reported gains. Intervals are patient-level
+cluster bootstraps (b = 2000) over cached out-of-fold predictions, with no refitting.
 
-Three design choices make it a real test:
+**The comparator decides the answer, and this is a finding rather than an implementation
+detail.** Advantage is measured *against* a supervised comparator, so a comparator that fails
+in an arm-specific way is inherited by the estimand. It happened here rather than remaining
+hypothetical: `SmallResNet1d` collapses on Ningbo, and because Δ averages over in-corpus
+datasets, that single collapse carried the entire headline.
 
-- **The partition is frozen by E1 before E2 runs.** No dataset moves columns after results
-  are seen.
-- **The baseline is deliberately ordinary.** `SmallResNet1d`, untuned. Because the estimand
-  is a *difference of advantages*, a uniformly weaker baseline largely cancels between the
-  arms — but the paper reports it per dataset anyway, so readers can compare against
-  published numbers.
-- **A null result is pre-committed.** If the gap's CI covers zero, that is the finding and
-  the paper leads with E1 + E3. It does not get re-cut into a different estimand.
+**The placebo is what makes the estimand readable.** The same pipeline is run a second time
+with the pretrained encoder replaced by a randomly initialised one of the same architecture —
+same comparator, seeds, labels, partition, class intersection, bootstrap. Exactly one thing
+changes: the directory the frozen embeddings are read from. An encoder that has never seen an
+ECG cannot have been contaminated by one, so a placebo that reproduces Δ means Δ is measuring
+the datasets or the comparator, whatever its interval says.
 
-E3 asks the complementary question: if dataset identity is linearly decodable from frozen
-embeddings at roughly the accuracy the *diagnosis* is, the encoder has learned which corpus a
-recording came from — which is what makes an in-corpus evaluation flattering.
+**Budgets are absolute patient counts, never fractions.** A *fraction* confounds the estimand
+with dataset size in the direction that manufactures an effect: the held-out arm is CODE-15%
+at 102,385 patients against CPSC-Extra's 3,453, so 1% hands the subtracted side up to 29×
+more supervision. `sampling.py` raises rather than silently capping when a dataset cannot
+meet a budget, because a silent cap restores the confound while the artifact still claims one
+budget. Budgets are nested at a fixed seed so a change between points is not a change of
+population.
+
+**`min_steps` exists because `epochs` starves the comparator.** At 100 patients and batch 128
+a fixed epoch count gives a 101-layer network ~30 optimiser steps while a logistic regression
+on frozen embeddings converges regardless — which would manufacture a large "foundation-model
+advantage" that is an untrained comparator. The floor is 1,000 steps, the step count of the
+smallest full-label arm.
 
 ## 10. Experiment and configuration management
 
-Each experiment writes one self-describing JSON under `results/e*/`, with the bootstrap
-configuration recorded alongside the point estimate (`b`, `valid_replicates`, `level`,
-`covers_zero`). Figures regenerate from those files via `make_figures.py`; the paper cites
-the files, not transcribed numbers. SLURM entrypoints are committed per workload. Amendments
-to the plan are recorded inline with a date and a reason — the baseline change on 2026-08-29
-(R27) is in `PLAN.md` §5 rather than silently applied.
+Every artifact carries a provenance block naming the comparator, the recipe, the budget
+(`label_patients`, `label_fraction`, `min_steps`) and the realised per-dataset patient and
+record counts. Artifacts are the record of what a run actually produced, including superseded
+runs; they are never rewritten, because rewriting them would falsify the record.
 
 ## 11. Evaluation and validation
 
-Validation is the negative controls, and the plan states the stakes plainly: *"Controls pass,
-or the result is withdrawn."*
+Three pre-committed negative controls, and one of them is a gate:
 
-| Control | Question | Pass condition |
-|---|---|---|
-| **Random-init encoder** | is pretraining what is being measured? | pretrained must beat same-architecture untrained weights |
-| **Label permutation** | is the probe learning anything real? | must collapse to chance |
-| **Patient-level aggregation** | is the result a record-count artifact? | must survive aggregating per patient |
-| **Placebo** (`run_placebo.py`) | additional falsification | — |
-| **Staging verifiers** | is the data intact? | shard and CSV verifiers before use |
+- **Label permutation gates the paper.** If permuted labels score above chance, no probe
+  number may be reported.
+- **Random-init encoder**, at every arm and every budget.
+- **Patient-level aggregation** throughout.
+
+Plus a **placebo self-check**: running the *pretrained* tag through both arms must reproduce
+the real estimand, and its output is the licence for reading the real placebo. **This check
+does not currently pass exactly — see Reconciliation candidates.**
 
 ## 12. Technical decisions
 
 | Decision | Chosen | Alternatives | Why |
 |---|---|---|---|
-| Estimand | difference of advantages, in-corpus minus held-out | raw AUROC comparison | a difference cancels most baseline weakness and dataset difficulty |
-| Baseline | `SmallResNet1d`, untuned | `xresnet1d101` (an earlier draft said this) | the reference's job is to be ordinary and reproducible; amended 2026-08-29 R27 |
-| Partition timing | fixed by E1 before E2 | assign after seeing results | otherwise the estimand is unfalsifiable |
-| Unverifiable corpora | reported `unstated`, excluded from E2 | infer the corpus | *"Any claim about a model whose pretraining corpus we could not verify"* is out of scope |
-| Splits | patient-disjoint everywhere, incl. probe CV | record-level | records-per-patient inflates record-level splits |
-| Uncertainty | patient-level bootstrap, b=2000 | parametric CIs | matches the dependence structure |
-| Null handling | pre-committed to reporting it | re-cut the estimand | the pre-registration is worth ~80 words and reviewers reward it |
-| E3 pipeline | PCA-50, identity and diagnosis probes on the **same** pipeline | separate pipelines | otherwise the two AUROCs are not comparable |
-| Scope | no pretraining, no new architecture, no new benchmark | any of them | named out of scope so they cannot creep in under deadline |
+| Held-out corpus | CODE-15%, extending to PTB + INCART | a Challenge source | Only a corpus verifiably outside the model's stated pretraining set defines the estimand |
+| Comparator | report **both** a weak and a strong one | pick one | Which is used changes the answer by an order of magnitude; reporting one would have shipped an artifact |
+| Placebo | random-init encoder, identical pipeline | trust the CI | The CI excluded zero on a number that was 97% reproducible by an untrained encoder |
+| Budget unit | absolute patient count | fraction | A fraction confounds Δ with dataset size, in the direction that manufactures an effect |
+| Probe | un-projected for the estimand; PCA-50 for identity | PCA everywhere | The estimand's comparator sees the raw signal, so a bottleneck would bias the advantage |
+| Unit of independence | patient | record | Records-per-patient inflates any record-level metric |
+| Venue | TMLR | ML4H, CHIL, CinC | Evidential acceptance criteria; a controlled null is a first-class outcome there |
+
+> **Superseded (2026-08-29):** the map originally reported a **0.5 non-disclosure rate** as a
+> transparency finding, on the reasoning that HuBERT-ECG's corpus could not be verified. That
+> was our error, not the authors': the preprint returns HTTP 403 to automated retrieval, and a
+> reconstruction from the authors' repository correctly declined to treat fine-tuning splits
+> as the pretraining corpus but recorded the resulting gap as though the authors had left it
+> open. Retrieved by hand, the paper states the corpus outright. **The non-disclosure rate is
+> zero**, and the finding became pooled naming rather than silence — a better paper, arrived
+> at by being wrong first. The reasoning is kept because the conclusion is cheap and the
+> reasoning is not.
+
+> **Superseded (2026-09-08):** version 1 of this document reported the E3 identity result as
+> *"dataset identity is decodable at close to the accuracy the clinical label is — that is the
+> F2 headline."* That framing is retracted. Diagnosis decodes **better** than identity for
+> both encoders, which is a **failed replication** of the EEG result the protocol was ported
+> from, and the paper now says so and declines the provenance-over-physiology claim.
 
 ## 13. Trade-offs
 
-- **Two encoders, not five.** Only models whose checkpoints load and whose corpora are
-  documented. Costs generality; buys claims that survive review.
-- **Frozen embeddings + linear probes, not fine-tuning.** Cheap, standard, and isolates
-  representation quality; costs the headline numbers a fine-tuned model would post.
-- **A deliberately weak baseline.** Reproducible and cancels in the difference; invites "your
-  baseline was weak," which §7's objection table answers by reporting it per dataset.
-- **One held-out dataset (CODE-15%).** The entire held-out arm rests on it — a real
-  single-point-of-failure, accepted because it is the only large ECG corpus outside the
-  pooled pool.
-- **Four pages.** Three exhibits maximum; everything else to the unlimited appendix.
-- **A 15-day schedule.** Forces the kill gate to be real and the scope to stay cut.
+- **Six classes, not native label sets.** Buys one number comparable across every dataset;
+  costs visibility into contamination concentrated in labels outside that space.
+- **Linear probes, not fine-tuning.** Buys cheapness and a clean frozen-representation
+  claim; costs alignment with how the benchmarks under audit actually use these models. E8
+  is the arm that pays this back.
+- **One model in the primary estimand.** Buys a defensible partition; costs generality. E6
+  is the fix, and it needs no new data.
 
 ## 14. Testing and quality control
 
-`pytest` across ~10 modules: dataset registry and adapters, label harmonization, embedding
-and baseline paths, controls, corpora mapping, plus dedicated verifiers for staged CODE-15
-shards and the challenge-2021 staging (`verify_code15_shard.py`,
-`verify_code15_exams_csv.py`, `verify_staging.py`, `verify_ecgfm.py`) and a test that the
-embedding sbatch environment is what it claims to be.
+492 tests `[observed]` (`uv run pytest -q`, 2026-09-08). The suite asserts properties, not
+just outputs — that a count budget is equal across datasets of very different size, that a
+budget a dataset cannot meet is an error rather than a silent cap, that a small budget starves
+the comparator *without* `min_steps`, that the one-cycle schedule uses the realised step
+count, that every real arm in a sweep script has a placebo at identical settings, and that no
+retracted claim has reappeared anywhere in the repository.
 
 ## 15. Outputs and artifacts
 
-- **`paper/main.tex`** — the 4-page ML4H Findings submission, anonymized
-- **Table 1** — the contamination map (`results/e1/table1.{md,tex}`)
-- **Figure 1** — in-corpus vs held-out advantage, the primary estimand
-- **Figure 2** — AUROC(dataset identity) vs AUROC(diagnosis) on the same axes
-- **Appendix table** — the negative controls
-- **`results/e{1,2,3,4}/*.json`** — every number the paper cites
-- **`src/ecgcontam/`** — the reusable mapping and probing code
+- **`paper/main.tex`** — the TMLR submission, `jmlr` class
+- **`results/e1/summary.json`** — the map, with `unstated_rate` and E2 eligibility
+- **`results/e2/`, `results/e4/`** — probes and matched placebos at every comparator and budget
+- **`results/figures/`** — `gaps`, `label_budget`, `ceiling`, `identity`, grayscale-native
+- **tag `ml4h-2026-findings`** — the abandoned four-page submission, preserved
 
 ## 16. Results
 
 ### Observed
 
-**E1 — contamination map** (`results/e1/summary.json`): non-disclosure rate **0.5**. E2
-eligibility: `ecg_fm` **yes**, `hubert_ecg` **no** — HuBERT-ECG's 9.1M-ECG corpus could not
-be verified from its paper, so per the pre-registered rule it is reported as `unstated` and
-excluded from the quantitative arm. The exclusion is a finding, not a gap.
+**E1 — contamination map** (`results/e1/summary.json`): non-disclosure rate **0.0**
+`[observed]`. E2 eligibility: `ecg_fm` yes, `st_mem` yes, `merl` yes, `hubert_ecg` **no**
+(pretrains on every column, CODE-15% included, so it has no held-out arm), `ecgfounder` **no**
+(no in-corpus column at all — its corpus is a single private database).
 
-**E2 — primary estimand, ECG-FM** (`results/e2/probes.json`). Advantage over the
-`SmallResNet1d` baseline, macro AUROC:
+**E2 — primary estimand, ECG-FM.** The two comparators, each with its matched placebo
+`[observed]` (`results/e2/probes*.json`, `results/e4/placebo*.json`):
 
-| in-corpus | ptbxl | cpsc | cpsc_extra | chapman | ningbo | georgia |
-|---|---|---|---|---|---|---|
-| advantage | +0.0196 | +0.0032 | +0.0720 | +0.0246 | **+0.2903** | +0.0368 |
+| comparator | Δ | 95% CI | Δ placebo | 95% CI | Δ − Δ_placebo |
+|---|---|---|---|---|---|
+| `SmallResNet1d` (reference) | **+0.0737** | [+0.0681, +0.0799] | **+0.0716** | [+0.0649, +0.0784] | +0.0021 |
+| `xresnet1d101` / strong | **+0.0066** | [+0.0010, +0.0129] | **+0.0056** | [−0.0015, +0.0128] | **+0.0010** |
 
-| held-out | code15 |
-|---|---|
-| advantage | +0.0163 |
+The first row is an artifact and is reported as one. The effect is a single dataset —
+ECG-FM's advantage over that comparator is +0.3886 on Ningbo against +0.003 to +0.072
+elsewhere `[observed]`, where the comparator had collapsed. Leave-one-dataset-out moves the
+gap from **+0.0737 to +0.0140** when Ningbo is dropped `[observed]`. And the placebo, which
+cannot have been contaminated by construction, reproduces **97%** of it.
 
-**gap = +0.0581, 95% patient-level bootstrap CI [0.0522, 0.0648]**, b = 2000, 2000 valid
-replicates, **does not cover zero**. The pre-registered direction: positive means
-contamination inflates reported gains.
+Under the sound comparator the estimand is +0.0066, its matched placebo +0.0056, and dropping
+CPSC-Extra — the only dataset where the comparator retains real headroom — takes it to
++0.0001 `[observed]`. **The pre-registered null is the finding.**
 
-Ningbo at +0.2903 is an order of magnitude above the other in-corpus datasets and carries a
-large share of the mean `[observed]`. The gap's sign does not depend on it
-`[assumption]` — I did not recompute the estimand with Ningbo excluded, and that leave-one-out
-check is the obvious referee question.
+**E5 — equal per-dataset label budgets** `[observed]` (`*_n{100,300,1000}.json`):
 
-**E3 — dataset identity vs diagnosis** (`results/e3/identity.json`), PCA-50, same pipeline
-for both:
+| budget | Δ | Δ placebo | Δ − Δ_placebo |
+|---|---|---|---|
+| 100 | −0.0411 [−0.0539, −0.0284] | +0.0502 [+0.0363, +0.0639] | −0.0913 |
+| 300 | −0.1534 [−0.1631, −0.1437] | −0.0658 [−0.0763, −0.0550] | −0.0876 |
+| 1000 | −0.1893 [−0.1982, −0.1803] | −0.1079 [−0.1177, −0.0979] | −0.0814 |
+| full | +0.0066 | +0.0056 | +0.0010 |
 
-| model | identity AUROC (21 dataset pairs) | diagnosis AUROC (PTB-XL) |
+Both arms fall by the same ≈0.15 across the ladder — the placebo absorbs the budget-driven
+trend, which is what it is for — leaving a near-constant offset with non-overlapping
+intervals at every budget. The pretrained encoder never exceeds its placebo at any budget, so
+the null is not a ceiling effect. The claim is stated **one-sided**: the negative sign is
+pretraining helping most where the comparator is weakest, which here is the held-out arm.
+
+**E3 — dataset identity vs diagnosis** `[observed]` (`results/e3/identity.json`), PCA-50,
+same pipeline for both arms:
+
+| model | identity AUROC (median, 21 pairs) | diagnosis AUROC (median) |
 |---|---|---|
-| ECG-FM | median **0.9361**, range [0.5627, 0.9996] | 0.9813 |
-| HuBERT-ECG | median 0.8617, range [0.5722, 0.9267] | 0.9253 |
+| ECG-FM | 0.9361 | **0.9747** |
+| HuBERT-ECG | 0.8617 | **0.9119** |
 
-Dataset identity is decodable from frozen embeddings at close to the accuracy the clinical
-label is. That is the F2 headline.
+**Diagnosis decodes better than dataset identity for both encoders** — the opposite of the
+EEG result this protocol was ported from, where identity decoded at 1.000 against 0.527–0.568
+on the matched clinical task. Reported as a failed replication.
 
-**E4 — negative controls** (`results/e4/controls.json`), diagnosis probe AUROC:
+**E4 — negative controls** `[observed]` (`results/e4/controls.json`). Label permutation
+collapses to chance everywhere (0.4717–0.5108) — **passed**, and it is the gate. Patient-level
+aggregation shifts no cell by more than +0.0014 — passed. Random-init passes clearly for
+ECG-FM (+0.067 to +0.122) and is **marginal for HuBERT-ECG**, where at Ningbo the untrained
+encoder is within **+0.0063** of the pretrained one. HuBERT-ECG is already excluded from the
+estimand, but it is in E3, so that identity result rests on an encoder whose pretraining adds
+little over random weights on the clinical task. The paper flags this rather than averaging
+it away.
 
-| model | dataset | real | permuted | random-init | patient-level | real − random |
-|---|---|---|---|---|---|---|
-| ECG-FM | ptbxl | 0.9830 | 0.4942 | 0.9099 | 0.9828 | +0.0731 |
-| ECG-FM | cpsc | 0.9779 | 0.4896 | 0.9110 | 0.9779 | +0.0669 |
-| ECG-FM | cpsc_extra | 0.9207 | 0.4945 | 0.7991 | 0.9207 | +0.1217 |
-| ECG-FM | chapman | 0.9854 | 0.5108 | 0.8950 | 0.9854 | +0.0904 |
-| ECG-FM | ningbo | 0.9905 | 0.4717 | 0.9204 | 0.9905 | +0.0701 |
-| ECG-FM | georgia | 0.9708 | 0.4883 | 0.8567 | 0.9708 | +0.1141 |
-| ECG-FM | code15 | 0.9883 | 0.4990 | 0.9016 | 0.9884 | +0.0867 |
-| HuBERT-ECG | ptbxl | 0.9494 | 0.4938 | 0.9297 | 0.9508 | +0.0197 |
-| HuBERT-ECG | cpsc | 0.9440 | 0.4980 | 0.9075 | 0.9440 | +0.0365 |
-| HuBERT-ECG | cpsc_extra | 0.8373 | 0.4748 | 0.7703 | 0.8373 | +0.0670 |
-| HuBERT-ECG | chapman | 0.9389 | 0.4911 | 0.9028 | 0.9389 | +0.0362 |
-| HuBERT-ECG | ningbo | 0.9520 | 0.4821 | **0.9457** | 0.9520 | **+0.0063** |
-| HuBERT-ECG | georgia | 0.9175 | 0.4948 | 0.8903 | 0.9175 | +0.0272 |
-| HuBERT-ECG | code15 | 0.9568 | 0.4955 | 0.9290 | 0.9582 | +0.0278 |
-
-Reading the controls honestly:
-
-- **Label permutation collapses to chance everywhere** (0.4717–0.5108). Passed.
-- **Patient-level aggregation changes essentially nothing** (largest shift +0.0014). Passed —
-  the result is not a records-per-patient artifact.
-- **Random-init passes clearly for ECG-FM** (+0.067 to +0.122), the model the primary
-  estimand is computed on.
-- **Random-init is marginal for HuBERT-ECG**, and at Ningbo the untrained encoder is within
-  **0.0063** of the pretrained one. Under the plan's own stated criterion — *"if it matches
-  pretrained, pretraining is not what is being measured"* — HuBERT-ECG's diagnosis probes sit
-  close to that line. It is already excluded from E2; but it **is** in E3, so the identity
-  finding for that model rests on an encoder whose pretraining adds little over random
-  weights on the clinical task. That an untrained 1-D encoder reaches ~0.90 AUROC at all is
-  itself worth a sentence in the paper.
+<!-- retracted-ok(4): the Superseded note below names the retracted +0.0581 headline on purpose -->
+> **Superseded (2026-09-08):** version 1 reported the primary estimand as **+0.0581**
+> [0.0522, 0.0648] with a per-dataset Ningbo advantage of +0.2903. Those were computed on
+> uncorrected Ningbo labels. The corrected run gives +0.0737, and the number is in any case an
+> artifact rather than a finding. Version 1 also carried `[assumption]` *"the gap's sign does
+> not depend on Ningbo — I did not recompute the estimand with Ningbo excluded."*
+> **That assumption was tested and is false**: dropping Ningbo takes the gap from +0.0737 to
+> +0.0140. The leave-one-out check it named as "the obvious referee question" is now run for
+> every arm and reported.
 
 ### Expected
 
-- The paper is **expected to report the E2 gap as positive and CI-excluding-zero**
-  `[expected]` — which the current run supports — with E1 and E3 as the supporting findings.
-- The MIMIC-IV-ECG asymmetry (in-corpus for ECG-FM, possibly held-out for HuBERT-ECG) is
-  **expected to yield a second contrast at no extra compute** `[expected]` if E1 confirms it.
-- Near-duplicate detection between corpora is **conditional on E1 warranting it** and has not
-  been run `[observed]` — no result exists under `results/`.
-- Whether the identity signal reflects acquisition characteristics (device, sampling, filter)
-  rather than anything clinical is **an open question** `[hypothesis]`; the random-init column
-  is the evidence that bears on it.
+- **E6 (ST-MEM)** is expected to yield a second model with a **two-dataset held-out arm**
+  ({cpsc_extra, georgia} against {chapman, ningbo}) from data already staged `[expected]`,
+  basis: `corpora.py` records those cells as verified-absent and `results/e1/summary.json`
+  already reports `st_mem: true` for E2 eligibility.
+- **E7 (PTB + INCART)** is expected to take ECG-FM's held-out arm from one dataset to three
+  `[expected]`, basis: ECG-FM's paper states it excluded both for sampling rate, which is what
+  "verified absent" means here. Whether their six-class overlap supports scoring is a gate,
+  not an assumption.
+- **E8 (fine-tuning)** may show a contamination effect where the probe arm shows none
+  `[hypothesis]`. That would mean the estimand is regime-dependent, which is a result and is
+  why the arm is run.
+- Near-duplicate detection (E10) has **not** been run `[observed]` — no result exists under
+  `results/`.
 
 ## 17. Failure modes and limitations
 
-- **One held-out dataset.** CODE-15% carries the entire held-out arm. Any idiosyncrasy of
-  that corpus is indistinguishable from a contamination effect.
-- **Ningbo dominates the in-corpus mean.** A leave-one-out estimand is the obvious robustness
-  check and has not been run.
-- **The baseline is deliberately weak.** Defensible for a difference-of-advantages estimand;
-  still the most likely reviewer objection.
-- **HuBERT-ECG's random-init margin is thin**, which limits how much weight its E3 row can
-  carry.
-- **Two encoders only.** Nothing generalizes to ECG foundation models as a class.
-- **Corpus documentation is the ceiling.** The map is exactly as good as what model papers
-  disclose; the 0.5 non-disclosure rate is both a finding and a hard limit.
-- **Frozen linear probes are not fine-tuning.** Conclusions are about representations, not
-  about best achievable downstream performance.
-- **A 15-day clock.** Buffer is two days (Sep 9–10) against a Sep 8 internal freeze.
+- **One held-out dataset, for now.** The held-out arm contains a single corpus, so the
+  bootstrap captures within-dataset sampling error but no between-dataset variability, and a
+  narrow interval here is partly structural. E6 and E7 are the fix and together they are the
+  **submission bar** (`PLAN.md` §8, gate G2).
+- **Distribution shift is a competing explanation.** CODE-15% differs from the in-corpus
+  datasets on continent, care setting and prevalence. The identity probes constrain this
+  without resolving it: identity decodes at 0.9361 within the in-corpus arm and 0.9461 across
+  the held-out boundary, +0.0100 against a 5.8-point performance gap `[observed]` — on 6
+  cross-arm pairs against 15, suggestive rather than conclusive.
+- **The comparator was weak in an arm-specific way**, and the estimand inherited it. This is
+  reported as a finding, not a residual risk.
+- **Architecture and recipe move together** in the strong comparator. E9 separates them.
+- **Linear probes understate foundation models** relative to fine-tuning, which is what the
+  benchmarks under audit mostly do. E8 addresses it.
+- **Six classes, not native label sets.** Contamination concentrated elsewhere is invisible.
+- **The held-out corpus shares a collection pipeline with SaMi-Trop**, which is named in
+  HuBERT-ECG's repository listing.
 
 ## 18. Reproducibility
 
-Stage data to `/scratch`, run the verifiers, extract embeddings on `h100`, then run probes
-and controls on `interactive`:
+Every reported number traces to a committed artifact under `results/`, and every artifact
+carries its provenance block. The paper's numbers are read out of those files rather than
+retyped. `torch` is pinned exactly; splits are patient-disjoint and seeded; budgets are nested
+by a single seeded permutation so smaller budgets are prefixes of larger ones.
 
-```
-scripts/slurm/stage_{code15,challenge2021}.sh
-scripts/verify_{code15_shard,code15_exams_csv,staging,ecgfm}.py
-scripts/slurm/submit_embed.sh          # h100, array over models
-scripts/run_probes.py                  # E2
-scripts/run_identity.py                # E3
-scripts/run_controls.py                # E4
-scripts/make_figures.py
-```
-
-Every figure regenerates from `results/e*/*.json`, so the paper's numbers can be re-derived
-without re-running the GPU stages. Checkpoints are public HuggingFace models; all datasets
-are public. Torch is pinned exactly.
+Two mechanical guards make claims durable rather than merely correct on the day:
+`tests/test_retracted_claims.py` (no retracted claim reappears; no unfilled `\resultTODO`,
+`\needscite` or `\verifyTODO` survives; no `TODO` in a printed bibliography field) and the
+sweep-invariant tests (every real arm has a placebo at identical settings).
 
 ## 19. Operationalization
 
-None, and none is planned. The output is a paper and a reporting recommendation. The
-operational form of the finding is a norm rather than a system: **benchmark papers should
-state their pretraining corpora and report in-corpus and held-out performance separately.**
-`PLAN.md` §11 puts building a decontaminated model or a new benchmark suite explicitly out of
-scope.
-
-Submission logistics are part of done: ML4H 2026 Findings track, general area *Models and
-Methods*, anonymized, via OpenReview, **deadline 2026-09-10 11:59 PM AoE with an internal
-freeze on 2026-09-08**. One author must register as a reciprocal reviewer for ≥3 papers or
-risk desk rejection. Findings is non-archival, so a preprint on submission day costs nothing
-and a later archival venue is not burned.
+Submission to TMLR via OpenReview, rolling. An arXiv preprint at gate **G2** rather than at
+submission, because a rolling review is a long window in which to be scooped and TMLR permits
+preprints. The ML4H four-page version stays at tag `ml4h-2026-findings`.
 
 ## 20. Definition of done
 
-- [x] **E1 map exists** and the non-disclosure rate is computed — *the Aug 28 kill gate,
-      passed* `[observed]`
-- [x] E2 probes and baselines run; primary estimand computed with patient-level bootstrap CI
-      `[observed]`
-- [x] E3 identity and diagnosis probes on the same pipeline `[observed]`
-- [x] E4 negative controls run `[observed]`
-- [ ] Controls **interpreted and reported**, including the HuBERT-ECG random-init margin
-- [ ] Figures 1 and 2 final; Table 1 final
-- [ ] Full 4-page draft — *complete pages, not a skeleton*
-- [ ] Pre-registration paragraph written into the submission itself
-- [ ] Anonymized, ML4H template, appendix assembled
-- [ ] Reciprocal reviewer registered
-- [ ] Submitted via OpenReview before 2026-09-10 AoE
+- [x] E1 map exists; non-disclosure rate computed and **zero**
+- [x] Permutation control passes — the gate
+- [x] Primary estimand computed with a matched placebo at every arm
+- [x] Ceiling objection answered by equal-budget sweeps, not conceded
+- [x] Paper compiles clean against the real venue class, zero unfilled markers
+- [x] Retraction guard in place
+- [ ] **G1** — ST-MEM loads and passes the permutation control
+- [ ] **G2** — E6 + E7 land with matched placebos: held-out arm ≥2 datasets for ≥2 models
+      *(this is the submission bar)*
+- [ ] **G3** — E9 recipe-only comparator lands; the comparator claim is de-confounded
+- [ ] **G4** — E8 fine-tuning arm lands
+- [ ] **G5** — paper restructured for TMLR: method back in the body, figures back in the body
+- [ ] **G6** — arXiv preprint (at G2, not G5)
+- [ ] Placebo self-check reproduces the real estimand exactly, or its tolerance is stated and
+      justified — see Reconciliation candidates
 
-Done is a submitted paper whose every number regenerates from `results/`. A null E2 would
-also have been done — the pre-registration commits to reporting it and leading with E1 + E3.
+## Reconciliation candidates
+
+**The placebo self-check does not reproduce the real run exactly.**
+`scripts/slurm/placebo_diag.sh` states that `--fm-tag ecg_fm` makes `run_placebo.py`
+*"identical to `run_probes.py` by construction"* and that its output *"is the licence for
+reading the real placebo."* Comparing the artifacts `[observed]`:
+
+| | `results/e2/probes.json` | `results/e4/placebo_selfcheck.json` |
+|---|---|---|
+| gap | 0.07374205408489719 | 0.07403278289526517 |
+| chapman advantage | 0.020260399060078316 | 0.022004771922286264 |
+
+Six of seven datasets match to the last digit; **chapman differs**, and that propagates to the
+gap. The placebo *conclusion* is unaffected — 0.0003 against a 97% reproduction — but the
+claim of identity is false as written. Either the comparator is non-deterministic on that one
+dataset (in which case the gate needs a stated, justified tolerance) or the two paths diverge
+somewhere. **This is not resolved here and must not be resolved by weakening the gate's
+wording.** Question for the author: re-run the self-check and diff, or accept a tolerance?
 
 ## Assumptions
 
-- `[assumption]` That the E2 gap's sign is robust to excluding Ningbo. I did not recompute
-  the estimand without it; `results/e2/probes.json` contains the per-dataset advantages, so
-  the check is cheap.
-- `[assumption]` The four experiments appear to have run ahead of `PLAN.md` §8's schedule
-  (which places E4 on Sep 2–3, and today is Aug 30). I read the result files, not the run
-  logs, so I have not verified these are final rather than draft runs.
-- `[assumption]` I did not read `paper/main.tex`, so this document does not describe how much
-  of the draft is written.
+- **`[assumption]`** PTB and INCART patient counts (~290 / ~32) are taken from Challenge 2021
+  release notes, not measured from the staged tree — they are not staged yet.
+- **`[assumption]`** ST-MEM's `encoder.pth` is fetchable. It is hosted on Google Drive, which
+  may require interactive confirmation; `PLAN.md` §10 makes this a gate rather than a
+  presumption, and dropping E6 with the reason recorded is the stated fallback.
+- **`[assumption]`** ST-MEM's embedding dimension is 768 (ViT-B), inferred from the
+  architecture name rather than read off a loaded checkpoint.
+- **`[assumption]`** The repository name `ml4h-contamination` is kept deliberately; this was
+  my inference from the cost of renaming staged cluster paths, not a stated decision.
