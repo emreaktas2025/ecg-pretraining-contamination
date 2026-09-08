@@ -34,6 +34,21 @@ ENCODER_ID="1E7J-A1HqWa2f08T6Sfk5uWk-_CFJhOYQ"
 
 mkdir -p "$REPO_DIR" "$CKPT_DIR"
 
+# CIRC compute nodes do not carry git on PATH; the login node does not either.
+# It is a module (git/2.50.1 as of 2026-09-08). Load it if git is missing rather
+# than assuming an environment, so this script works from a login shell, an
+# srun step, and an sbatch job alike.
+if ! command -v git >/dev/null 2>&1; then
+    if command -v module >/dev/null 2>&1; then
+        module load git 2>/dev/null || true
+    fi
+fi
+command -v git >/dev/null 2>&1 || {
+    echo "ERROR: git is not available and \`module load git\` did not provide it." >&2
+    echo "Try: module avail git" >&2
+    exit 127
+}
+
 echo "=== 1/2  ST-MEM source (CC BY-NC 4.0, kept outside this repository) ==="
 if [ -d "$REPO_DIR/.git" ]; then
     echo "already cloned: $REPO_DIR"

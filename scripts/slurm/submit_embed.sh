@@ -51,7 +51,19 @@ if [ "$N" -lt 1 ]; then
     exit 1
 fi
 
-echo "submitting embed.sbatch with --array=0-$((N - 1)) ($N model x dataset pairs)"
+# Report the DEFAULT and the override separately. Forwarded "$@" lands after
+# this script's own --array, and sbatch keeps the last value, so a caller
+# passing --array=14,17,18,19 gets those four -- but an unconditional
+# "submitting with --array=0-N" line reads as though all N+1 were queued, which
+# is how someone talks themselves into believing they just burned a GPU-day
+# re-running pairs that already existed. Verified against `scontrol show job`.
+if printf '%s\n' "$@" | grep -q -- '--array'; then
+    echo "submitting embed.sbatch; default --array=0-$((N - 1)) ($N pairs) is" \
+         "OVERRIDDEN by a --array passed on the command line (sbatch keeps the" \
+         "last value). Confirm with: scontrol show job <id> | grep ArrayTaskId"
+else
+    echo "submitting embed.sbatch with --array=0-$((N - 1)) ($N model x dataset pairs)"
+fi
 echo "default logs: $LOG_DIR/embed_%A_%a.out (override with -o/--output)"
 sbatch --array="0-$((N - 1))" --output="$LOG_DIR/embed_%A_%a.out" "$@" \
     scripts/slurm/embed.sbatch

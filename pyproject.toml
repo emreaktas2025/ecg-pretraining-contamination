@@ -5,6 +5,11 @@ description = "Measuring pretraining contamination in ECG foundation models"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    # ST-MEM's encoder is built from einops layers. It is a hard dependency of
+    # the st_mem arm rather than an optional extra: the loader imports the
+    # authors' module, which imports einops at module scope, so a missing
+    # einops fails at import time inside a GPU job rather than at submission.
+    "einops>=0.7",
     "h5py>=3.16.0",
     "matplotlib>=3.11.1",
     "numpy<2",

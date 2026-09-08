@@ -236,7 +236,8 @@ No dates — TMLR is rolling. Gates, in order:
 
 | Gate | Meaning |
 |---|---|
-| **G1** ST-MEM loads and passes the permutation control | E6 is real; if it fails, E6 is dropped and said so |
+| **G1a** ST-MEM encoder loads and embeds | **passed 2026-09-08** — 85.2M params, (4,12,2250)->(4,768), deterministic, placebo seeded and distinct |
+| **G1b** ST-MEM passes the permutation control | E6 is real; if it fails, E6 is dropped and said so |
 | **G2** E6 + E7 land with matched placebos | The held-out arm is ≥ 2 datasets for ≥ 2 models. **This is the minimum bar for submission** |
 | **G3** E9 lands | The comparator claim is de-confounded |
 | **G4** E8 lands | The null covers the regime the field actually uses |

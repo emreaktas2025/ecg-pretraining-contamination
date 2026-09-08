@@ -5,7 +5,7 @@
 > — both external, read-only.
 
 <!-- done-state-sync
-PLAN.md 9f8beb3555f33f59
+PLAN.md 2ff16a298507dac5
 docs/superpowers/plans/2026-08-26-ecg-pretraining-contamination.md 64d5abca41ac4d45
 -->
 
@@ -466,7 +466,9 @@ preprints. The ML4H four-page version stays at tag `ml4h-2026-findings`.
 - [x] Ceiling objection answered by equal-budget sweeps, not conceded
 - [x] Paper compiles clean against the real venue class, zero unfilled markers
 - [x] Retraction guard in place
-- [ ] **G1** — ST-MEM loads and passes the permutation control
+- [x] **G1a** — ST-MEM encoder loads and embeds `[observed]` 2026-09-08
+- [ ] **G1b** — ST-MEM passes the permutation control on real embeddings *(embedding array
+      1873076 running: st_mem x {chapman, cpsc_extra, georgia, ningbo})*
 - [ ] **G2** — E6 + E7 land with matched placebos: held-out arm ≥2 datasets for ≥2 models
       *(this is the submission bar)*
 - [ ] **G3** — E9 recipe-only comparator lands; the comparator claim is de-confounded
@@ -501,9 +503,11 @@ wording.** Question for the author: re-run the self-check and diff, or accept a 
 
 - **`[assumption]`** PTB and INCART patient counts (~290 / ~32) are taken from Challenge 2021
   release notes, not measured from the staged tree — they are not staged yet.
-- **`[assumption]`** ST-MEM's `encoder.pth` is fetchable. It is hosted on Google Drive, which
-  may require interactive confirmation; `PLAN.md` §10 makes this a gate rather than a
-  presumption, and dropping E6 with the reason recorded is the stated fallback.
+- ~~ST-MEM's `encoder.pth` is fetchable~~ — **resolved 2026-09-08**: fetched (341 MB) and
+  the encoder loads. 85.2M parameters, `(4, 12, 2250) -> (4, 768)`, finite, deterministic on
+  a repeated forward pass; the random-init control is reproducible by seed and distinct from
+  the pretrained weights (mean |difference| 0.858). No encoder tensor was left unpopulated,
+  so the loader's half-loaded-checkpoint guard did not fire. `[observed]`, job 1873071/1873073.
 - ~~ST-MEM's embedding dimension is 768, inferred from the architecture name~~ —
   **resolved 2026-09-08**: read directly off the authors' `st_mem_vit_base` factory, which
   passes `width=768`. Now `[observed]` from source rather than inferred.
