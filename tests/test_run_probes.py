@@ -355,7 +355,7 @@ def test_a_fully_stated_row_still_partitions_normally(monkeypatch):
 #
 # The primary estimand is a mean over in-corpus datasets, so a single dataset
 # can carry it: ningbo's +0.2903 advantage against +0.003..+0.072 for the other
-# five moved the reported gap from +0.0581 to +0.0149 when dropped. That is the
+# five moved the reported gap from +0.0737 to +0.0140 when dropped. That is the
 # first thing a referee will ask for, and reporting only the full-set number
 # invites the reading that it was the only one computed.
 # ---------------------------------------------------------------------------

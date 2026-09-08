@@ -3,9 +3,11 @@
 The finding this exists to explain
 ----------------------------------
 In ``results/e2/probes.json`` the baseline's macro-AUROC is 0.85-0.97 on six of
-seven datasets and **0.700 on ningbo**, with 1dAVb at 0.491 (chance) and SB at
+seven datasets and **0.700 on ningbo** (mean of five per-seed macros; the
+pooled out-of-fold macro in results/e2/probes.json is 0.6052 -- a different
+quantity, not a disagreement), with 1dAVb at 0.491 (chance) and SB at
 0.545. Ningbo is consequently the single dataset carrying the primary
-estimand: leave-one-dataset-out moves the gap from +0.0581 to +0.0149 when
+estimand: leave-one-dataset-out moves the gap from +0.0737 to +0.0140 when
 ningbo is dropped, and barely at all for any other dataset.
 
 So the paper's headline currently rests on a baseline failure, and we need to

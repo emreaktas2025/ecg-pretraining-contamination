@@ -1,0 +1,280 @@
+"""A standing guard against retracted claims reappearing in the repository.
+
+WHY THIS FILE EXISTS. Five separate claims in this project were retracted after
+being found wrong, and every one of them was later found still sitting in some
+corner the retraction had missed: a figure caption, a SLURM header, the
+abstract, an appendix's own duplicate of the contributions list. In each case
+the retraction was correct and thorough in the place the author was looking,
+and incomplete everywhere else. Grepping by hand found them one at a time, four
+sweeps apart, which is not a process.
+
+A paper about other people's documentation practice cannot ship a retracted
+claim. This test makes each retraction permanent: once a claim is listed here,
+it cannot come back without a test failure that says what was wrong with it and
+which commit retracted it.
+
+HOW TO USE IT. When you retract a claim, add a ``Retraction`` below in the same
+commit. When a scan hits a place where the string is legitimate -- most often
+the passage that *describes* the error, which the paper should keep making --
+add that file to ``allowed_in`` with a reason, rather than weakening the
+pattern. A pattern loose enough to pass everywhere guards nothing.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+
+# Everything a reader or reviewer could see, plus the source that produces it.
+# Excludes .venv, .git, __pycache__ and results/ (artifacts record what a run
+# actually produced, including superseded runs -- rewriting those would be
+# falsifying the record, which is the opposite of the point).
+SCANNED_GLOBS = (
+    "paper/*.tex",
+    "paper/*.bib",
+    "src/**/*.py",
+    "scripts/**/*.py",
+    "scripts/**/*.sh",
+    "tests/**/*.py",
+    "*.md",
+    "docs/**/*.md",
+)
+
+
+@dataclass(frozen=True)
+class Retraction:
+    """One claim that was found wrong, and must not reappear."""
+
+    pattern: str
+    what: str          # the claim, as it was stated
+    why: str           # why it is wrong
+    retracted_in: str  # the commit that retracted it
+    allowed_in: dict[str, str] = field(default_factory=dict)
+    """Path suffix -> why the string is legitimate there.
+
+    The common case is a passage that reports the error on purpose. The paper
+    says "an earlier draft reported a 50% non-disclosure rate; that was our
+    error"; deleting that sentence would hide the correction rather than make
+    it.
+    """
+
+
+RETRACTIONS = (
+    Retraction(
+        pattern=r"\b0\.528\b",
+        what="the EEG comparator's matched clinical task decoded at 0.528",
+        why=(
+            "That figure appears nowhere in Zare (2026). The verified numbers "
+            "are 0.527 (LaBraM) to 0.568 (REVE) against 0.734 for a classical "
+            "comparator, and the model must be named. refs.bib has carried an "
+            "explicit DO NOT QUOTE note on 0.528 since 2026-08-29."
+        ),
+        retracted_in="9330f05",
+        allowed_in={
+            "paper/refs.bib": "the DO NOT QUOTE note itself names the figure",
+            "tests/test_retracted_claims.py": "this guard",
+        },
+    ),
+    Retraction(
+        pattern=r"Edoardo-BS",
+        what="HuBERT-ECG's checkpoint is Edoardo-BS/hubert-ecg-base",
+        why=(
+            "That id 307-redirects and was never loaded. The checkpoint this "
+            "project actually probes is Edoardo-Coppola/hubert-ecg-base, which "
+            "is what models/registry.py passes to from_pretrained. Reporting a "
+            "checkpoint nobody loaded makes the run unreproducible."
+        ),
+        retracted_in="refs.bib note, 2026-08-29",
+        allowed_in={
+            "paper/refs.bib": "the correction note names the wrong id",
+            "docs/superpowers/plans/2026-08-26-ecg-pretraining-contamination.md":
+                "a dated planning record; it documents the id being wrong",
+            "tests/test_retracted_claims.py": "this guard",
+        },
+    ),
+    Retraction(
+        pattern=r"non-disclosure rate (?:of |is |was )?(?:0\.5\b|50\\?%)|"
+                r"\b50\\?% non-disclosure\b",
+        what="half the cells in the contamination map are undisclosed",
+        why=(
+            "Every one of the five mapped models states its pretraining corpus "
+            "in a primary source. The non-disclosure rate is ZERO. The map "
+            "marked HuBERT-ECG undisclosed because its preprint returns HTTP "
+            "403 to automated retrieval -- our error, not the authors'. In a "
+            "paper about disclosure practice this is the worst possible claim "
+            "to get wrong."
+        ),
+        retracted_in="6da04ca",
+        allowed_in={
+            "paper/main.tex": "app:map reports the error on purpose",
+            "tests/test_retracted_claims.py": "this guard",
+        },
+    ),
+    Retraction(
+        pattern=r"\+?0\.0581\b",
+        what="the contamination gap is +0.0581",
+        why=(
+            "A superseded run on uncorrected Ningbo labels. The corrected "
+            "original-comparator gap is +0.0737, and it is itself an artifact "
+            "of comparator collapse rather than a finding: the random-init "
+            "placebo reproduces 97% of it. The reportable result under a sound "
+            "comparator is +0.0066 against a placebo of +0.0056."
+        ),
+        retracted_in="370bec8",
+        allowed_in={
+            "tests/test_retracted_claims.py": "this guard",
+            # These carry it as a fixture value or as narrative about the
+            # superseded run, not as the project's reported result.
+            "tests/test_run_placebo.py": "fixture value for the superseded run",
+            "tests/test_figures.py": "fixture value for the superseded run",
+            "tests/test_run_probes.py": "narrates the leave-one-out diagnosis",
+            "scripts/run_probes.py": "docstring recording why LODO was added",
+            "scripts/run_placebo.py": "docstring recording the falsification test",
+            "scripts/diagnose_baseline.py": "the script that diagnosed it",
+        },
+    ),
+    Retraction(
+        pattern=r"\bnine\b(?=[^.]{0,80}\b(?:databases|sources|datasets)\b)",
+        what="PhysioNet/CinC 2021 pools nine previously separate databases",
+        why=(
+            "It pools EIGHT: CPSC, CPSC-Extra, StPetersburg, PTB, PTB-XL, "
+            "Georgia, Chapman-Shaoxing, Ningbo. Measured from "
+            "data/dx_mapping_scored.csv and the staged v1.0.3 tree, not "
+            "quoted. 'Nine' also broke the paper's own arithmetic: nine minus "
+            "the two ECG-FM excludes is seven, not the six we report."
+        ),
+        retracted_in="refs.bib note",
+        allowed_in={
+            "paper/refs.bib": "the correction note states the old count",
+            "docs/superpowers/plans/2026-08-26-ecg-pretraining-contamination.md":
+                "a dated planning record; it preserves what was believed then",
+            "tests/test_retracted_claims.py": "this guard",
+        },
+    ),
+    Retraction(
+        pattern=r"\b131,149\b",
+        what="PhysioNet 2021 totals 131,149 annotated recordings",
+        why=(
+            "Taken from a CinC proceedings PDF for v1.0.2, not the v1.0.3 "
+            "release this project staged, and that paper may tally databases "
+            "differently from the training tree. Unverified against the "
+            "primary source, so it is quoted nowhere."
+        ),
+        retracted_in="refs.bib note",
+        allowed_in={
+            "paper/refs.bib": "the note explains why the figure is unused",
+            "PLAN.md": "the dated pre-registration records what was believed then",
+            "tests/test_retracted_claims.py": "this guard",
+        },
+    ),
+    Retraction(
+        pattern=r"(?:map (?:for|over|of) the )?two ECG\s+foundation models|"
+                r"contamination map (?:for|over) two\b",
+        what="a contamination map for the two ECG foundation models we can probe",
+        why=(
+            "The map covers FIVE models: ECG-FM, HuBERT-ECG, ST-MEM, MERL and "
+            "ECGFounder. Two is the number whose checkpoints load, which is a "
+            "different claim and belongs in Methods, not in the contributions."
+        ),
+        retracted_in="828ce57, and again in 7d0c127",
+        allowed_in={"tests/test_retracted_claims.py": "this guard"},
+    ),
+)
+
+
+def _scanned_files() -> list[Path]:
+    seen: dict[Path, None] = {}
+    for pattern in SCANNED_GLOBS:
+        for path in REPO.glob(pattern):
+            if path.is_file() and ".venv" not in path.parts:
+                seen[path] = None
+    return sorted(seen)
+
+
+def _rel(path: Path) -> str:
+    return path.relative_to(REPO).as_posix()
+
+
+def test_the_scan_actually_reaches_the_paper_and_the_source():
+    """A guard that silently scans nothing passes forever.
+
+    Globs are easy to get subtly wrong -- a renamed directory, a moved paper --
+    and the failure mode is invisible: the suite stays green while guarding
+    nothing. So assert the corpus this test claims to cover is really there.
+    """
+    scanned = {_rel(p) for p in _scanned_files()}
+    for required in ("paper/main.tex", "paper/refs.bib", "PLAN.md",
+                     "DONE_STATE.md", "src/ecgcontam/corpora.py"):
+        assert required in scanned, f"{required} is not being scanned"
+    assert len(scanned) > 40, f"only {len(scanned)} files scanned; globs look wrong"
+
+
+@pytest.mark.parametrize("retraction", RETRACTIONS,
+                         ids=[r.what[:40] for r in RETRACTIONS])
+def test_a_retracted_claim_has_not_come_back(retraction: Retraction):
+    regex = re.compile(retraction.pattern)
+    hits: list[str] = []
+    for path in _scanned_files():
+        rel = _rel(path)
+        if any(rel.endswith(allowed) for allowed in retraction.allowed_in):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if regex.search(line):
+                hits.append(f"  {rel}:{lineno}: {line.strip()[:110]}")
+
+    assert not hits, (
+        f"\nRETRACTED CLAIM HAS REAPPEARED\n"
+        f"  claim:        {retraction.what}\n"
+        f"  why it is wrong: {retraction.why}\n"
+        f"  retracted in: {retraction.retracted_in}\n"
+        f"found in:\n" + "\n".join(hits) +
+        "\n\nIf this occurrence is legitimate -- a passage that reports the "
+        "error on purpose -- add the file to that Retraction's allowed_in with "
+        "a reason. Do not loosen the pattern."
+    )
+
+
+def test_every_retraction_documents_why_and_where():
+    """A retraction with no reason is folklore, and folklore gets overridden.
+
+    The failure message is the only place a future reader learns why a string
+    is banned, so an empty ``why`` makes this whole file useless at the moment
+    it fires.
+    """
+    for r in RETRACTIONS:
+        assert r.what and r.why and r.retracted_in, r.pattern
+        assert len(r.why) > 60, f"{r.pattern}: reason too thin to act on"
+        for path_suffix, reason in r.allowed_in.items():
+            assert reason, f"{r.pattern}: {path_suffix} allowed with no reason"
+
+
+def test_no_unfilled_markers_survive_in_the_paper_source():
+    """The paper's own rule: a compiled PDF containing TODO must not ship.
+
+    main.tex defines \\resultTODO, \\needscite and \\verifyTODO so that an
+    unfilled placeholder is impossible to miss in a rendered PDF. That only
+    works if something checks before submission rather than after.
+    """
+    tex = (REPO / "paper" / "main.tex").read_text(encoding="utf-8")
+    body = "\n".join(line for line in tex.splitlines()
+                     if not line.lstrip().startswith("%"))
+    for macro in (r"\resultTODO{", r"\needscite{", r"\verifyTODO{"):
+        # The \newcommand definitions are the only permitted occurrences.
+        uses = body.count(macro) - body.count(r"\newcommand{" + macro[:-1] + "}")
+        assert uses <= 0, f"{macro} still used in paper/main.tex ({uses} uses)"
+
+    bib = (REPO / "paper" / "refs.bib").read_text(encoding="utf-8")
+    fields = "\n".join(line for line in bib.splitlines()
+                       if not line.lstrip().startswith("%"))
+    assert "TODO" not in fields, (
+        "refs.bib has a TODO in a printed field. plainnat prints `note`, so a "
+        "TODO there renders into the bibliography."
+    )

@@ -274,7 +274,7 @@ def leave_one_out_gaps(adv_in: dict[str, float],
 
     The gap is a mean over in-corpus datasets, so one dataset can carry it: in
     the reference run ningbo's +0.2903 advantage sat against +0.003..+0.072 for
-    the other five, and dropping it moved the gap from +0.0581 to +0.0149. A
+    the other five, and dropping it moved the gap from +0.0737 to +0.0140. A
     headline that survives only with one dataset in the arm is a different
     claim from one that survives without any of them, and reporting only the
     full-set number invites the reading that it was the only one computed.

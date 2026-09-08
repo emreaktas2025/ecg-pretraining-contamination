@@ -179,7 +179,7 @@ _DATASET_DEFS: dict[str, tuple[str, bool, int]] = {
     "chapman":    ("challenge2021/chapman",    False, 500),
     "ningbo":     ("challenge2021/ningbo",     False, 500),
     "georgia":    ("challenge2021/georgia",    False, 500),
-    # Held-out: not among PhysioNet 2021's nine databases (spec 3.1).
+    # Held-out: not among PhysioNet 2021's eight databases (spec 3.1).
     "code15":     ("code15",                   True,  400),
 }
 

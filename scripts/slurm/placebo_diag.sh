@@ -22,7 +22,7 @@ nvidia-smi --query-gpu=name --format=csv,noheader || true
 
 echo "=========== SELF-CHECK: placebo harness reproduces the real run ==========="
 # --fm-tag ecg_fm makes run_placebo.py identical to run_probes.py by
-# construction. If this does NOT print +0.0581 the harness is wrong and the
+# construction. If this does NOT print +0.0737 the harness is wrong and the
 # placebo number below means nothing, so it runs FIRST and its output is the
 # licence for reading the real placebo.
 uv run python scripts/run_placebo.py --fm-tag ecg_fm --out placebo_selfcheck.json

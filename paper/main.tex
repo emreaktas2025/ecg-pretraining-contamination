@@ -846,11 +846,15 @@ arm-specific rather than uniform way --- and in this study that failure mode
 occurred rather than remaining hypothetical, which is why we report it here
 instead of listing it as a residual risk.
 
-\texttt{SmallResNet1d} collapses on one in-corpus dataset. Its macro-AUROC there
-is $0.700$ against $0.85$--$0.97$ elsewhere, and per class the failure is not a
-prevalence problem: on a class present in $36\%$ of that dataset's records it
-scores $0.545$ with a standard deviation of $0.312$ across five seeds, ranging
-from $0.193$ to $0.923$ --- seeds landing on both sides of chance. The cause is
+\texttt{SmallResNet1d} collapses on one in-corpus dataset. Averaged over the
+five seeds its macro-AUROC there is $0.700$ against $0.85$--$0.97$ elsewhere;
+the pooled out-of-fold macro we report in Section~\ref{sec:results} is $0.6052$,
+a lower number because pooling predictions across seeds is not the same
+operation as averaging their scores, and we name which is which wherever either
+appears. Per class the failure is not a prevalence problem: on a class present
+in $36\%$ of that dataset's records it scores $0.545$ with a standard deviation
+of $0.312$ across five seeds, ranging from $0.193$ to $0.923$ --- seeds landing
+on both sides of chance. The cause is
 in the training loop rather than the data: batches walked in a fixed order every
 epoch, and an unweighted loss on labels a plain all-negative prediction can
 minimise. Under the strong comparator the same dataset scores $0.993$.

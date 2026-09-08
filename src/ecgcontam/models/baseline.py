@@ -8,10 +8,13 @@ untuned CNN whose job is to be ordinary and reproducible. Every number in
 so those numbers stay bit-reproducible. Do not "improve" this path.
 
 ``XResNet1d101`` + ``recipe="strong"`` is the second comparator, added after
-the first one collapsed on ningbo (macro 0.700 vs 0.85-0.97 elsewhere, with
-1dAVb at 0.491 = chance) and that single collapse turned out to carry the
-primary estimand: leave-one-dataset-out moves the gap from +0.0581 to +0.0149
-when ningbo is dropped. A headline that rests on the comparator failing is not
+the first one collapsed on ningbo (mean-of-seeds macro 0.700 vs 0.85-0.97
+elsewhere, with 1dAVb at 0.491 = chance) and that single collapse turned out to
+carry the primary estimand: leave-one-dataset-out moves the gap from +0.0737 to
++0.0140 when ningbo is dropped.  NOTE the two macro figures for ningbo are
+different QUANTITIES, not a disagreement: 0.700 is the mean of five per-seed
+macros (results/diagnostics/baseline_diagnosis.json) and 0.6052 is the pooled
+out-of-fold macro (results/e2/probes.json).  Always say which. A headline that rests on the comparator failing is not
 a headline, so the paper needs the estimand computed against a baseline that
 does not fail. ``xresnet1d101`` is the right choice for that: it is the
 reference architecture in the PTB-XL benchmarking literature, so reviewers can
