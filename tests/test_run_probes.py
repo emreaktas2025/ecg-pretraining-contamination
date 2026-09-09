@@ -520,3 +520,61 @@ def test_only_model_defaults_to_every_model_so_the_reference_arms_are_unchanged(
     # and the loop must treat an empty set as 'no filter', not 'nothing'
     assert "if only and model not in only:" in src, (
         "an empty --only-model set must NOT filter everything out")
+
+
+# --------------------------------------------------------------------------
+# Only cells that can enter the estimand get fitted
+# --------------------------------------------------------------------------
+
+def test_only_partition_datasets_are_fitted():
+    """EVALUATED and UNSTATED cells are refused by partition_side, so fitting
+    them is waste -- and for st_mem it is impossible, because no embeddings
+    were extracted for cells that cannot enter the estimand.
+
+    This is the bug that crashed E6 job 1874850 after 72 minutes: the driver
+    defaulted to all seven datasets and went looking for st_mem/ptbxl, whose
+    ABSENCE IS CORRECT.
+    """
+    import sys
+    sys.path.insert(0, "scripts")
+    import run_probes
+
+    assert [d for d in run_probes.DATASETS
+            if run_probes._in_estimand("st_mem", d)] == [
+        "cpsc_extra", "chapman", "ningbo", "georgia", "code15"]
+    # ptbxl and cpsc are EVALUATED for st_mem: benchmarked on, not pretrained on.
+    assert not run_probes._in_estimand("st_mem", "ptbxl")
+    assert not run_probes._in_estimand("st_mem", "cpsc")
+
+
+def test_the_reference_models_still_fit_every_dataset():
+    """The narrowing must not change the arms the paper already reports.
+
+    Every ecg_fm and hubert_ecg cell is PRETRAINED, BOTH or NEITHER, so all
+    seven stay in. If this ever shrinks, the committed reference arms stop
+    being reproducible from the same command line.
+    """
+    import sys
+    sys.path.insert(0, "scripts")
+    import run_probes
+
+    for model in ("ecg_fm", "hubert_ecg"):
+        kept = [d for d in run_probes.DATASETS
+                if run_probes._in_estimand(model, d)]
+        assert kept == run_probes.DATASETS, (model, kept)
+
+
+def test_placebo_uses_the_same_authority_as_the_real_arm():
+    """Not a copy of the rule -- the same function.
+
+    Two copies is how the real arm and its placebo end up computed over
+    different cells, which makes them incomparable in a way no output would
+    reveal: both would produce a number, and the difference between them would
+    silently mean nothing.
+    """
+    import sys
+    sys.path.insert(0, "scripts")
+    import run_placebo
+    import run_probes
+
+    assert run_placebo._in_estimand is run_probes._in_estimand

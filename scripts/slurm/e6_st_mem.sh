@@ -68,13 +68,23 @@ echo "started $(date -Is)" > "$STATUS"
 
 echo "=========== G1b: negative controls on ST-MEM embeddings ==========="
 echo "=========== permutation control GATES everything below ==========="
-uv run python scripts/run_controls.py --only-model st_mem \
-    --datasets chapman ningbo code15 cpsc_extra georgia \
-    --out controls_st_mem.json || {
-        echo "controls FAILED -- no ST-MEM number may be reported" | tee -a "$STATUS"
-        exit 1
-    }
-echo "controls done $(date -Is)" >> "$STATUS"
+# Skip if the artifact already exists. The controls are ~72 min of pure CPU
+# (measured, job 1874850) and re-running them after a downstream crash burns
+# that hour again while an H100 sits idle. Deleting the file is the way to
+# force a re-run -- the gate is the ARTIFACT, not the act of recomputing it.
+CONTROLS="$ECGCONTAM_RESULTS/e4/controls_st_mem.json"
+if [ -s "$CONTROLS" ]; then
+    echo "G1b already passed: $CONTROLS exists. Delete it to force a re-run."
+    echo "controls skipped (already passed) $(date -Is)" >> "$STATUS"
+else
+    uv run python scripts/run_controls.py --only-model st_mem \
+        --datasets chapman ningbo code15 cpsc_extra georgia \
+        --out controls_st_mem.json || {
+            echo "controls FAILED -- no ST-MEM number may be reported" | tee -a "$STATUS"
+            exit 1
+        }
+    echo "controls done $(date -Is)" >> "$STATUS"
+fi
 
 echo "=========== E6 REAL ARM: ST-MEM, strong comparator ==========="
 uv run python scripts/run_probes.py \

@@ -55,6 +55,7 @@ import numpy as np
 from run_probes import (
     DATASETS,
     _first_available,
+    _in_estimand,
     assemble_model_result,
     compute_baseline_predictions,
     estimand_ci,
@@ -187,15 +188,25 @@ def main() -> None:
                  "The two files answer different questions and are otherwise "
                  "indistinguishable.")
 
+    # Only the datasets that can enter THIS model's estimand, using
+    # run_probes._in_estimand itself rather than a copy of the rule -- two
+    # copies is how the real arm and the placebo end up computed over
+    # different cells, which would make them incomparable in a way no test
+    # output would show. The placebo must be computed over exactly the
+    # same cells as the real arm or the two are not comparable -- and for
+    # st_mem the refused cells (ptbxl, cpsc, both EVALUATED) have no embeddings
+    # at all, so an unfiltered run dies on a file whose absence is correct.
+    model_datasets = [ds for ds in DATASETS if _in_estimand(args.model, ds)]
+
     cached = load_placebo_predictions(
-        args.fm_tag, args.baseline_tag, DATASETS, arch=args.arch,
+        args.fm_tag, args.baseline_tag, model_datasets, arch=args.arch,
         recipe=args.recipe, epochs=args.epochs, batch_size=args.batch_size,
         label_fraction=args.label_fraction,
         label_patients=args.label_patients, min_steps=args.min_steps)
     fm_scores = scores_from_predictions(cached, "fm")
     baselines = scores_from_predictions(cached, "baseline")
 
-    result = assemble_model_result(args.model, DATASETS, fm_scores, baselines)
+    result = assemble_model_result(args.model, model_datasets, fm_scores, baselines)
     result["ci"] = estimand_ci(args.model, cached)
     result["provenance"] = comparator_provenance(
         args.fm_tag, args.baseline_tag, args.model, args.arch, args.recipe,

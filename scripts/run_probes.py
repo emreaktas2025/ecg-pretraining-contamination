@@ -151,6 +151,21 @@ def compute_baseline_predictions(model: str, dataset: str, y: np.ndarray,
     return np.stack(per_seed)
 
 
+def _in_estimand(model: str, dataset: str) -> bool:
+    """Can this (model, dataset) cell enter the primary estimand?
+
+    ``partition_side`` is the single authority and it RAISES for EVALUATED and
+    UNSTATED rather than guessing a side, so this asks it directly instead of
+    re-deriving the rule. Re-deriving it is exactly how "unstated" would drift
+    back into meaning "not in corpus".
+    """
+    try:
+        partition_side(model, dataset)
+    except (KeyError, ValueError):
+        return False
+    return True
+
+
 def load_dataset_predictions(model: str,
                              datasets: list[str] = DATASETS,
                              arch: str = "small",
@@ -445,10 +460,33 @@ def main() -> None:
                 "partition; see corpora.is_e2_eligible)", model)
             continue
 
+        # Fit ONLY the datasets that can enter this model's estimand.
+        #
+        # A cell is in the estimand iff partition_side accepts it -- PRETRAINED
+        # and BOTH go in-corpus, NEITHER goes held-out, and EVALUATED and
+        # UNSTATED are REFUSED by design (an unverified cell must never set the
+        # headline). Fitting a probe and training a comparator on a refused cell
+        # is pure waste, and for a model that has any it is also impossible:
+        # ST-MEM's ptbxl and cpsc cells are EVALUATED, so no embeddings were
+        # ever extracted for them, and the unfiltered default sent this driver
+        # looking for a file whose absence is correct. For ecg_fm and
+        # hubert_ecg every cell is already in the partition, so this changes
+        # nothing about the arms the paper reports.
+        model_datasets = [ds for ds in DATASETS
+                          if _in_estimand(model, ds)]
+        skipped = [ds for ds in DATASETS if ds not in model_datasets]
+        if skipped:
+            logger.info(
+                "%s: %d dataset(s) not in this model's partition, so not "
+                "fitted: %s (their map cells are EVALUATED or UNSTATED, "
+                "neither of which may enter the estimand)",
+                model, len(skipped), ", ".join(skipped))
+
         # One probe fit and one baseline fit per dataset, cached. The baseline
         # trains on THIS model's prepared signals, so both arms of the
         # advantage see identical inputs at identical fs.
-        cached = load_dataset_predictions(model, arch=args.arch,
+        cached = load_dataset_predictions(model, datasets=model_datasets,
+                                          arch=args.arch,
                                           recipe=args.recipe,
                                           epochs=args.epochs,
                                           batch_size=args.batch_size,
