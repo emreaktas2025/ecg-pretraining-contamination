@@ -482,26 +482,43 @@ preprints. The ML4H four-page version stays at tag `ml4h-2026-findings`.
 
 ## Reconciliation candidates
 
-**ST-MEM keeps fewer records than the other encoders on two datasets, and the reason is not
-yet established.** `[observed]` 2026-09-08, from the embedding outputs of job 1873076:
+**RESOLVED 2026-09-08 — ST-MEM keeps fewer records because its window is wider, and the
+corruption it sees is real.** `[observed]`, jobs 1874684 / 1874816.
 
-| dataset | ecg_fm | hubert_ecg | st_mem |
+The loader's own drop log: ningbo has 34,905 raw records; `ecg_fm` drops 16, `st_mem` drops
+79. ST-MEM's drop set is a strict superset. Every dropped record is 5000 samples at 500 Hz
+(10 s) and every one is **already non-finite in the raw signal** — resampling invents nothing.
+
+Which arm sees the corruption is decided entirely by the centre crop:
+
+| | window, in 500 Hz-equivalent samples |
+|---|---|
+| ECG-FM — centre 2500 of 5000 | `[1250, 3750)` |
+| ST-MEM — 2250 of 2500 at 250 Hz | `[250, 4750)` |
+
+| record | non-finite samples | ecg_fm | st_mem |
 |---|---|---|---|
-| chapman | 10,247 | 10,247 | 10,247 |
-| cpsc_extra | 3,453 | 3,453 | 3,453 |
-| georgia | 10,341 | 10,341 | **10,340** |
-| ningbo | 34,889 | 34,889 | **34,826** |
+| JS10765 | 1310–1369 | drop | drop |
+| JS23588 | 1453–1472 | drop | drop |
+| JS25458 | 1483–1535 | drop | drop |
+| JS10890 | 224–276 | keep | drop |
+| JS10951 | 618–620 | keep | drop |
+| JS20330 | 771–880 | keep | drop |
+| JS21617 | 158–311 | keep | drop |
 
-The mechanism is `drop_non_finite_records`: a record whose *prepared* signal is non-finite is
-dropped. The first hypothesis — that ST-MEM's wider centre crop (9 s against 5 s) exposes bad
-samples near record edges — was **tested and rejected**: zero records in the first 4,000 are
-finite under one window and not the other. The leading candidate is now that resampling
-500 Hz → 250 Hz *introduces* non-finite values in records that are clean in the raw signal,
-which the first test could not have seen because it only examined records that were already
-non-finite.
+Every shared drop is corrupted in the middle; every ST-MEM-only drop is corrupted in the
+first ~2.5 seconds. Benign, and the ST-MEM arm is correct — but it has a consequence worth a
+sentence in Limitations: **the narrow centre crop performs quiet quality control that the
+wider one cannot.** ECG-FM's arm silently excludes corrupt signal regions that ST-MEM is
+obliged to look at, so the two arms analyse slightly different data for a reason that has
+nothing to do with either model.
 
-63 records is 0.18% and is very likely benign. It is being explained before the E6 probes run
-anyway, because "very likely benign" is what the +0.0737 headline looked like.
+> **A correction to how this was investigated.** The first test of this hypothesis reported
+> it REJECTED. That was wrong, and not because the hypothesis was subtle: the test scanned
+> the first 4,000 sorted ningbo records while every affected id is `JS10765` or higher, so it
+> examined none of them. It was vacuous rather than negative. Recorded because a test that
+> can only pass is worse than no test — it retired a correct hypothesis and sent the
+> investigation after resampling instead.
 
 **Related defect, independent of the cause:** the drop is logged at INFO and the embedding job
 does not configure logging, so it emitted **no drop line at all**. A silent record drop in a
