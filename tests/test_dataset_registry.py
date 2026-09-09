@@ -18,7 +18,10 @@ from ecgcontam.datasets.registry import (
     drop_non_finite_records,
 )
 
-ALL_NAMES = {"ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia", "code15"}
+# "sph" is registered (loadable) but deliberately absent from the E2/E3/E4
+# drivers' pinned dataset lists -- it is the post-hoc replication corpus.
+ALL_NAMES = {"ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia",
+             "code15", "sph"}
 
 
 def test_data_root_raises_a_named_error_when_unset(monkeypatch):
@@ -43,12 +46,12 @@ def test_dataset_names_are_enumerable_without_the_env_var_set(monkeypatch):
     require ECGCONTAM_DATA -- only resolving a root does.
     extract_embeddings.py's argparse `choices=sorted(DATASETS)` depends on
     this at parse time, before any dataset is actually used, and
-    verify_staging.py depends on it to enumerate all seven names even when
+    verify_staging.py depends on it to enumerate every name even when
     the variable turns out to be unset."""
     monkeypatch.delenv(DATA_ENV_VAR, raising=False)
     assert set(DATASETS) == ALL_NAMES
     assert sorted(DATASETS) == sorted(ALL_NAMES)
-    assert len(DATASETS) == 7
+    assert len(DATASETS) == 8
 
 
 def test_setting_the_env_var_changes_where_datasets_points_after_import(monkeypatch, tmp_path):

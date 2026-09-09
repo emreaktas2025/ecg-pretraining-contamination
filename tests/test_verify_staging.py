@@ -207,7 +207,7 @@ def test_main_against_the_real_registry_fails_loudly_for_every_dataset(capsys, m
     out = capsys.readouterr().out
     for name in ["ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia", "code15"]:
         assert f"FAILED: {name}" in out, f"{name} was not reported as an explicit failure"
-    assert "summary: 0/7 datasets OK" in out
+    assert "summary: 0/8 datasets OK" in out
 
 
 def test_main_reports_a_named_ecgcontam_data_error_for_every_dataset_when_unset(
@@ -233,4 +233,4 @@ def test_main_reports_a_named_ecgcontam_data_error_for_every_dataset_when_unset(
         "every one of the 7 datasets should name ECGCONTAM_DATA specifically "
         "in its failure message, not a generic/opaque error"
     )
-    assert "summary: 0/7 datasets OK" in out
+    assert "summary: 0/8 datasets OK" in out

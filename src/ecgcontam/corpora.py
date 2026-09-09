@@ -26,9 +26,26 @@ CORPORA: dict[str, dict[str, Overlap]] = {
     # ECG-FM: "pretrained on PhysioNet 2021 v1.0.3 + MIMIC-IV-ECG v1.0",
     # PhysioNet 2021 v1.0.3 = CPSC, CPSC-Extra, PTB-XL, Georgia, Ningbo, Chapman.
     # This corpus is fully documented in the ECG-FM paper; every cell is stated.
+    #
+    # sph = NEITHER, and this is the STRONGEST absence claim in this map --
+    # every other N cell is verified at DATASET-NAME scope, this one at RECORD
+    # scope. The authors' own pretraining split manifests, shipped in
+    # bowang-lab/ecg-fm at commit 9f926f19 (splits/meta_split_physionet.csv,
+    # 86,029 records under challenge-2021/1.0.3's six retained sources;
+    # splits/meta_split_mimic_iv_ecg.csv, 787,677 MIMIC-IV-ECG records),
+    # enumerate every record behind mimic_iv_ecg_physionet_pretrained.pt --
+    # the exact checkpoint models/registry.py loads -- and contain no SPH
+    # record. Overlap is also temporally impossible: SPH was acquired
+    # 2019-08..2020-08 (Liu et al., Sci Data 9:272, 2022), after the Challenge
+    # sources were frozen.
+    #
+    # POST-HOC. SPH was selected AFTER the pre-registered primary estimand was
+    # observed. It is absent from run_probes.py's and run_controls.py's pinned
+    # DATASETS lists and enters only scripts/run_sph_replication.py. Being in
+    # this map means the cell is SOURCED, not that it is in the estimand.
     "ecg_fm": {
         "ptbxl": P, "cpsc": P, "cpsc_extra": P, "chapman": P, "ningbo": P,
-        "georgia": P, "mimic_iv_ecg": B, "code15": N,
+        "georgia": P, "mimic_iv_ecg": B, "code15": N, "sph": N,
     },
 
     # HuBERT-ECG. This row was UNSTATED under Controller Ruling R10 and is now
@@ -80,8 +97,26 @@ CORPORA: dict[str, dict[str, Overlap]] = {
     # defend it, arguing that SSL pre-training exposes no clinical labels and so
     # leaks nothing. That is a position to engage with, not a concealment.
     "hubert_ecg": {
+    # sph = PRETRAINED. The Methods quote above lists "Shandong Provincial
+    # Hospital" among the datasets self-supervised pre-training leverages, in
+    # the same sentence and on the same footing as CPSC and Ningbo. It is a
+    # stated pretraining source, so it is P.
+    #
+    # THIS DIFFERS FROM /scratch/maktas2/ml4h-sph-replication, which records
+    # sph as UNSTATED for this model, and the difference is not a judgement
+    # call -- that tree predates 6da04ca. Its whole hubert_ecg row is UNSTATED,
+    # which is the RETRACTED state: the one that produced the false 0.5
+    # non-disclosure rate before the preprint was retrieved by hand. Once the
+    # corpus is read, every cell in this row including sph resolves, and its
+    # extra signal (an `sph` FINE-TUNING split folder in the authors'
+    # reproducibility/ listing) is consistent with P rather than evidence
+    # against it -- fine-tuning on a dataset does not un-pretrain on it.
+    #
+    # Consequence, unchanged: this model still has no NEITHER cell anywhere,
+    # so it still has no held-out arm and is still not E2-eligible. Adding SPH
+    # does not rescue it.
         "ptbxl": P, "cpsc": P, "cpsc_extra": P, "chapman": P, "ningbo": P,
-        "georgia": P, "mimic_iv_ecg": P, "code15": P,
+        "georgia": P, "mimic_iv_ecg": P, "code15": P, "sph": P,
     },
 
     # ST-MEM (ICLR 2024, arXiv 2402.09450). Pretraining corpus stated
@@ -100,7 +135,7 @@ CORPORA: dict[str, dict[str, Overlap]] = {
     # Its third eval set, PhysioNet2017, is single-lead and not a column here.
     "st_mem": {
         "ptbxl": E, "cpsc": E, "cpsc_extra": N, "chapman": P, "ningbo": P,
-        "georgia": N, "mimic_iv_ecg": N, "code15": P,
+        "georgia": N, "mimic_iv_ecg": N, "code15": P, "sph": N,
     },
 
     # MERL (ICML 2024). Pretrained on MIMIC-IV-ECG waveform+report pairs and
@@ -116,7 +151,7 @@ CORPORA: dict[str, dict[str, Overlap]] = {
     # on a verified claim that they are unevaluated.
     "merl": {
         "ptbxl": E, "cpsc": E, "cpsc_extra": N, "chapman": E, "ningbo": E,
-        "georgia": N, "mimic_iv_ecg": B, "code15": N,
+        "georgia": N, "mimic_iv_ecg": B, "code15": N, "sph": N,
     },
 
     # ECGFounder (arXiv 2410.04133). The clean counter-example, and the reason
@@ -133,7 +168,7 @@ CORPORA: dict[str, dict[str, Overlap]] = {
     # which is a narrower claim than being contamination-free.
     "ecgfounder": {
         "ptbxl": N, "cpsc": N, "cpsc_extra": N, "chapman": N, "ningbo": N,
-        "georgia": N, "mimic_iv_ecg": E, "code15": N,
+        "georgia": N, "mimic_iv_ecg": E, "code15": N, "sph": N,
     },
 }
 

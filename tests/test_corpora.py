@@ -74,7 +74,15 @@ def test_no_model_has_a_held_out_arm_it_did_not_earn():
     """Every NEITHER cell is a positive verification that the model's own paper
     excludes that dataset -- never the absence of evidence."""
     from ecgcontam.corpora import held_out_datasets
-    assert held_out_datasets("ecg_fm") == ["code15"]
+    # Two cells, each positively verified and at DIFFERENT strengths:
+    #   code15  dataset-name scope -- absent from ECG-FM's stated corpus
+    #   sph     RECORD scope -- absent from the authors' own split manifests
+    #           (bowang-lab/ecg-fm @ 9f926f19), which enumerate every record
+    #           behind the exact checkpoint we load
+    # sph is POST-HOC and is excluded from the E2/E3/E4 drivers' pinned dataset
+    # lists; being here means the cell is sourced, not that it is in the
+    # pre-registered estimand.
+    assert held_out_datasets("ecg_fm") == ["code15", "sph"]
     assert held_out_datasets("hubert_ecg") == []
 
 

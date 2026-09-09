@@ -181,6 +181,15 @@ _DATASET_DEFS: dict[str, tuple[str, bool, int]] = {
     "georgia":    ("challenge2021/georgia",    False, 500),
     # Held-out: not among PhysioNet 2021's eight databases (spec 3.1).
     "code15":     ("code15",                   True,  400),
+    # POST-HOC. SPH (Shandong Provincial Hospital, Liu et al., Sci Data 9:272
+    # 2022) is held out for ECG-FM at RECORD scope -- see corpora.py -- but it
+    # was chosen AFTER the pre-registered primary estimand was observed, so it
+    # is deliberately NOT in the pinned dataset list the E2/E3/E4 drivers walk.
+    # It enters only through scripts/run_sph_replication.py, and
+    # tests/test_sph.py pins that boundary. Registering it here makes it
+    # LOADABLE, not part of the primary estimand; those are different things
+    # and conflating them would retro-fit a dataset into a pre-registration.
+    "sph":        ("sph",                      True,  500),
 }
 
 

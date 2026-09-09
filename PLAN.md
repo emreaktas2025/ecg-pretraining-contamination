@@ -137,20 +137,42 @@ manual, one-time), add a `ModelSpec` with the §3 contract, extract embeddings, 
 *Risk:* the checkpoint is Google-Drive-hosted and may need interactive confirmation. If it
 cannot be fetched, E6 is dropped and said so — not substituted with a guess.
 
-### E7 — PTB and INCART as additional held-out corpora for ECG-FM *(H100; ~1 day)*
+### E7 — SPH as ECG-FM's second held-out corpus *(H100; ~1 day)*
 
-ECG-FM's own paper says it dropped PTB and St Petersburg INCART for inconsistent sampling
-rates. That makes them **verified absent** — and they ship inside the Challenge 2021
-v1.0.3 release already downloaded. Staging them takes ECG-FM's held-out arm from one
-dataset to three.
+**PTB and INCART are DROPPED.** The gate ran against `data/dx_mapping_scored.csv`, which is
+the authority and is already in the repository, and both fail it decisively:
 
-*Gate, to run before committing:* both are small (PTB ~290 patients, INCART ~32) and the
-six-class SNOMED overlap must be checked first. If a class has too few positives to score,
-that dataset enters with fewer scorable classes under the existing like-for-like rule, or
-is dropped with the reason recorded. **Small is not a problem to hide with a wide CI; it
-is a reason to say the arm is small.** Their value is that they are differently-shaped
-from CODE-15% — clinical and Holter rather than Brazilian telehealth — which is what
-separates corpus membership from distributional distance.
+| | 1dAVb | RBBB | LBBB | SB | AF | ST | scorable |
+|---|---|---|---|---|---|---|---|
+| PTB | 0 | 0 | 0 | 0 | 15 | 1 | **2/6** |
+| St Petersburg INCART | 0 | 2 | 0 | 0 | 2 | 11 | **3/6** |
+
+16 and 15 positives respectively, across all six classes combined. AUROC on one or two
+positives is noise, and the like-for-like rule would collapse the estimand to a two-class
+intersection. The v2 claim that E7 takes the held-out arm from one dataset to three was
+wrong; two minutes of local CSV reading replaced staging two datasets and a GPU run.
+
+**SPH replaces them, and is better.** Shandong Provincial Hospital (Liu et al., *Sci Data*
+9:272, 2022): 25,770 records, 24,666 patients, **all six classes scorable** (LBBB weakest at
+84 positives, SB strongest at 2,711), 500 Hz, 10--60 s. Already staged at
+`$ECGCONTAM_DATA/sph`.
+
+Its `ecg_fm` = NEITHER cell is the **strongest absence claim in the map**: every other N cell
+is verified at dataset-name scope, this one at RECORD scope, against the authors' own
+pretraining split manifests (`bowang-lab/ecg-fm` @ `9f926f19`) which enumerate all 86,029
+PhysioNet and 787,677 MIMIC records behind the exact checkpoint we load. Overlap is also
+temporally impossible: SPH was acquired 2019-08..2020-08, after the Challenge sources froze.
+
+It is a *different kind* of second held-out corpus from CODE-15% --- Chinese hospital rather
+than Brazilian telehealth --- so a held-out drop appearing on both is much harder to
+attribute to distributional distance. That is the distribution-shift limitation, attacked
+directly.
+
+**POST-HOC, and it stays that way.** SPH was selected after the pre-registered primary
+estimand was observed. It is absent from `run_probes.py`'s and `run_controls.py`'s pinned
+dataset lists and enters only `scripts/run_sph_replication.py`; `tests/test_sph.py` pins that
+boundary. §6's rules apply in full: reported as a confirmatory extension, never promoted to
+headline.
 
 ### E8 — Fine-tuning arm *(H100; ~4 days, the expensive one)*
 

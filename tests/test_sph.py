@@ -1,0 +1,415 @@
+"""SPH (Shandong Provincial Hospital) post-hoc replication corpus.
+
+SPH enters this project ONLY as an explicitly post-hoc external replication
+(captain-approved 2026-08-30, per the audit in the ml4h-second-holdout-fable-s3
+report): the pre-registered primary estimand -- E2's in-corpus-minus-held-out
+gap with CODE-15% as the sole held-out dataset -- was observed before SPH was
+selected, so SPH must never enter it. The tests here pin that boundary as hard
+as they pin the loader's correctness.
+
+The frozen class mapping (committed before any SPH result was seen):
+AHA 82 -> 1dAVb, 106 -> RBBB, 104 -> LBBB, 22 -> SB, 50 -> AF, 21 -> ST;
+AHA 105 (INCOMPLETE right bundle-branch block) is deliberately unmapped,
+because CODE-15%'s RBBB class is complete RBBB; `+`-attached modifier codes
+(the 300-range) never contribute to class assignment; records with none of the
+six classes are retained as all-negative.
+
+Statement syntax (SPH paper, Liu et al. Sci Data 2022, and the authors' own
+example code at figshare article 17914088): statements are separated by `;`,
+and modifiers are joined to their primary statement with `+`. The authors'
+`remove_nonprimary_code` keeps a token iff int(code) < 200 or >= 500 --
+i.e. modifiers are exactly the 200..499 range -- and we implement that same
+rule rather than "first token before '+'", so a primary code appearing after
+a `+` join is still counted.
+"""
+import h5py
+import numpy as np
+import pandas as pd
+import pytest
+
+from ecgcontam.datasets.registry import DATASETS, DatasetSpec
+from ecgcontam.datasets.sph import (
+    AHA_TO_CLASS,
+    aha_to_vector,
+    load_sph,
+    parse_primary_codes,
+)
+from ecgcontam.labels import CLASSES
+
+# ---------------------------------------------------------------- mapping
+
+def test_frozen_mapping_is_exactly_the_six_committed_codes():
+    assert AHA_TO_CLASS == {"82": "1dAVb", "106": "RBBB", "104": "LBBB",
+                            "22": "SB", "50": "AF", "21": "ST"}
+
+
+def test_incomplete_rbbb_105_is_not_mapped():
+    # CODE-15%'s RBBB is complete RBBB; SPH code 105 is "Incomplete
+    # right bundle-branch block" and must stay outside the class space.
+    assert "105" not in AHA_TO_CLASS
+    assert aha_to_vector("105").tolist() == [0.0] * 6
+
+
+def test_parse_splits_statements_on_semicolon():
+    assert parse_primary_codes("22;23") == {"22", "23"}
+
+
+def test_parse_strips_plus_joined_modifiers():
+    # 346 = "With a rapid ventricular response" -- a modifier, never a class.
+    assert parse_primary_codes("50+346") == {"50"}
+
+
+def test_parse_keeps_primary_codes_appearing_after_a_plus_join():
+    # The authors' own rule keeps every token with int(code) < 200 (or >= 500),
+    # NOT just the first token of each statement. 60+104 is hypothetical but
+    # the rule must not silently drop the 104.
+    assert parse_primary_codes("60+104") == {"60", "104"}
+
+
+def test_parse_modifier_range_is_200_to_499():
+    assert parse_primary_codes("146+367") == {"146"}
+    assert parse_primary_codes("60+340;82") == {"60", "82"}
+
+
+def test_vector_maps_multi_statement_codes():
+    v = aha_to_vector("82;104")
+    assert v.tolist() == [1.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+    assert v.dtype == np.float32
+
+
+def test_vector_normal_ecg_is_all_negative_and_retained():
+    assert aha_to_vector("1").tolist() == [0.0] * 6
+
+
+def test_vector_class_order_matches_labels_module():
+    # The vector must be indexed by ecgcontam.labels.CLASSES, the one label
+    # order every dataset in the study shares.
+    assert CLASSES == ["1dAVb", "RBBB", "LBBB", "SB", "AF", "ST"]
+    assert aha_to_vector("106").tolist() == [0.0, 1.0, 0.0, 0.0, 0.0, 0.0]
+    assert aha_to_vector("22").tolist() == [0.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    assert aha_to_vector("50").tolist() == [0.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+    assert aha_to_vector("21").tolist() == [0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+
+
+# ---------------------------------------------------------------- loader
+
+def _write_sph(root, rows, length=5000, fill=None):
+    """Write a minimal SPH staging layout: metadata.csv + records/<ID>.h5,
+    each h5 holding an `ecg` dataset of shape (12, length) -- the layout the
+    authors' example code reads (figshare 17914088: h5py.File(...)["ecg"]).
+    """
+    (root / "records").mkdir(parents=True, exist_ok=True)
+    for i, (ecg_id, code, patient) in enumerate(rows):
+        value = fill[i] if fill is not None else np.random.randn(12, length)
+        with h5py.File(root / "records" / f"{ecg_id}.h5", "w") as fh:
+            fh.create_dataset("ecg", data=np.asarray(value, dtype="f4"))
+    pd.DataFrame({
+        "ECG_ID": [r[0] for r in rows],
+        "AHA_Code": [r[1] for r in rows],
+        "Patient_ID": [r[2] for r in rows],
+        "Age": [50] * len(rows),
+        "Sex": ["M"] * len(rows),
+        "N": [length] * len(rows),
+        "Date": ["2020-01-01"] * len(rows),
+    }).to_csv(root / "metadata.csv", index=False)
+
+
+def test_load_sph_shapes_labels_and_patient_ids(tmp_path):
+    _write_sph(tmp_path, [("A00001", "22;23", "S00001"),
+                          ("A00002", "1", "S00002"),
+                          ("A00003", "50+346", "S00001")])
+    spec = DatasetSpec("sph", tmp_path, patient_ids_available=True, native_fs=500)
+    batch = load_sph(spec, fs_out=100, seconds=10)
+
+    assert batch.signals.shape == (3, 12, 1000)
+    assert batch.dataset == "sph"
+    # SB / all-negative / AF, in metadata row order.
+    assert batch.labels[0].tolist() == [0, 0, 0, 1, 0, 0]
+    assert batch.labels[1].tolist() == [0, 0, 0, 0, 0, 0]
+    assert batch.labels[2].tolist() == [0, 0, 0, 0, 1, 0]
+    # Namespaced real patient ids; A00001 and A00003 share a patient.
+    assert list(batch.patient_ids) == ["sph:S00001", "sph:S00002", "sph:S00001"]
+
+
+def test_load_sph_retains_all_negative_records(tmp_path):
+    _write_sph(tmp_path, [("A00001", "1", "S00001"),
+                          ("A00002", "147", "S00002")])   # unmapped abnormality
+    spec = DatasetSpec("sph", tmp_path, patient_ids_available=True, native_fs=500)
+    batch = load_sph(spec, fs_out=100, seconds=10)
+    assert batch.signals.shape[0] == 2          # neither record is dropped
+    assert batch.labels.sum() == 0.0
+
+
+def test_load_sph_signal_label_alignment(tmp_path):
+    # Distinguishable constant signals paired with distinguishable labels so
+    # any row misalignment is caught (same shape as the code15 R5 test).
+    _write_sph(tmp_path,
+               [("A00002", "82", "S00002"), ("A00001", "106", "S00001")],
+               fill=[np.full((12, 5000), 2.0), np.full((12, 5000), 1.0)])
+    # fs_out == native_fs so constant fills pass through resampling untouched
+    # (resample_poly's zero-padded FIR would otherwise ring at the edges).
+    spec = DatasetSpec("sph", tmp_path, patient_ids_available=True, native_fs=500)
+    batch = load_sph(spec, fs_out=500, seconds=10)
+    # Row order is metadata.csv row order: A00002 first.
+    assert np.allclose(batch.signals[0], 2.0)
+    assert batch.labels[0].tolist() == [1, 0, 0, 0, 0, 0]
+    assert np.allclose(batch.signals[1], 1.0)
+    assert batch.labels[1].tolist() == [0, 1, 0, 0, 0, 0]
+
+
+def test_load_sph_center_crops_long_records(tmp_path):
+    # SPH records run 10-60 s; the pipeline evaluates a fixed window.
+    _write_sph(tmp_path, [("A00001", "1", "S00001")], length=7500)  # 15 s
+    spec = DatasetSpec("sph", tmp_path, patient_ids_available=True, native_fs=500)
+    batch = load_sph(spec, fs_out=500, seconds=10)
+    assert batch.signals.shape == (1, 12, 5000)
+
+
+def test_load_sph_limit_truncates_by_metadata_row_order(tmp_path):
+    _write_sph(tmp_path, [("A00001", "1", "S00001"),
+                          ("A00002", "1", "S00002"),
+                          ("A00003", "1", "S00003")])
+    spec = DatasetSpec("sph", tmp_path, patient_ids_available=True, native_fs=500)
+    batch = load_sph(spec, fs_out=100, seconds=10, limit=2)
+    assert batch.signals.shape[0] == 2
+    assert list(batch.patient_ids) == ["sph:S00001", "sph:S00002"]
+    assert load_sph(spec, fs_out=100, seconds=10, limit=0).signals.shape[0] == 0
+
+
+def test_load_sph_raises_on_duplicate_ecg_id(tmp_path):
+    _write_sph(tmp_path, [("A00001", "1", "S00001")])
+    meta = pd.read_csv(tmp_path / "metadata.csv")
+    pd.concat([meta, meta]).to_csv(tmp_path / "metadata.csv", index=False)
+    spec = DatasetSpec("sph", tmp_path, patient_ids_available=True, native_fs=500)
+    with pytest.raises(ValueError, match="duplicate ECG_ID"):
+        load_sph(spec, fs_out=100, seconds=10)
+
+
+def test_load_sph_raises_on_missing_record_file(tmp_path):
+    _write_sph(tmp_path, [("A00001", "1", "S00001")])
+    (tmp_path / "records" / "A00001.h5").unlink()
+    spec = DatasetSpec("sph", tmp_path, patient_ids_available=True, native_fs=500)
+    with pytest.raises((FileNotFoundError, KeyError, OSError)):
+        load_sph(spec, fs_out=100, seconds=10)
+
+
+def test_load_sph_drops_non_finite_record_below_threshold(tmp_path, caplog):
+    # One NaN-poisoned record out of 150 (0.7% < the shared 1% threshold)
+    # must be dropped by the SAME registry.drop_non_finite_records guard
+    # every other loader uses, keeping signals/labels/patient_ids aligned.
+    rows = [(f"A{i:05d}", "22" if i % 2 else "1", f"S{i:05d}")
+            for i in range(1, 151)]
+    fill = [np.random.randn(12, 5000) for _ in rows]
+    fill[7][3, 100:160] = np.nan
+    _write_sph(tmp_path, rows, fill=fill)
+    spec = DatasetSpec("sph", tmp_path, patient_ids_available=True, native_fs=500)
+    import logging
+    with caplog.at_level(logging.INFO):
+        batch = load_sph(spec, fs_out=100, seconds=10)
+    assert batch.signals.shape[0] == 149
+    assert len(batch.labels) == 149 and len(batch.patient_ids) == 149
+    assert "sph" in caplog.text and "non-finite" in caplog.text
+    # The dropped record is row index 7 = A00008 (label SB, odd i=8? no: i=8
+    # is even -> "1"); alignment check: remaining labels still pair with
+    # their patients -- A00009 (i=9, odd, SB) must still be SB.
+    idx = list(batch.patient_ids).index("sph:S00009")
+    assert batch.labels[idx].tolist() == [0, 0, 0, 1, 0, 0]
+
+
+def test_load_sph_raises_when_non_finite_fraction_exceeds_threshold(tmp_path):
+    rows = [(f"A{i:05d}", "1", f"S{i:05d}") for i in range(1, 11)]
+    fill = [np.random.randn(12, 5000) for _ in rows]
+    fill[0][0, 0] = np.nan                       # 1/10 = 10% > 1%
+    _write_sph(tmp_path, rows, fill=fill)
+    spec = DatasetSpec("sph", tmp_path, patient_ids_available=True, native_fs=500)
+    with pytest.raises(ValueError, match="non-finite"):
+        load_sph(spec, fs_out=100, seconds=10)
+
+
+# ------------------------------------------------- registry / corpora cells
+
+def test_sph_registered_with_real_patient_ids_at_500hz():
+    # Name LISTING never needs ECGCONTAM_DATA (registry docstring) -- note
+    # `list(DATASETS)`, not `"sph" in DATASETS`: Mapping.__contains__ calls
+    # __getitem__, which resolves the data root and would raise here.
+    assert "sph" in list(DATASETS)
+
+
+def test_sph_spec_resolves_under_data_root(monkeypatch, tmp_path):
+    monkeypatch.setenv("ECGCONTAM_DATA", str(tmp_path))
+    spec = DATASETS["sph"]
+    assert spec.root == tmp_path / "sph"
+    assert spec.patient_ids_available is True
+    assert spec.native_fs == 500
+
+
+def test_sph_is_neither_for_ecgfm_and_pretrained_for_hubert():
+    """UPDATED when this module was merged into the main repository.
+
+    The version of this test that arrived with the SPH work asserted
+    ``hubert_ecg`` sph is UNSTATED. That was correct WHEN IT WAS WRITTEN and is
+    wrong now: it predates 6da04ca, when the entire hubert_ecg row was UNSTATED
+    because the preprint 403s to automated retrieval. Retrieved by hand, its
+    Methods section lists "Shandong Provincial Hospital" among the datasets
+    self-supervised pre-training leverages, alongside CPSC and Ningbo.
+
+    The ecg_fm half is unchanged and is the load-bearing half: NEITHER, verified
+    at record scope against the authors' own split manifests.
+    """
+    from ecgcontam.corpora import CORPORA, Overlap
+    assert CORPORA["ecg_fm"]["sph"] is Overlap.NEITHER
+    assert CORPORA["hubert_ecg"]["sph"] is Overlap.PRETRAINED
+
+
+def test_sph_partitions_held_out_for_ecgfm_and_in_corpus_for_hubert():
+    from ecgcontam.corpora import HELD_OUT, IN_CORPUS, partition_side
+    assert partition_side("ecg_fm", "sph") == HELD_OUT
+    assert partition_side("hubert_ecg", "sph") == IN_CORPUS
+
+
+def test_sph_gives_ecgfm_a_second_held_out_dataset():
+    """The reason this dataset is worth merging at all.
+
+    The paper's most-flagged limitation is a held-out arm containing exactly
+    one dataset, which makes the patient-level bootstrap unable to capture any
+    between-dataset variability. SPH is the second, and it is a different KIND
+    of second: Chinese hospital rather than Brazilian telehealth, so a drop that
+    appears on both is much harder to attribute to distributional distance.
+    """
+    from ecgcontam.corpora import held_out_datasets
+    assert set(held_out_datasets("ecg_fm")) == {"code15", "sph"}
+
+
+def test_adding_sph_does_not_rescue_hubert_ecg():
+    """It is PRETRAINED there, so the row still has no NEITHER cell.
+
+    Pinned because a model gaining a column is exactly when someone might
+    expect its eligibility to change, and here it must not.
+    """
+    from ecgcontam.corpora import held_out_datasets, is_e2_eligible
+    assert held_out_datasets("hubert_ecg") == []
+    assert not is_e2_eligible("hubert_ecg")
+
+
+def test_verify_staging_checks_sph_layout(tmp_path, monkeypatch):
+    # The staging gate must inventory sph from metadata.csv + records/*.h5
+    # (not the challenge .hea path) and smoke-load through load_sph.
+    _write_sph(tmp_path / "sph", [("A00001", "22", "S00001"),
+                                  ("A00002", "1", "S00002")])
+    monkeypatch.setenv("ECGCONTAM_DATA", str(tmp_path))
+    verify_staging = _load_script("verify_staging")
+    spec = DATASETS["sph"]
+    report = verify_staging.check_dataset("sph", spec, limit=2)
+    assert report["record_count"] == 2
+    assert report["patient_count"] == 2
+    assert report["sample_size"] == 2
+
+
+def test_verify_staging_fails_sph_on_record_count_mismatch(tmp_path, monkeypatch):
+    _write_sph(tmp_path / "sph", [("A00001", "22", "S00001"),
+                                  ("A00002", "1", "S00002")])
+    (tmp_path / "sph" / "records" / "A00002.h5").unlink()
+    monkeypatch.setenv("ECGCONTAM_DATA", str(tmp_path))
+    verify_staging = _load_script("verify_staging")
+    with pytest.raises(verify_staging.DatasetCheckFailed, match="records/"):
+        verify_staging.check_dataset("sph", DATASETS["sph"], limit=2)
+
+
+# ------------------------------------- the post-hoc boundary, pinned hard
+
+# scripts/ is not an importable package (same constraint test_run_probes.py
+# documents), so load each script module directly from its file path.
+import importlib.util
+import pathlib
+
+_SCRIPTS = pathlib.Path(__file__).resolve().parent.parent / "scripts"
+
+
+def _load_script(name: str):
+    spec = importlib.util.spec_from_file_location(name, _SCRIPTS / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_sph_never_enters_the_primary_estimand_dataset_lists():
+    """The pre-registered primary estimand was observed before SPH was
+    selected (2026-08-30). SPH is post-hoc replication ONLY: the E2 driver's
+    pinned dataset list -- and the E3/E4 drivers' -- must not contain it.
+    If this test ever fails, someone has silently widened the primary
+    estimand after result inspection; that is the exact failure mode the
+    audit's stop rules exist to prevent. Widen results/sph instead.
+    """
+    for module in ("run_probes", "run_identity", "run_controls"):
+        mod = _load_script(module)
+        assert "sph" not in mod.DATASETS, (
+            f"scripts/{module}.py includes 'sph' in its primary dataset "
+            "list; SPH is post-hoc replication only")
+
+
+def test_replication_driver_targets_its_own_namespace():
+    run_sph_replication = _load_script("run_sph_replication")
+    assert run_sph_replication.OUT_SUBDIR == "sph"
+    assert run_sph_replication.OUT_SUBDIR != "e2"
+
+
+def test_replication_assembly_labels_result_posthoc():
+    """Pure-function check of the replication assembly (mirrors
+    test_run_probes' shape): given per-class scores for the six in-corpus
+    datasets and sph, the result must carry the post-hoc label, keep sph out
+    of any key named like the primary estimand, and compute the replication
+    gap as mean(in-corpus advantage) - sph advantage.
+    """
+    assemble_replication_result = \
+        _load_script("run_sph_replication").assemble_replication_result
+
+    fm = {ds: {"1dAVb": 0.9, "macro": 0.9} for ds in
+          ["ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia", "sph"]}
+    base = {ds: {"1dAVb": 0.8, "macro": 0.8} for ds in fm}
+    base["sph"] = {"1dAVb": 0.85, "macro": 0.85}
+
+    result = assemble_replication_result("ecg_fm", fm, base)
+    assert result["posthoc"] is True
+    assert set(result["in_corpus"]) == {"ptbxl", "cpsc", "cpsc_extra",
+                                        "chapman", "ningbo", "georgia"}
+    assert set(result["posthoc_held_out"]) == {"sph"}
+    assert result["replication_gap"] == pytest.approx(0.1 - 0.05)
+
+
+def test_replication_assembly_refuses_a_model_sph_is_not_held_out_for():
+    """UPDATED on merge, and the guarantee got STRONGER rather than weaker.
+
+    The original test refused hubert_ecg because its row was UNSTATED and
+    partition_side raised. Post-6da04ca that row is fully resolved and sph is
+    PRETRAINED there, so the refusal now comes from the structural check that
+    actually matters: the replication corpus must partition HELD_OUT for the
+    model being measured. A model that pretrained on SPH can never acquire a
+    replication gap from it, which is the property worth pinning -- the old
+    test only pinned it for models we had failed to read.
+    """
+    assemble_replication_result = \
+        _load_script("run_sph_replication").assemble_replication_result
+    with pytest.raises(ValueError, match="must be verified held-out"):
+        assemble_replication_result(
+            "hubert_ecg",
+            {"ptbxl": {"1dAVb": 0.9}, "sph": {"1dAVb": 0.9}},
+            {"ptbxl": {"1dAVb": 0.8}, "sph": {"1dAVb": 0.8}})
+
+
+def test_replication_assembly_still_refuses_a_genuinely_unstated_row():
+    """The original guarantee, kept.
+
+    partition_side refuses UNSTATED so an unverified cell can never enter
+    either arm. No row is UNSTATED today, so this asserts the mechanism
+    directly rather than through a model that happens to have one.
+    """
+    from ecgcontam.corpora import Overlap, partition_side
+    import ecgcontam.corpora as corpora
+
+    original = corpora.CORPORA["ecg_fm"]["sph"]
+    corpora.CORPORA["ecg_fm"]["sph"] = Overlap.UNSTATED
+    try:
+        with pytest.raises(ValueError, match="UNSTATED"):
+            partition_side("ecg_fm", "sph")
+    finally:
+        corpora.CORPORA["ecg_fm"]["sph"] = original

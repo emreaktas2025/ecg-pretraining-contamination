@@ -1,8 +1,8 @@
-"""Post-staging sanity check for all seven ecgcontam datasets.
+"""Post-staging sanity check for every registered ecgcontam dataset.
 
-Run on the cluster AFTER `scripts/slurm/stage_challenge2021.sh` and
-`scripts/slurm/stage_code15.sh` have finished -- this script never fetches
-anything itself. For each dataset in `ecgcontam.datasets.registry.DATASETS`
+Run on the cluster AFTER the staging scripts (`stage_challenge2021.sh`,
+`stage_code15.sh`, and `stage_sph.sh` for the post-hoc replication corpus)
+have finished -- this script never fetches anything itself. For each dataset in `ecgcontam.datasets.registry.DATASETS`
 it reports:
 
   - record count found on disk (cheap: a filesystem/metadata scan, no signal
@@ -41,6 +41,7 @@ from ecgcontam.datasets.ptbxl_meta import (
     parse_challenge_ptbxl_stem,
 )
 from ecgcontam.datasets.registry import DATASETS, DatasetSpec
+from ecgcontam.datasets.sph import load_sph
 from ecgcontam.labels import CLASSES
 
 DEFAULT_LIMIT = 8
@@ -143,6 +144,27 @@ def check_dataset(name: str, spec: DatasetSpec, limit: int,
         report["patient_count"] = int(_exams["patient_id"].nunique())
         report["patient_count_source"] = "exams.csv patient_id (full staged corpus)"
         batch = load_code15(spec, fs_out=fs_out, seconds=seconds, limit=limit)
+    elif name == "sph":
+        meta_path = spec.root / "metadata.csv"
+        if not meta_path.exists():
+            raise DatasetCheckFailed(
+                f"{meta_path} does not exist -- scripts/slurm/stage_sph.sh "
+                f"has not been run, or ECGCONTAM_DATA points at the wrong "
+                f"root")
+        meta = pd.read_csv(meta_path)
+        n_records = len(meta)
+        n_files = sum(1 for _ in (spec.root / "records").glob("*.h5")) \
+            if (spec.root / "records").is_dir() else 0
+        if n_files != n_records:
+            raise DatasetCheckFailed(
+                f"metadata.csv lists {n_records} record(s) but records/ "
+                f"holds {n_files} .h5 file(s) -- scripts/slurm/stage_sph.sh "
+                f"did not finish extracting, or extracted elsewhere")
+        report["record_count"] = n_records
+        report["record_count_source"] = "metadata.csv rows (== records/*.h5 count)"
+        report["patient_count"] = int(meta["Patient_ID"].nunique())
+        report["patient_count_source"] = "metadata.csv Patient_ID (full staged corpus)"
+        batch = load_sph(spec, fs_out=fs_out, seconds=seconds, limit=limit)
     else:
         n_records = _inventory_challenge(spec)
         report["record_count"] = n_records
@@ -194,7 +216,7 @@ def main() -> None:
     ap.add_argument("--seconds", type=int, default=DEFAULT_SECONDS)
     ap.add_argument("--dataset", action="append", dest="datasets",
                     help="check only this dataset (repeatable); default: "
-                         "all seven registered datasets")
+                         "every registered dataset")
     args = ap.parse_args()
 
     names = args.datasets or sorted(DATASETS)
