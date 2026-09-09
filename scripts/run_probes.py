@@ -383,6 +383,20 @@ def main() -> None:
                          "batch 128 trains for 30 steps and the probe wins on "
                          "optimisation, not pretraining. The sweep uses 1000, "
                          "the step count of the smallest full-label arm.")
+    ap.add_argument("--only-model", action="append", default=None,
+                    metavar="MODEL",
+                    help="restrict the run to these models (repeatable). "
+                         "Default: every mapped, E2-eligible, runnable model, "
+                         "which is the behaviour that produced the paper's "
+                         "reference arms -- this flag only ever NARROWS that "
+                         "set. It exists so adding a model to the registry "
+                         "does not force a re-run of the arms that already "
+                         "exist: on this cluster ecg_fm's full-label arm is "
+                         "hours of H100 that would be spent recomputing a "
+                         "committed artifact. A name that is not in the E1 map "
+                         "is an error rather than an empty run, because a typo "
+                         "would otherwise look like a model that was silently "
+                         "skipped.")
     ap.add_argument("--out", default="probes.json",
                     help="filename under <results>/e2/; use a distinct name "
                          "for a non-default comparator so the original result "
@@ -400,9 +414,20 @@ def main() -> None:
                  "The original result is the paper's reference arm and is "
                  "cited in the ledger by that filename.")
 
+    only = set(args.only_model or ())
+    unknown = sorted(only - set(CORPORA))
+    if unknown:
+        raise SystemExit(
+            f"--only-model named {unknown}, which is not in the E1 map "
+            f"(known: {sorted(CORPORA)}). Refusing to run: an unrecognised "
+            f"name would otherwise produce an empty result that looks like a "
+            f"model having been legitimately skipped.")
+
     results = {}
     baselines = {}
     for model in sorted(CORPORA):
+        if only and model not in only:
+            continue
         # The E1 map is a literature survey and contains models we have no
         # checkpoint for (ECGFounder's corpus is private; ST-MEM and MERL were
         # surveyed, not run). Several of them ARE E2-eligible on paper -- they

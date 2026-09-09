@@ -478,3 +478,45 @@ def test_e2_skips_models_that_are_mapped_but_have_no_checkpoint(monkeypatch, cap
     for m in surveyed_only:
         assert m not in calls, f"{m} has no checkpoint and must not reach E2"
     assert "ecg_fm" in calls, "the runnable, eligible model must still run"
+
+
+# --------------------------------------------------------------------------
+# --only-model: a NARROWING filter, added when st_mem entered the registry
+# --------------------------------------------------------------------------
+
+def test_only_model_rejects_a_name_that_is_not_in_the_map():
+    """A typo must not look like a model that was legitimately skipped.
+
+    run_probes already skips models for two good reasons (not in MODELS, not
+    E2-eligible) and logs each. A misspelled --only-model would produce the same
+    empty-looking output through a completely different mechanism, and the run
+    would appear to have succeeded.
+    """
+    import subprocess
+    import sys
+
+    out = subprocess.run(
+        [sys.executable, "scripts/run_probes.py", "--only-model", "st-mem",
+         "--out", "/dev/null"],
+        capture_output=True, text=True)
+    assert out.returncode != 0
+    assert "not in the E1 map" in (out.stderr + out.stdout)
+
+
+def test_only_model_defaults_to_every_model_so_the_reference_arms_are_unchanged():
+    """The flag may only ever narrow.
+
+    The paper's committed arms were produced with no filter, so the default has
+    to remain 'every mapped, eligible, runnable model'. If this ever inverts
+    into an allowlist that defaults to something smaller, the reference arms
+    become unreproducible from the same command line.
+    """
+    import argparse
+    import runpy
+
+    src = pathlib.Path("scripts/run_probes.py").read_text()
+    assert 'ap.add_argument("--only-model", action="append", default=None' in src, (
+        "--only-model must default to None (meaning: no restriction)")
+    # and the loop must treat an empty set as 'no filter', not 'nothing'
+    assert "if only and model not in only:" in src, (
+        "an empty --only-model set must NOT filter everything out")
