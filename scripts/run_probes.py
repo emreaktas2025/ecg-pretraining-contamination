@@ -56,11 +56,22 @@ def _first_available(root: pathlib.Path, dataset: str, filename: str) -> pathlib
     """Find ``<root>/<model>/<dataset>/<filename>`` for the first model
     directory (sorted, for determinism) that has it.
 
-    ONLY for genuinely model-independent artifacts: ``labels.npy`` and
-    ``patient_ids.npy`` under ``<results>/embeddings``. Those come from the
-    dataset loader and are byte-identical across every model directory for a
-    given dataset, so nothing in this pipeline needs to hardcode which model
-    produced them (ruling R4).
+    DEPRECATED FOR LABELS AND PATIENT IDS -- use ``_labels_and_groups``.
+
+    This function's original contract said ``labels.npy`` and
+    ``patient_ids.npy`` are "byte-identical across every model directory for a
+    given dataset" (ruling R4). That held only while every registered model
+    shared a crop window. It stopped being true when ST-MEM entered the
+    registry at 250 Hz x 9 s against ECG-FM's 500 Hz x 5 s:
+    ``drop_non_finite_records`` drops records whose PREPARED signal is
+    non-finite, and a wider window sees corruption a narrower one crops away,
+    so ningbo keeps 34,889 rows for ecg_fm and 34,826 for st_mem.
+
+    Reading labels from an arbitrary model directory then pairs row i of one
+    model's embeddings with row i of ANOTHER model's labels. Here it raised
+    (34,826 vs 34,889 in job 1878116), which is the lucky case: had two models
+    dropped an equal NUMBER of different records, the misalignment would have
+    been silent and total.
 
     It is NOT valid for ``signals.npy`` under ``<results>/prepared``. Those are
     resampled to each model's ``native_fs``/``seconds`` and therefore differ in
@@ -166,6 +177,48 @@ def _in_estimand(model: str, dataset: str) -> bool:
     return True
 
 
+def _labels_and_groups(model: str, dataset: str):
+    """Labels and patient ids from THIS model's own embedding directory.
+
+    Not ``_first_available``: the drop set is model-specific (see that
+    function), so labels must come from the same directory as the embeddings
+    they will be paired with. extract_embeddings.py writes all three files
+    together per (model, dataset), so they are always consistent there.
+
+    The length check is belt-and-braces against a partial write -- three files
+    from the same loader pass cannot disagree unless something truncated one,
+    and a truncated labels file would misalign every row after the truncation
+    without any other symptom.
+    """
+    d = embeddings_root() / model / dataset
+    own = d / "labels.npy"
+    if own.exists():
+        y = np.load(own)
+        g = np.load(d / "patient_ids.npy", allow_pickle=True)
+    else:
+        # Fallback for trees where only one model's loader pass wrote them.
+        # Kept because it is harmless ONCE THE LENGTH IS CHECKED -- and the
+        # check below is the whole point: an unchecked fallback is what let a
+        # 34,826-row embedding array meet a 34,889-row label array.
+        y = np.load(_first_available(embeddings_root(), dataset, "labels.npy"))
+        g = np.load(_first_available(embeddings_root(), dataset,
+                                     "patient_ids.npy"), allow_pickle=True)
+
+    x_path = d / "embeddings.npy"
+    if x_path.exists():
+        n = np.load(x_path, mmap_mode="r").shape[0]
+        if not (len(y) == len(g) == n):
+            raise ValueError(
+                f"{model}/{dataset}: embeddings have {n} rows but labels have "
+                f"{len(y)} and patient_ids {len(g)}. The non-finite drop set "
+                f"is MODEL-SPECIFIC -- a wider crop window sees corruption a "
+                f"narrower one crops away -- so labels borrowed from another "
+                f"model's directory do not line up with these embeddings. "
+                f"Re-extract this (model, dataset) pair so all three files "
+                f"come from one loader pass; do NOT truncate to match.")
+    return y, np.asarray(g)
+
+
 def load_dataset_predictions(model: str,
                              datasets: list[str] = DATASETS,
                              arch: str = "small",
@@ -184,9 +237,7 @@ def load_dataset_predictions(model: str,
     """
     cached = {}
     for ds in datasets:
-        y = np.load(_first_available(embeddings_root(), ds, "labels.npy"))
-        g = np.load(_first_available(embeddings_root(), ds, "patient_ids.npy"),
-                    allow_pickle=True)
+        y, g = _labels_and_groups(model, ds)
         d = embeddings_root() / model / ds
         _, fm_oof = probe_auroc(np.load(d / "embeddings.npy"), y, g,
                                 return_oof=True,

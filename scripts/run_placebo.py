@@ -29,7 +29,10 @@ from. Specifically held identical to the real run:
   ``--baseline-tag`` (default ``ecg_fm``), so it reads the SAME prepared
   signals and trains the SAME five seeds and produces byte-identical
   predictions. The placebo is not a fair test if the comparator moves.
-* labels and patient ids -- model-independent, read by ``_first_available``.
+* labels and patient ids -- read from the BASELINE tag's own directory,
+  never from an arbitrary model's: the non-finite drop set depends on each
+  model's crop window, so labels are NOT model-independent (see
+  run_probes._labels_and_groups).
 * the in-corpus/held-out partition -- ``--model`` (default ``ecg_fm``) keys
   ``partition_side``. ``ecg_fm_randinit`` is deliberately NOT a key in
   ``corpora.CORPORA``: a random-init encoder has no pretraining corpus, so it
@@ -54,7 +57,7 @@ import logging
 import numpy as np
 from run_probes import (
     DATASETS,
-    _first_available,
+    _labels_and_groups,
     _in_estimand,
     assemble_model_result,
     compute_baseline_predictions,
@@ -109,9 +112,12 @@ def load_placebo_predictions(fm_tag: str, baseline_tag: str,
     """
     cached = {}
     for ds in datasets:
-        y = np.load(_first_available(embeddings_root(), ds, "labels.npy"))
-        g = np.load(_first_available(embeddings_root(), ds, "patient_ids.npy"),
-                    allow_pickle=True)
+        # From the BASELINE tag's directory: the fm tag is the random-init
+        # twin of the same model, extracted in the same pass over the same
+        # records, so the two agree -- but the baseline tag is the one whose
+        # prepared signals the comparator trains on, which makes it the
+        # authority on which records survived.
+        y, g = _labels_and_groups(baseline_tag, ds)
         emb_path = embeddings_root() / fm_tag / ds / "embeddings.npy"
         if not emb_path.exists():
             raise FileNotFoundError(

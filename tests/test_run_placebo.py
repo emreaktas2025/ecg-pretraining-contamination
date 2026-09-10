@@ -33,6 +33,13 @@ _spec = importlib.util.spec_from_file_location("run_placebo",
 run_placebo = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(run_placebo)
 
+# The SAME module object run_placebo imported from, not a second copy: label
+# loading now lives in run_probes._labels_and_groups and resolves
+# `embeddings_root` against run_probes' globals, so the fixture has to patch it
+# there too. Reaching it through sys.modules guarantees we patch the instance
+# run_placebo actually calls into.
+run_probes = sys.modules["run_probes"]
+
 
 N_RECORDS, N_CLASSES, N_DIM = 8, 6, 4
 
@@ -55,9 +62,17 @@ def _build_embeddings(root: pathlib.Path, tag: str, dataset: str,
 
 @pytest.fixture
 def roots(tmp_path, monkeypatch):
-    """Point the module's two path helpers at a tmp tree."""
+    """Point the path helpers at a tmp tree -- in BOTH modules.
+
+    run_placebo delegates label loading to run_probes._labels_and_groups, which
+    resolves ``embeddings_root`` against its OWN module globals. Patching only
+    run_placebo left that call reading the real results tree, which is a
+    fixture that lies: the test would pass or fail for reasons unrelated to
+    what it claims to check.
+    """
     emb_root = tmp_path / "embeddings"
     monkeypatch.setattr(run_placebo, "embeddings_root", lambda: emb_root)
+    monkeypatch.setattr(run_probes, "embeddings_root", lambda: emb_root)
     return emb_root
 
 
