@@ -222,7 +222,7 @@ def main() -> None:
             "no arms were readable; nothing was analysed. Refusing to write an "
             "empty artifact that would look like a completed analysis.")
 
-    out = results_root() / "e5"
+    out = results_root() / "e11"
     out.mkdir(parents=True, exist_ok=True)
     write_json(out / args.out, {"model": args.model,
                                 "identity_source": args.identity,

@@ -1,0 +1,127 @@
+"""E10: the fingerprint, and the two claims that rest on it.
+
+The near-duplicate search is a null-result generator: it will almost certainly
+report zero cross-dataset duplicates, and a zero is only worth as much as the
+method's demonstrated sensitivity. So the tests here are mostly about whether
+the fingerprint can SEE the things it claims to rule out.
+"""
+from __future__ import annotations
+
+import importlib
+import pathlib
+import sys
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
+nd = importlib.import_module("run_near_duplicates")
+
+
+def _beats(n_records, seed=0, leads=12, t=2500):
+    """Synthetic 12-lead records with per-record shape, so two different
+    records are genuinely different rather than noise around one template."""
+    rng = np.random.default_rng(seed)
+    x = np.zeros((n_records, leads, t), np.float32)
+    grid = np.arange(t)
+    for i in range(n_records):
+        for l in range(leads):
+            f = rng.uniform(0.5, 3.0)
+            x[i, l] = (np.sin(2 * np.pi * f * grid / t * 8)
+                       + 0.1 * rng.standard_normal(t))
+    return x
+
+
+def test_a_record_is_its_own_nearest_neighbour_at_similarity_one():
+    f = nd.fingerprint(_beats(5))
+    s = f @ f.T
+    assert np.allclose(np.diag(s), 1.0, atol=1e-5)
+
+
+def test_the_fingerprint_is_invariant_to_per_lead_gain_and_offset():
+    """The point of z-scoring per lead. A source shipping millivolts against
+    one shipping microvolts, or with a different baseline convention, must not
+    look like a different tracing -- that is precisely the redistribution this
+    search exists to catch."""
+    x = _beats(4)
+    rng = np.random.default_rng(1)
+    gain = rng.uniform(0.2, 5.0, size=(4, 12, 1)).astype(np.float32)
+    offset = rng.uniform(-50, 50, size=(4, 12, 1)).astype(np.float32)
+    a = nd.fingerprint(x)
+    b = nd.fingerprint(x * gain + offset)
+    assert np.allclose(np.einsum("ij,ij->i", a, b), 1.0, atol=1e-4)
+
+
+def test_different_records_are_not_near_one():
+    f = nd.fingerprint(_beats(40, seed=3))
+    s = f @ f.T
+    off = s[~np.eye(len(s), dtype=bool)]
+    assert off.max() < 0.99, (
+        "distinct synthetic records reach near-1 similarity; the fingerprint "
+        "cannot separate duplicates from non-duplicates")
+
+
+def test_a_constant_lead_does_not_poison_the_whole_fingerprint():
+    """Some Challenge records carry a flat lead. Dividing by a zero standard
+    deviation would make that lead NaN, and a NaN anywhere in a 768-dimensional
+    fingerprint makes every similarity involving that record NaN -- which would
+    silently remove the record from the search rather than reporting it."""
+    x = _beats(3)
+    x[1, 4, :] = 7.0
+    f = nd.fingerprint(x)
+    assert np.isfinite(f).all()
+    assert np.isclose(np.linalg.norm(f[1]), 1.0, atol=1e-5)
+
+
+def test_an_all_constant_record_is_zero_rather_than_nan():
+    x = np.full((1, 12, 2500), 3.0, np.float32)
+    f = nd.fingerprint(x)
+    assert np.isfinite(f).all()
+    assert np.allclose(f, 0.0)
+
+
+def test_cross_pairs_finds_a_planted_duplicate_and_reports_the_tail():
+    a = nd.fingerprint(_beats(30, seed=5))
+    other = _beats(30, seed=6)
+    other[7] = _beats(30, seed=5)[3]          # a planted exact duplicate
+    b = nd.fingerprint(other)
+    hits, summary = nd.cross_pairs(a, b, threshold=0.99)
+    assert (3, 7) in {(i, j) for i, j, _ in hits}
+    assert summary["n_pairs"] == 30 * 30
+    assert summary["max_similarity"] > 0.999
+    assert summary["truncated"] is False
+
+
+def test_cross_pairs_reports_the_maximum_even_when_nothing_clears_the_bar():
+    """A null has to be reportable as more than a count of zero. The maximum
+    similarity actually observed is what says whether the search came close."""
+    a = nd.fingerprint(_beats(20, seed=7))
+    b = nd.fingerprint(_beats(20, seed=8))
+    hits, summary = nd.cross_pairs(a, b, threshold=0.999)
+    assert hits == []
+    assert summary["n_at_or_above_threshold"] == 0
+    assert 0.0 < summary["max_similarity"] < 0.999
+
+
+def test_calibration_separates_same_patient_from_different_patient():
+    """The threshold is only meaningful if the labelled positives it is
+    calibrated against are actually separable. Two records per patient built as
+    the same tracing plus noise stand in for the real PTB-XL case."""
+    rng = np.random.default_rng(11)
+    base = _beats(20, seed=12)
+    x = np.repeat(base, 2, axis=0)
+    x[1::2] += 0.05 * rng.standard_normal(x[1::2].shape).astype(np.float32)
+    pid = np.repeat([f"p{i}" for i in range(20)], 2)
+    cal = nd.calibrate_on_ptbxl(nd.fingerprint(x), pid, np.random.default_rng(0),
+                                n_null=5000)
+    assert cal["n_same_patient_pairs"] == 20
+    assert cal["same_patient"]["p05"] > cal["different_patient"]["p999"], (
+        "same-patient pairs are not separable from different-patient pairs, so "
+        "no threshold calibrated this way distinguishes anything")
+
+
+def test_calibration_refuses_a_source_with_no_repeated_patient():
+    f = nd.fingerprint(_beats(6, seed=13))
+    pid = np.array([f"p{i}" for i in range(6)])
+    with pytest.raises(ValueError, match="no PTB-XL patient has two records"):
+        nd.calibrate_on_ptbxl(f, pid, np.random.default_rng(0), n_null=100)

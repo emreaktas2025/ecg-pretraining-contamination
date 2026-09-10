@@ -131,9 +131,9 @@ def test_the_reported_finding_is_what_the_committed_artifact_says():
     the most separable and has the smallest of all twenty-one.
     """
     path = (pathlib.Path(__file__).resolve().parent.parent
-            / "results" / "e5" / "matched_shift.json")
+            / "results" / "e11" / "matched_shift.json")
     if not path.exists():
-        pytest.skip("results/e5/matched_shift.json not generated in this tree")
+        pytest.skip("results/e11/matched_shift.json not generated in this tree")
     r = json.loads(path.read_text())["arms"]["e2/probes.json"]
     assert r["n_pairs"] == 21
     assert r["spearman_distance_vs_advantage_diff"] < 0, (
