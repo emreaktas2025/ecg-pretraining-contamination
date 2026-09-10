@@ -343,3 +343,53 @@ def test_no_unfilled_markers_survive_in_the_paper_source():
         "refs.bib has a TODO in a printed field. plainnat prints `note`, so a "
         "TODO there renders into the bibliography."
     )
+
+
+# ---------------------------------------------------------------------------
+# Per-encoder drop counts, pinned to the artifact that produced them.
+#
+# The paper reported "nineteen records" as though it were a property of the
+# study. It is ECG-FM's. ST-MEM drops 83 from the same files, because the crop
+# window differs -- and the two five-second encoders drop byte-identical sets
+# while both are strict subsets of the nine-second one's. A paper about other
+# people's reporting cannot report one encoder's figure as the study's, and a
+# number that was wrong once is exactly the kind that drifts back.
+# ---------------------------------------------------------------------------
+
+def test_the_paper_reports_per_encoder_drop_counts_that_match_the_artifact():
+    import json
+    root = REPO
+    art = root / "results" / "e4" / "dropped_records.json"
+    if not art.exists():
+        pytest.skip("results/e4/dropped_records.json not generated in this tree")
+    d = json.loads(art.read_text())
+
+    assert d["mismatches"] == [], (
+        "the two known drop mechanisms no longer account for the extracted "
+        "counts; the paper's data-handling paragraph is describing something "
+        "that is not what ran")
+
+    per = {m: sum(v["per_model"][m]["non_finite_drops"]
+                  for v in d["datasets"].values())
+           for m in d["native_fs"]}
+    assert per["ecg_fm"] == 19
+    assert per["hubert_ecg"] == 19
+    assert per["st_mem"] == 83
+    assert sum(v["n_with_non_finite_raw"] for v in d["datasets"].values()) == 103
+
+    # Only Ningbo and Georgia are affected; the paper says so explicitly.
+    affected = {k for k, v in d["datasets"].items() if v["n_with_non_finite_raw"]}
+    assert affected == {"ningbo", "georgia"}
+
+    # The nesting claim: identical five-second sets, strict subsets of ST-MEM's.
+    for ds in affected:
+        n = d["nesting"][ds]
+        assert "ecg_fm==hubert_ecg" in n["identical_pairs"]
+        assert "ecg_fm<st_mem" in n["strict_subsets"]
+
+    # Whitespace-collapsed, because LaTeX source is line-wrapped and a phrase
+    # that happens to straddle a break is not a different phrase.
+    tex = re.sub(r"\s+", " ", (root / "paper" / "main.tex").read_text())
+    for figure in ("$103$ records carry a non-finite raw sample",
+                   "drop $19$", "drops $83$", "$4.4\\times$ as many"):
+        assert figure in tex, f"the paper no longer states {figure!r}"

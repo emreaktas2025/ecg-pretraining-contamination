@@ -100,6 +100,7 @@ logger = logging.getLogger("nearpub")
 
 POOL = 64          # fingerprint samples per lead after mean-pooling
 CHUNK = 2000       # rows of A held against all of B at once
+MAX_DUPLICATES = 100_000   # refuse rather than truncate; see cross_pairs
 
 
 def fingerprint(signals: np.ndarray) -> np.ndarray:
@@ -213,8 +214,17 @@ def cross_pairs(a: np.ndarray, b: np.ndarray, levels: dict[str, float],
     stored sample answer the next question.
     """
     lowest = min(levels.values())
+    dup_level = levels["duplicate"]
     counts = {name: 0 for name in levels}
     heap: list[tuple[float, int, int]] = []
+    # EVERY duplicate-level pair, not a sample of them. The heap is a bounded
+    # view of the general tail and is the right shape for that; the duplicate
+    # set is what gets re-checked against the signals and then reported as a
+    # count, so a capped list would mean reporting "352 pairs" having verified
+    # 200. It is small by construction -- at 0.99 on z-scored waveforms almost
+    # nothing qualifies -- and if that ever stops being true the run should
+    # fail loudly rather than silently truncate, hence the guard.
+    duplicates: list[tuple[int, int, float]] = []
     n_pairs = 0
     best = -1.0
     for start in range(0, len(a), CHUNK):
@@ -227,14 +237,25 @@ def cross_pairs(a: np.ndarray, b: np.ndarray, levels: dict[str, float],
         ii, jj = np.nonzero(s >= lowest)
         for i, j in zip(ii, jj):
             v = float(s[i, j])
+            if v >= dup_level:
+                duplicates.append((int(start + i), int(j), v))
             if len(heap) < keep:
                 heapq.heappush(heap, (v, int(start + i), int(j)))
             elif v > heap[0][0]:
                 heapq.heapreplace(heap, (v, int(start + i), int(j)))
+    if len(duplicates) > MAX_DUPLICATES:
+        raise ValueError(
+            f"{len(duplicates)} pairs at or above {dup_level}, more than the "
+            f"{MAX_DUPLICATES} this is willing to verify one by one. That many "
+            f"near-identical cross-dataset records is either a finding far "
+            f"larger than the one this was written for or a broken "
+            f"fingerprint; either way it needs looking at, not truncating.")
+    duplicates.sort(key=lambda p: -p[2])
     top = sorted(heap, reverse=True)
     return {"n_pairs": int(n_pairs),
             "max_similarity": best if best >= 0 else None,
             "counts": counts,
+            "duplicates": duplicates,
             "top": [(i, j, v) for v, i, j in top]}
 
 
@@ -387,9 +408,7 @@ def main() -> None:
         # Re-check the duplicate-level hits on the prepared arrays before any
         # of them is called a duplicate.
         summary["verified"] = verify_duplicates(
-            args.model, a, b,
-            [(i, j, v) for i, j, v in summary["top"]
-             if v >= levels["duplicate"]])
+            args.model, a, b, summary.pop("duplicates"))
         for v in summary["verified"]:
             v["a"] = label(a, v["a_index"])
             v["b"] = label(b, v["b_index"])

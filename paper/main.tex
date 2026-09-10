@@ -195,7 +195,8 @@ sources, and CODE-15 supplies $143{,}328$ of the $188{,}480$ recordings ST-MEM
 naming the model is therefore not making a statement, and our pre-registered
 rule follows: a model with no verified-absent dataset has no held-out arm and is
 excluded from the estimand, which is why it covers ECG-FM alone.
-Appendix~\ref{app:map} gives the per-cell sourcing.
+Appendix~\ref{app:map} gives the per-cell sourcing. The map is at dataset
+granularity; Section~\ref{sec:neardup} measures what that granularity hides.
 \section{Methods}
 \label{sec:methods}
 
@@ -487,6 +488,55 @@ range is $0.037$ (real, all negative) and $0.022$ (placebo, all positive), and b
 $1{,}000$ patients it is $0.017$ and $0.008$ (both all negative). No single
 in-corpus dataset carries the result.
 
+\subsection{The pooled sources are not disjoint at record level}
+\label{sec:neardup}
+
+Table~\ref{tab:map} is a claim about \emph{datasets}. It says nothing about
+whether the same tracing appears in two pooled sources under different
+identifiers --- and if it does, a source marked verifiably absent from a corpus
+can still share records with one that is in it. We therefore searched every
+cross-dataset record pair exhaustively. Each record is reduced to a
+768-dimensional fingerprint (the prepared signal, z-scored per lead and
+mean-pooled to $12 \times 64$, $L_2$-normalised), so cosine similarity is
+invariant to the per-lead gain and baseline conventions that differ between
+sources while the underlying tracing does not. All $1.4 \times 10^{10}$
+cross-dataset pairs are compared directly; no approximate index is used, and
+none is needed.
+
+\textbf{Two of the six PhysioNet/CinC~2021 sources pairs share records that are
+bit-for-bit identical.} At a similarity of $0.99$ or above --- a record scores
+exactly $1.0$ against itself --- we find $352$ CPSC/CPSC-Extra pairs and $71$
+Chapman/Ningbo pairs, $423$ in all. Every one was re-checked against the
+prepared arrays themselves rather than trusted from the fingerprint, and every
+one is exactly equal: maximum absolute difference $0.0$ across all $423$, with
+no constant-lead degeneracy on either side. They involve $345$ of CPSC's
+$6{,}877$ records and $342$ of CPSC-Extra's $3{,}453$ ($5.0\%$ and $9.9\%$), and
+$71$ each of Chapman's $10{,}247$ and Ningbo's $34{,}889$. A benchmark that
+treats these as distinct databases is double-counting those records, and any
+split that assigns one source to training and the other to evaluation leaks
+exact tracings across it.
+
+\textbf{The held-out arm shares nothing with any of them.} CODE-15\% reaches a
+maximum similarity of $0.9293$ against any in-corpus record and contributes zero
+pairs at the duplicate level. Its absence from the audited pretraining corpora
+was established from primary sources at dataset-name scope
+(Section~\ref{sec:map}); this measures the same absence at aligned-tracing
+scope, which the map alone could not do. Both duplicated pairs lie entirely
+inside the in-corpus arm, so the estimand's partition is unaffected.
+
+We state the search's reach rather than let the null imply more than it
+supports. The fingerprint is not shift-invariant, because \texttt{prepare}
+centre-crops: the same tracing redistributed at a different length or alignment
+yields a different window and a low similarity. Nor can it detect the same
+\emph{patient} recorded twice. That second limit is measured, not assumed ---
+inside PTB-XL, the one source with real patient identifiers, same-patient pairs
+are not separable from different-patient pairs (medians $-0.0161$ against
+$-0.0035$; same-patient 5th percentile $-0.1842$ against a different-patient
+99.9th percentile of $0.4420$), because two recordings of one heart at different
+times are not phase-aligned and a waveform correlation is phase-sensitive. So
+$423$ is a lower bound on aligned duplication and says nothing about
+patient-level redistribution, which needs a different instrument.
+
 \subsection{Dataset identity versus diagnosis}
 \label{sec:identity}
 
@@ -698,11 +748,34 @@ since that is the form a benchmark author can act on; benchmark papers should
 report in-corpus and out-of-corpus performance in separate columns rather than
 averaging them. Neither needs new experiments.
 
-\paragraph{Data handling.}
-Nineteen records (three in Georgia, sixteen in Ningbo; 0.02\% of the in-corpus
-total) were dropped because their raw signals contain non-finite samples, which
-propagate through the convolutional stack and yield entirely non-finite
-embeddings. All nineteen are in-corpus; none are in the held-out arm.
+\paragraph{Data handling, and why the drop set is a property of the encoder.}
+Across all six PhysioNet/CinC~2021 sources, $103$ records carry a non-finite
+raw sample: $97$ in Ningbo and $6$ in Georgia, and none at all in PTB-XL, CPSC,
+CPSC-Extra or Chapman. A non-finite sample propagates through the convolutional
+stack and yields an entirely non-finite embedding, so those records are dropped.
+
+\emph{How many of the $103$ are dropped depends on the encoder}, and this is
+worth stating because it is the kind of asymmetry a single global figure hides.
+Preprocessing resamples and then centre-crops, so the crop window decides
+whether a corrupted region survives: ECG-FM and HuBERT-ECG both keep the centre
+five seconds of a ten-second record and drop $19$ (sixteen in Ningbo, three in
+Georgia); ST-MEM keeps the centre nine seconds and drops $83$ ($79$ and $4$),
+$4.4\times$ as many from the same files. The two five-second encoders drop
+\emph{byte-identical} sets, and both sets are strict subsets of ST-MEM's. The
+consequence is that the quality control applied to each arm is not the same
+quality control: a record whose only corruption lies in the first or last
+$2.5$~seconds is analysed by two of the three encoders and discarded by the
+third. All $103$ are in-corpus; the held-out arm contains none, so no arm of the
+estimand is differentially filtered relative to the other.
+
+Three of ST-MEM's $79$ Ningbo drops are not explained by the crop window alone:
+their corruption falls outside the nine-second window and reaches it through the
+resampling filter, which runs before the crop. ECG-FM is the one encoder whose
+native rate matches the Challenge sources' $500$~Hz and therefore resamples not
+at all, which is why its drops are exactly the window's. We report this because
+we found it by running the preprocessing rather than by reasoning about it: a
+first pass that predicted drops from the crop-window geometry matched ECG-FM and
+HuBERT-ECG exactly and missed those three.
 Thirty-eight PTB-XL records (0.17\%) were dropped because they have no entry in
 canonical PTB-XL metadata \citep{ptbxl}: the Challenge redistribution froze an
 earlier PTB-XL release and ships 21{,}837 records against 21{,}799 in the

@@ -8,6 +8,7 @@ the fingerprint can SEE the things it claims to rule out.
 from __future__ import annotations
 
 import importlib
+import json
 import pathlib
 import sys
 
@@ -224,3 +225,78 @@ def test_verification_separates_a_real_duplicate_from_a_degenerate_collision(
 
 def test_verification_of_no_pairs_is_empty_not_an_error():
     assert nd.verify_duplicates("ecg_fm", "a", "b", []) == []
+
+
+def test_every_duplicate_level_pair_is_collected_not_just_the_kept_top():
+    """The count and the verified set have to be the same set.
+
+    The first run reported "352 pairs at >= 0.99" for cpsc|cpsc_extra having
+    re-checked 200 of them, because verification drew from the bounded top-K
+    heap. A count that is larger than what was checked is a count nobody should
+    put in a paper.
+    """
+    a = _beats(20, seed=61)
+    other = _beats(20, seed=62)
+    for k in range(12):                      # more duplicates than `keep`
+        other[k] = a[k]
+    b = nd.fingerprint(other)
+    r = nd.cross_pairs(nd.fingerprint(a), b, LEVELS, keep=3)
+    assert len(r["top"]) == 3, "the heap is still bounded"
+    assert r["counts"]["duplicate"] == 12
+    assert len(r["duplicates"]) == 12, (
+        "the duplicate set must be exhaustive even when the top-K view is not")
+    sims = [v for _, _, v in r["duplicates"]]
+    assert sims == sorted(sims, reverse=True)
+
+
+def test_an_implausible_number_of_duplicates_raises_instead_of_truncating(
+        monkeypatch):
+    monkeypatch.setattr(nd, "MAX_DUPLICATES", 5)
+    a = _beats(12, seed=71)
+    b = nd.fingerprint(a.copy())
+    with pytest.raises(ValueError, match="willing to verify one by one"):
+        nd.cross_pairs(nd.fingerprint(a), b, LEVELS)
+
+
+def test_the_reported_finding_is_what_the_committed_artifact_says():
+    """The claim the paper makes off E10, pinned to the artifact.
+
+    Two source pairs inside PhysioNet/CinC 2021 share byte-identical records;
+    the held-out arm shares none with anything. Both halves matter and both are
+    asserted, because the second is what licenses the paper's held-out claim at
+    tracing scope rather than only at dataset-name scope.
+    """
+    path = (pathlib.Path(__file__).resolve().parent.parent
+            / "results" / "e10" / "near_duplicates.json")
+    if not path.exists():
+        pytest.skip("results/e10/near_duplicates.json not generated in this tree")
+    d = json.loads(path.read_text())
+
+    assert d["calibration"]["same_patient_separable"] is False, (
+        "the paper reports that this fingerprint cannot see same-patient "
+        "redistribution; if calibration now succeeds, that limitation is "
+        "wrong and the claim must be widened, not left as it is")
+    assert d["total_verified_duplicate"] == d["total_duplicate_pairs"], (
+        "every pair counted at the duplicate level must also have been "
+        "re-checked on the signals; a count larger than the verified set is "
+        "not reportable")
+    assert d["total_degenerate_collision"] == 0
+
+    dup = {k: v["counts"]["duplicate"] for k, v in d["pairs"].items()
+           if v["counts"]["duplicate"]}
+    assert set(dup) == {"cpsc|cpsc_extra", "chapman|ningbo"}
+    assert dup["cpsc|cpsc_extra"] == 352
+    assert dup["chapman|ningbo"] == 71
+
+    for key, v in d["pairs"].items():
+        if "code15" not in key:
+            continue
+        assert v["counts"]["duplicate"] == 0, (
+            f"{key} now contains a duplicate-level pair. The held-out arm "
+            f"sharing a tracing with an in-corpus source would undercut the "
+            f"estimand directly and cannot pass silently.")
+
+    for key in ("cpsc|cpsc_extra", "chapman|ningbo"):
+        ver = d["pairs"][key]["verified"]
+        assert all(h["prepared_identical"] for h in ver)
+        assert max(h["max_abs_difference"] for h in ver) == 0.0

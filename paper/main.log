@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.24 (TeX Live 2022) (preloaded format=pdflatex 2022.9.9)  9 SEP 2026 22:39
+This is pdfTeX, Version 3.141592653-2.6-1.40.24 (TeX Live 2022) (preloaded format=pdflatex 2022.9.9)  9 SEP 2026 23:31
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -394,61 +394,64 @@ File: umsb.fd 2013/01/14 v3.01 AMS symbols B
 ) [1{/Users/emreaktas/Library/TinyTeX/texmf-var/fonts/map/pdftex/updmap/pdftex.map}
 
 ] [2]
-<../results/figures/gaps.pdf, id=136, 241.13086pt x 134.35422pt>
+<../results/figures/gaps.pdf, id=141, 241.13086pt x 134.35422pt>
 File: ../results/figures/gaps.pdf Graphic file (type pdf)
 <use ../results/figures/gaps.pdf>
-Package pdftex.def Info: ../results/figures/gaps.pdf  used on input line 264.
+Package pdftex.def Info: ../results/figures/gaps.pdf  used on input line 265.
 (pdftex.def)             Requested size: 469.75499pt x 261.74364pt.
-LaTeX Font Info:    Trying to load font information for T1+lmtt on input line 278.
+LaTeX Font Info:    Trying to load font information for T1+lmtt on input line 279.
  (/Users/emreaktas/Library/TinyTeX/texmf-dist/tex/latex/lm/t1lmtt.fd
 File: t1lmtt.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
 Underfull \vbox (badness 1515) has occurred while \output is active []
 
  [3 <../results/figures/gaps.pdf>] [4]
-<../results/figures/ceiling.pdf, id=177, 403.69757pt x 147.56042pt>
+<../results/figures/ceiling.pdf, id=182, 403.69757pt x 147.56042pt>
 File: ../results/figures/ceiling.pdf Graphic file (type pdf)
 <use ../results/figures/ceiling.pdf>
-Package pdftex.def Info: ../results/figures/ceiling.pdf  used on input line 411.
+Package pdftex.def Info: ../results/figures/ceiling.pdf  used on input line 412.
 (pdftex.def)             Requested size: 469.75499pt x 171.70831pt.
-<../results/figures/label_budget.pdf, id=180, 217.74661pt x 164.24695pt>
+<../results/figures/label_budget.pdf, id=185, 217.74661pt x 164.24695pt>
 File: ../results/figures/label_budget.pdf Graphic file (type pdf)
 <use ../results/figures/label_budget.pdf>
-Package pdftex.def Info: ../results/figures/label_budget.pdf  used on input line 447.
+Package pdftex.def Info: ../results/figures/label_budget.pdf  used on input line 448.
 (pdftex.def)             Requested size: 469.75499pt x 354.37964pt.
  [5]
 
 LaTeX Warning: `h' float specifier changed to `ht'.
 
 [6 <../results/figures/ceiling.pdf>]
-<../results/figures/figure2.pdf, id=215, 397.485pt x 231.26399pt>
-File: ../results/figures/figure2.pdf Graphic file (type pdf)
-<use ../results/figures/figure2.pdf>
-Package pdftex.def Info: ../results/figures/figure2.pdf  used on input line 510.
-(pdftex.def)             Requested size: 469.75499pt x 273.31964pt.
- [7 <../results/figures/label_budget.pdf>]
-Underfull \vbox (badness 1708) has occurred while \output is active []
-
- [8 <../results/figures/figure2.pdf>] [9] (./main.bbl [10]) [11]
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [12] [13] [14] (./main.aux)
+ [7 <../results/figures/label_budget.pdf>]
+<../results/figures/figure2.pdf, id=244, 397.485pt x 231.26399pt>
+File: ../results/figures/figure2.pdf Graphic file (type pdf)
+<use ../results/figures/figure2.pdf>
+Package pdftex.def Info: ../results/figures/figure2.pdf  used on input line 560.
+(pdftex.def)             Requested size: 469.75499pt x 273.31964pt.
+ [8 <../results/figures/figure2.pdf>] [9]
+Underfull \vbox (badness 1365) has occurred while \output is active []
+
+ [10] (./main.bbl [11]) [12]
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [13] [14] [15] (./main.aux)
 Package rerunfilecheck Info: File `main.out' has not changed.
-(rerunfilecheck)             Checksum: C59F989E3E60F23C382DDAADEBC29DB5;2046.
+(rerunfilecheck)             Checksum: E849BF0CD3A39DBB4BA6B01B874C833F;2383.
  ) 
 Here is how much of TeX's memory you used:
- 10861 strings out of 477035
- 168384 string characters out of 5827219
- 515236 words of memory out of 5000000
- 31751 multiletter control sequences out of 15000+600000
+ 10865 strings out of 477035
+ 168434 string characters out of 5827219
+ 515368 words of memory out of 5000000
+ 31753 multiletter control sequences out of 15000+600000
  519131 words of font info for 58 fonts, out of 8000000 for 9000
  14 hyphenation exceptions out of 8191
- 72i,12n,77p,742b,549s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 72i,12n,77p,742b,551s stack positions out of 10000i,1000n,20000p,200000b,200000s
 {/Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathex.enc}{/Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-ec.enc}{/Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-rm.enc}{/Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathsy.enc}{/Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathit.enc}</Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmex10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr7.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmri10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmssbx10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy7.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtt10.pfb>
-Output written on main.pdf (14 pages, 370534 bytes).
+Output written on main.pdf (15 pages, 377154 bytes).
 PDF statistics:
- 489 PDF objects out of 1000 (max. 8388607)
- 381 compressed objects within 4 object streams
- 80 named destinations out of 1000 (max. 500000)
- 117 words of extra memory for PDF output out of 10000 (max. 10000000)
+ 500 PDF objects out of 1000 (max. 8388607)
+ 391 compressed objects within 4 object streams
+ 82 named destinations out of 1000 (max. 500000)
+ 125 words of extra memory for PDF output out of 10000 (max. 10000000)
 
