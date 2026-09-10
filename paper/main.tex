@@ -560,11 +560,36 @@ CODE-15\% --- a difference of only $+0.0100$, against a held-out performance gap
 of 5.8 AUROC points. Linear separability of corpus identity is thus close to a
 general property of this dataset ecosystem rather than something special about
 the held-out boundary, so distributional distance as measured this way does not
-scale with the performance gap. We state the limits of that argument plainly: it
-rests on 6 cross-arm pairs against 15 within-arm pairs, one held-out corpus, and
-one similarity measure. It is suggestive, not conclusive, and it is a weaker
-claim than a causal separation of contamination from shift, which this design
-cannot deliver. \citet{eegstress} make the same concession about their own
+scale with the performance gap. A matched-shift control sharpens this from a comparison of two medians into a
+statement about all $21$ pairs. Treating pairwise identity AUROC as the
+distance and $|\Delta\text{advantage}|$ as the effect, the rank correlation
+between them is \emph{negative} under both comparators and under both placebos
+($\rho = -0.29$, $-0.41$, $-0.11$, $-0.25$): the more separable two datasets
+are, the less their advantages differ, if anything. Restricting the within-arm
+pairs to the distance range the cross-arm pairs span leaves them differing
+\emph{more}, not less --- median $|\Delta\text{advantage}|$ of $0.0518$ against
+the cross-arm $0.0168$ under the weak comparator, $0.0090$ against $0.0037$
+under the strong one. The two extremes decide it. Chapman and Ningbo are the
+least separable pair in the study, at identity AUROC $0.5627$, and have the
+fourth-largest advantage difference of any pair, $0.3683$; Chapman and PTB-XL
+are among the most separable, at $0.9996$, and have the smallest of all
+twenty-one, $0.0007$. Under the weak comparator the six largest advantage
+differences are exactly the six pairs containing Ningbo --- five of them
+\emph{within} the in-corpus arm --- and the largest is a within-arm pair, not a
+cross-arm one. Distributional distance, as this encoder measures it, does not
+account for the gap; a single dataset does, which is what the
+leave-one-dataset-out sensitivity already said.
+
+We state the limits of that argument plainly. Identity AUROC is
+representational separability, not clinical or covariate distance: two datasets
+can be trivially separable on an amplitude convention while being clinically
+alike, and the converse. The pairs are not independent --- each dataset appears
+in six of them --- so no test is run and no $p$-value is reported, consistent
+with the pre-registration's rule that every comparison other than the primary
+estimand is descriptive. And it rests on one held-out corpus and one similarity
+measure. It is a stronger claim than the median comparison it replaces, and
+still a weaker one than a causal separation of contamination from shift, which
+this design cannot deliver. \citet{eegstress} make the same concession about their own
 identity result, noting that site, device, montage, preprocessing, population
 and diagnosis composition are bundled together in dataset membership.
 Relatedly, the low held-out prevalence makes per-class AUROC less stable on that

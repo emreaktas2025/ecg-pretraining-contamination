@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+#SBATCH --job-name=e9-recipe
+# DO NOT write `--partition=h100,gpu` here: BlueHive rejects every
+# multi-partition submission with "Invalid qos specification" (see
+# e6_st_mem.sh, which records the --test-only evidence).
+#SBATCH --partition=h100
+#SBATCH --gres=gpu:1
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=200G
+# Deliberately short. SmallResNet1d is a 5-layer stack, not a 101-layer one --
+# the reference arm at this architecture took 2:04 -- and on 2026-09-09 the
+# h100 queue was three days deep for a 20h job while a 4h one backfilled into
+# the next day. A cheap experiment that asks for a day of wall-clock waits like
+# an expensive one.
+#SBATCH --time=06:00:00
+# E9 -- which half of the comparator killed the +0.0737?
+#
+# THE CONFOUND THIS RESOLVES. The paper's strong comparator changes TWO things
+# at once against the reference comparator, and says so:
+#
+#   reference   SmallResNet1d   original recipe   batch 32
+#   strong      xresnet1d101    strong recipe     batch 128
+#
+# "original recipe" is batches walked in a fixed order every epoch, unweighted
+# BCEWithLogitsLoss and a flat learning rate; "strong" is shuffled batches, a
+# one-cycle schedule and per-class pos_weight. Architecture, recipe and batch
+# size move together, so the paper currently claims only that the second
+# comparator is stronger -- not which change made it so. A reviewer is entitled
+# to ask, because the entire headline turns on the comparator: one comparator
+# earlier, the same pipeline reported Delta = +0.0737 with a CI excluding zero.
+#
+# WHY TWO BATCH SIZES AND NOT ONE. PLAN.md specifies E9 as one run of
+# SmallResNet1d under the strong recipe. One run does isolate the recipe
+# (against the reference arm, only the recipe differs) but leaves batch size
+# confounded with architecture on the other side, so the path from weak to
+# strong would still have a two-variable step in it. Two runs of a cheap
+# architecture close it completely -- each step below changes exactly one thing:
+#
+#   probes.json                  small  / original / 32
+#     -> probes_small_strong_b32.json   RECIPE alone
+#     -> probes_small_strong_b128.json  BATCH SIZE alone
+#     -> probes_xresnet1d101.json       ARCHITECTURE alone
+#
+# The two new arms are the two middle rows. The first and last already exist as
+# committed artifacts and are not recomputed.
+#
+# ONE BATCH SIZE PER JOB, so each stays short enough to backfill. Submit twice:
+#
+#   for BS in 32 128; do
+#     sbatch --export=ALL,ECGCONTAM_BATCH=$BS,\
+#            ECGCONTAM_DATA=/scratch/$USER/ecgcontam,\
+#            ECGCONTAM_RESULTS=/scratch/$USER/ecgcontam/results \
+#            -o /scratch/$USER/ecgcontam/results/logs/e9_b${BS}_%j.out \
+#            scripts/slurm/e9_recipe_only.sh
+#   done
+#
+# THE PLACEBO IS NOT OPTIONAL. It runs in the same job at identical settings,
+# and tests/test_arm_pairing.py fails the build if a real arm anywhere in
+# scripts/slurm/ has no placebo at the same comparator. A comparator experiment
+# without its own random-init control is exactly the error that produced the
+# +0.0737 in the first place: the placebo reproduced 97% of it.
+set -euo pipefail
+cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")/../..}"
+export PATH="$HOME/.local/bin:$PATH"
+export UV_CACHE_DIR=/scratch/maktas2/uv-cache
+export HF_HOME=/scratch/maktas2/hf-cache
+export TMPDIR=/scratch/maktas2/tmp
+: "${ECGCONTAM_DATA:?set ECGCONTAM_DATA}"
+: "${ECGCONTAM_RESULTS:?set ECGCONTAM_RESULTS}"
+# 32 is the reference arm's batch size, so the default makes the RECIPE-only
+# step the one that runs if nobody passes anything.
+BS="${ECGCONTAM_BATCH:-32}"
+case "$BS" in
+    32|128) ;;
+    *) echo "ECGCONTAM_BATCH=$BS is neither 32 (the reference arm's) nor 128" \
+            "(the strong arm's). A third value would add a step to the" \
+            "decomposition that neither endpoint uses." >&2; exit 2 ;;
+esac
+echo "batch size $BS"
+nvidia-smi --query-gpu=name --format=csv,noheader || true
+
+STATUS="$ECGCONTAM_RESULTS/e2/e9_recipe_b${BS}.status"
+mkdir -p "$(dirname "$STATUS")"
+echo "started $(date -Is) batch=$BS" > "$STATUS"
+
+echo "=========== E9 REAL ARM: SmallResNet1d, STRONG recipe ==========="
+uv run python scripts/run_probes.py \
+    --arch small --recipe strong --batch-size "$BS" \
+    --out "probes_small_strong_b${BS}.json"
+echo "real done $(date -Is)" >> "$STATUS"
+
+echo "=========== E9 PLACEBO: random-init, identical settings ==========="
+uv run python scripts/run_placebo.py \
+    --fm-tag ecg_fm_randinit \
+    --baseline-tag ecg_fm \
+    --model ecg_fm \
+    --arch small --recipe strong --batch-size "$BS" \
+    --out "placebo_small_strong_b${BS}.json"
+echo "placebo done $(date -Is)" >> "$STATUS"
+
+echo "=========== DONE ==========="
+echo "complete $(date -Is)" >> "$STATUS"
