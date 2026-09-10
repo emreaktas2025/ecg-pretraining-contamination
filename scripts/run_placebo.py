@@ -55,6 +55,7 @@ import argparse
 import logging
 
 import numpy as np
+import run_probes  # noqa: E402
 from run_probes import (
     DATASETS,
     _labels_and_groups,
@@ -112,34 +113,47 @@ def load_placebo_predictions(fm_tag: str, baseline_tag: str,
     """
     cached = {}
     for ds in datasets:
-        # From the BASELINE tag's directory: the fm tag is the random-init
-        # twin of the same model, extracted in the same pass over the same
-        # records, so the two agree -- but the baseline tag is the one whose
-        # prepared signals the comparator trains on, which makes it the
-        # authority on which records survived.
-        y, g = _labels_and_groups(baseline_tag, ds)
-        emb_path = embeddings_root() / fm_tag / ds / "embeddings.npy"
-        if not emb_path.exists():
-            raise FileNotFoundError(
-                f"{emb_path} is missing: no embeddings for tag {fm_tag!r} on "
-                f"dataset {ds!r}. The random-init embeddings are written by "
-                f"scripts/extract_embeddings.py --random-init (cluster path: "
-                f"scripts/slurm/embed.sbatch).")
-        emb = np.load(emb_path)
-        if not np.isfinite(emb).all():
-            raise ValueError(
-                f"{emb_path} contains non-finite values; R26 requires "
-                "extraction to refuse to write these. Re-extract this pair.")
-        _, fm_oof = probe_auroc(emb, y, g, return_oof=True,
-                                label_fraction=label_fraction,
-                                label_patients=label_patients)
-        cached[ds] = DatasetPredictions(
-            y=y, groups=np.asarray(g), fm=fm_oof,
-            baseline=compute_baseline_predictions(
-                baseline_tag, ds, y, g, arch=arch, recipe=recipe,
-                epochs=epochs, batch_size=batch_size,
-                label_fraction=label_fraction,
-                label_patients=label_patients, min_steps=min_steps))
+        # The key carries BOTH tags. They differ here -- that is the whole
+        # point of this driver -- so a key naming only one would let a placebo
+        # entry be served to a real arm, or the reverse, with the settings
+        # block in the artifact still claiming otherwise.
+        key = run_probes.prediction_cache_key(
+            fm_tag=fm_tag, baseline_tag=baseline_tag, dataset=ds, arch=arch,
+            recipe=recipe, epochs=epochs, batch_size=batch_size,
+            label_fraction=label_fraction, label_patients=label_patients,
+            min_steps=min_steps, seeds=run_probes.BASELINE_SEEDS)
+
+        def build(ds=ds):
+            # From the BASELINE tag's directory: the fm tag is the random-init
+            # twin of the same model, extracted in the same pass over the same
+            # records, so the two agree -- but the baseline tag is the one
+            # whose prepared signals the comparator trains on, which makes it
+            # the authority on which records survived.
+            y, g = _labels_and_groups(baseline_tag, ds)
+            emb_path = embeddings_root() / fm_tag / ds / "embeddings.npy"
+            if not emb_path.exists():
+                raise FileNotFoundError(
+                    f"{emb_path} is missing: no embeddings for tag {fm_tag!r} "
+                    f"on dataset {ds!r}. The random-init embeddings are "
+                    f"written by scripts/extract_embeddings.py --random-init "
+                    f"(cluster path: scripts/slurm/embed.sbatch).")
+            emb = np.load(emb_path)
+            if not np.isfinite(emb).all():
+                raise ValueError(
+                    f"{emb_path} contains non-finite values; R26 requires "
+                    "extraction to refuse to write these. Re-extract this pair.")
+            _, fm_oof = probe_auroc(emb, y, g, return_oof=True,
+                                    label_fraction=label_fraction,
+                                    label_patients=label_patients)
+            return DatasetPredictions(
+                y=y, groups=np.asarray(g), fm=fm_oof,
+                baseline=compute_baseline_predictions(
+                    baseline_tag, ds, y, g, arch=arch, recipe=recipe,
+                    epochs=epochs, batch_size=batch_size,
+                    label_fraction=label_fraction,
+                    label_patients=label_patients, min_steps=min_steps))
+
+        cached[ds] = run_probes.cached_dataset_predictions(key, build)
     return cached
 
 

@@ -21,7 +21,7 @@
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=64G
-#SBATCH --time=04:00:00
+#SBATCH --time=06:00:00
 # Settles whether the supervised comparator is bit-reproducible.
 #
 # THE QUESTION. placebo_diag.sh claims `run_placebo.py --fm-tag ecg_fm` is
@@ -65,9 +65,21 @@ nvidia-smi --query-gpu=name --format=csv,noheader || true
 # so the diagnosis has to run at those settings. Running it at xresnet1d101
 # would measure a different model's determinism and answer a question nobody
 # asked.
+# THREE passes, not two. Run 1880300 answered the yes/no question decisively:
+# chapman is NOT bit-reproducible (all 61,500 finite predictions differ, mean
+# absolute difference 1.80, max 29.19) while ptbxl reproduces exactly, which is
+# the shape-dependent cuDNN signature the hypothesis predicted and which the
+# control was there to distinguish from a pipeline that never reproduces.
+#
+# What that run could not give is the number the GATE needs. The estimand does
+# not consume predictions, it consumes macro-AUROCs, and those two move by very
+# different amounts -- the same chapman fits that disagreed in every prediction
+# produced macro-AUROCs 0.0017 apart. So this pass scores each fit as well, and
+# three passes give a spread rather than a difference of two points.
 uv run python scripts/diagnose_determinism.py \
     --model ecg_fm \
     --datasets chapman ptbxl \
+    --passes 3 \
     --out determinism_diag.json
 
 echo "=========== DONE ==========="

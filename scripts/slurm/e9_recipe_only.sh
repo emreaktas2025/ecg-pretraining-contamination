@@ -31,7 +31,15 @@
 # h100 queue was three days deep for a 20h job while a 4h one backfilled into
 # the next day. A cheap experiment that asks for a day of wall-clock waits like
 # an expensive one.
-#SBATCH --time=06:00:00
+# 12h, not the 6h this asked for. That estimate came from `e4-redo` (2:04) and
+# was simply wrong: job 1880318 (batch 32) hit the wall at 6:00:18 still inside
+# the real arm. The strong recipe does not change the epoch count, but batch 32
+# on the smallest architecture is 4x the optimiser steps of batch 128, and this
+# job runs a real arm AND its placebo. The b128 arm reached the same point in
+# 2:15, so 12h covers the slower of the two with the margin a TIMEOUT deserves
+# -- nothing in run_probes.py checkpointed when that estimate was made, and a
+# wall-clock kill threw the whole run away.
+#SBATCH --time=12:00:00
 # E9 -- which half of the comparator killed the +0.0737?
 #
 # THE CONFOUND THIS RESOLVES. The paper's strong comparator changes TWO things

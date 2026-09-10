@@ -73,6 +73,7 @@ import torch
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from ecgcontam.paths import results_root  # noqa: E402
+from ecgcontam.scoring import mean_over_seeds_auroc  # noqa: E402
 from ecgcontam.serialize import write_json  # noqa: E402
 from run_probes import (compute_baseline_predictions,  # noqa: E402
                         _labels_and_groups)
@@ -117,6 +118,12 @@ def main() -> None:
     ap.add_argument("--recipe", default="original")
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--batch-size", type=int, default=32)
+    ap.add_argument("--passes", type=int, default=2,
+                    help="how many times to refit each dataset. Two answers "
+                         "'is it reproducible'; the ESTIMAND's tolerance needs "
+                         "a spread, and a spread of two points is a range with "
+                         "one degree of freedom. Three is the cheapest number "
+                         "that is not that.")
     ap.add_argument("--out", default="determinism_diag.json")
     args = ap.parse_args()
 
@@ -138,19 +145,49 @@ def main() -> None:
     report = {}
     for ds in args.datasets:
         y, g = _labels_and_groups(args.model, ds)
-        passes = []
-        for attempt in (1, 2):
-            logger.info("%s: pass %d/2", ds, attempt)
-            passes.append(compute_baseline_predictions(
+        passes, macros = [], []
+        for attempt in range(1, args.passes + 1):
+            logger.info("%s: pass %d/%d", ds, attempt, args.passes)
+            pred = compute_baseline_predictions(
                 args.model, ds, y, g, arch=args.arch, recipe=args.recipe,
-                epochs=args.epochs, batch_size=args.batch_size))
-        report[ds] = _compare(*passes)
+                epochs=args.epochs, batch_size=args.batch_size)
+            passes.append(pred)
+            # The SCORE, not just the predictions. Bit-identity answers
+            # "is it reproducible"; the estimand is a mean of advantages built
+            # from macro-AUROCs, so its run-to-run tolerance is a function of
+            # how much THIS number moves, not of how much the logits move. The
+            # two are very different: on chapman every one of 61,500 finite
+            # predictions differed with a mean absolute difference of 1.80,
+            # and the resulting macro-AUROC moved by 0.0017.
+            macros.append(float(mean_over_seeds_auroc(y, pred)["macro"]))
+        report[ds] = _compare(passes[0], passes[-1])
+        report[ds]["n_passes"] = args.passes
+        report[ds]["macro_auroc_per_pass"] = macros
+        spread = max(macros) - min(macros)
+        report[ds]["macro_auroc_spread"] = spread
+        # The estimand is mean(advantage | in-corpus) - mean(... | held-out)
+        # over six in-corpus datasets, and the advantage is
+        # (probe - baseline), so a move of `spread` in ONE in-corpus dataset's
+        # baseline moves the estimand by spread/6. Stated here rather than
+        # left for a reader to derive from two artifacts that happen to differ.
+        report[ds]["implied_estimand_spread"] = spread / 6.0
         logger.info("%s: %s", ds, json.dumps(report[ds]))
 
     reproducible = {ds: r["bit_identical"] for ds, r in report.items()}
-    logger.info("\n=== bit-identical across two passes in one process ===")
+    logger.info("\n=== bit-identical across passes in one process ===")
     for ds, ok in reproducible.items():
-        logger.info("  %-10s %s", ds, "YES" if ok else "NO")
+        r = report[ds]
+        logger.info("  %-10s %-3s  macro-AUROC %s  spread %.6f  "
+                    "-> estimand +/- %.6f", ds, "YES" if ok else "NO",
+                    " ".join(f"{m:.6f}" for m in r["macro_auroc_per_pass"]),
+                    r["macro_auroc_spread"], r["implied_estimand_spread"])
+    worst = max(r["implied_estimand_spread"] for r in report.values())
+    logger.info("\nTOLERANCE for the self-check: the estimand cannot be "
+                "expected to reproduce closer than %.6f, taken from the "
+                "widest single-dataset macro-AUROC spread measured here. "
+                "placebo_diag.sh's claim that the self-check is 'identical to "
+                "run_probes.py by construction' is false for any dataset whose "
+                "row above reads NO.", worst)
 
     out = results_root() / "e4"
     out.mkdir(parents=True, exist_ok=True)
@@ -160,7 +197,10 @@ def main() -> None:
                                                "epochs": args.epochs,
                                                "batch_size": args.batch_size},
                                 "model": args.model,
-                                "per_dataset": report})
+                                "per_dataset": report,
+                                "implied_estimand_tolerance": max(
+                                    r["implied_estimand_spread"]
+                                    for r in report.values())})
     print(f"wrote {out / args.out}")
 
 

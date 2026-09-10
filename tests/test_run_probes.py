@@ -578,3 +578,45 @@ def test_placebo_uses_the_same_authority_as_the_real_arm():
     import run_probes
 
     assert run_placebo._in_estimand is run_probes._in_estimand
+
+
+# ---------------------------------------------------------------------------
+# The dataset list and the scores are two statements of the same thing, and
+# job 1880231 spent four and a half hours of H100 fitting ST-MEM's five
+# datasets before dying on the sixth name in a list nobody had narrowed.
+# ---------------------------------------------------------------------------
+
+def test_assembly_refuses_a_dataset_it_has_no_scores_for():
+    """The exact shape of the 1880231 crash, at a millisecond instead of 4.5h.
+
+    ST-MEM's ptbxl cell is EVALUATED, so it is correctly never fitted; passing
+    the global DATASETS list here asks the assembler for a score that was
+    correctly never computed.
+    """
+    scores = {"chapman": {"AF": 0.9, "macro": 0.9}}
+    with pytest.raises(KeyError, match="no scores for"):
+        assemble_model_result("st_mem", ["chapman", "ptbxl"], scores, scores)
+
+
+def test_assembly_refuses_to_silently_drop_a_fitted_dataset():
+    """The mirror-image mistake, which is worse because it does not crash.
+
+    A dataset that WAS fitted but is left out of the list would change the
+    estimand -- it is a mean over the in-corpus arm -- with nothing in the
+    artifact to show that it happened.
+    """
+    scores = {"chapman": {"AF": 0.9, "macro": 0.9},
+              "ningbo": {"AF": 0.8, "macro": 0.8}}
+    with pytest.raises(KeyError, match="not in the dataset list"):
+        assemble_model_result("st_mem", ["chapman"], scores, scores)
+
+
+def test_assembly_accepts_an_exactly_matching_list():
+    fm = {"chapman": {"AF": 0.90, "macro": 0.90},
+          "cpsc_extra": {"AF": 0.70, "macro": 0.70}}
+    bl = {"chapman": {"AF": 0.80, "macro": 0.80},
+          "cpsc_extra": {"AF": 0.65, "macro": 0.65}}
+    r = assemble_model_result("st_mem", ["chapman", "cpsc_extra"], fm, bl)
+    # chapman is PRETRAINED for st_mem, cpsc_extra is NEITHER.
+    assert set(r["in_corpus"]) == {"chapman"}
+    assert set(r["held_out"]) == {"cpsc_extra"}

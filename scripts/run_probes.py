@@ -33,7 +33,10 @@ defined estimand; ineligible models are skipped with a logged reason rather
 than silently producing an undefined gap.
 """
 import argparse
+import hashlib
+import json
 import logging
+import os
 import pathlib
 
 import numpy as np
@@ -50,6 +53,11 @@ from ecgcontam.stats.estimand import contamination_gap, like_for_like_advantage
 DATASETS = ["ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia", "code15"]
 
 logger = logging.getLogger(__name__)
+
+# The comparator's seed count, named once. The cache key has to state it,
+# and a key that disagreed with the fit would serve a 5-seed entry to a
+# 10-seed run without anything downstream noticing.
+BASELINE_SEEDS = 5
 
 
 def _first_available(root: pathlib.Path, dataset: str, filename: str) -> pathlib.Path:
@@ -111,7 +119,7 @@ def prepared_signals_path(model: str, dataset: str) -> pathlib.Path:
 
 def compute_baseline_predictions(model: str, dataset: str, y: np.ndarray,
                                  groups: np.ndarray,
-                                 seeds: int = 5,
+                                 seeds: int = BASELINE_SEEDS,
                                  arch: str = "small",
                                  recipe: str = "original",
                                  epochs: int = 30,
@@ -219,6 +227,138 @@ def _labels_and_groups(model: str, dataset: str):
     return y, np.asarray(g)
 
 
+
+# ---------------------------------------------------------------------------
+# On-disk cache for per-dataset predictions.
+#
+# WHY. Nothing between "start fitting" and "write the JSON" was ever
+# checkpointed, and three separate runs died after hours of H100 with nothing
+# kept: 1874850 (72 min), 1878116 (23 min, labels borrowed from another
+# model's directory) and 1880231 (4h28, the global dataset list at the
+# assembly step). In every case the fits themselves were fine and were thrown
+# away because the step after them raised. A fit that has already happened is
+# not a thing worth buying twice.
+#
+# WHY A STALE ENTRY WOULD BE WORSE THAN NO CACHE. These arrays ARE the
+# estimand -- everything downstream re-scores them and nothing refits -- so an
+# entry returned for the wrong comparator would not fail, it would produce a
+# plausible wrong number under a settings block claiming otherwise. The key is
+# therefore every input that can change the arrays: the model tag on each arm,
+# the dataset, every training setting, the seed count, and a signature of the
+# two files the arrays are computed from. It is stored beside the data and
+# re-checked on read; any mismatch is a miss, never a warning.
+#
+# THE FILE SIGNATURE IS SIZE + mtime_ns, not a content hash: code15's prepared
+# signals are 14.4 GB and hashing them would cost more than the fit. That
+# catches re-extraction and re-staging, which is what actually happens here,
+# and misses an edit that preserves both -- which for a .npy written whole by
+# extract_embeddings.py is not a thing that occurs. Said plainly rather than
+# left as an assumption.
+#
+# NOTE ON REPRODUCIBILITY, since it cuts both ways. The comparator is NOT
+# bit-reproducible on every dataset -- measured, job 1880300: two passes in one
+# process over chapman differ in every one of 61,500 finite predictions, mean
+# absolute difference 1.80, while ptbxl reproduces exactly. Caching therefore
+# makes a re-run MORE reproducible than re-fitting would, by reusing one draw
+# instead of taking another. That is a change in what a re-run means, so it is
+# recorded in the artifact rather than left implicit.
+# ---------------------------------------------------------------------------
+
+CACHE_ENV = "ECGCONTAM_NO_PREDICTION_CACHE"
+
+
+def _file_signature(path: pathlib.Path) -> list:
+    """Size and mtime, or a marker if the file is not there.
+
+    A MISSING FILE MUST NOT RAISE HERE. Building the key happens before the
+    fit, so a stat() failure inside the cache would replace the builder's
+    specific, actionable error -- "no embeddings for tag 'ecg_fm_randint' on
+    dataset 'ptbxl', they are written by extract_embeddings.py --random-init"
+    -- with a bare stat error from a layer the caller never asked for. The
+    cache has to be transparent to error behaviour, not a new source of it.
+    The marker never equals a real signature, so this is also a correct miss.
+    """
+    try:
+        st = path.stat()
+    except OSError:
+        return [str(path), None, None]
+    return [str(path), int(st.st_size), int(st.st_mtime_ns)]
+
+
+def prediction_cache_key(*, fm_tag: str, baseline_tag: str, dataset: str,
+                         arch: str, recipe: str, epochs: int, batch_size: int,
+                         label_fraction: float, label_patients: int | None,
+                         min_steps: int | None, seeds: int) -> dict:
+    """Everything that can change the cached arrays, and nothing that cannot.
+
+    Both tags appear because the placebo driver reads the two arms from
+    different directories: fm_tag supplies the embeddings, baseline_tag the
+    prepared signals and the labels. Collapsing them to one field would let a
+    placebo entry be served to a real arm.
+    """
+    # Paths built directly, NOT via prepared_signals_path: that helper
+    # validates existence and raises a long, specific message, which is the
+    # right behaviour where the fit needs the file and the wrong behaviour
+    # here. Building a cache key must never be able to fail, or the caller
+    # sees the cache's error instead of the builder's.
+    emb = embeddings_root() / fm_tag / dataset / "embeddings.npy"
+    sig = prepared_root() / baseline_tag / dataset / "signals.npy"
+    return {"version": 1,
+            "fm_tag": fm_tag, "baseline_tag": baseline_tag, "dataset": dataset,
+            "arch": arch, "recipe": recipe, "epochs": epochs,
+            "batch_size": batch_size, "label_fraction": label_fraction,
+            "label_patients": label_patients, "min_steps": min_steps,
+            "seeds": seeds,
+            "embeddings": _file_signature(emb),
+            "signals": _file_signature(sig)}
+
+
+def _cache_path(key: dict) -> pathlib.Path:
+    digest = hashlib.sha256(
+        json.dumps(key, sort_keys=True).encode()).hexdigest()[:32]
+    return (results_root() / "cache" / "predictions"
+            / f"{key['fm_tag']}__{key['dataset']}__{digest}.npz")
+
+
+def cached_dataset_predictions(key: dict, build) -> DatasetPredictions:
+    """Return the cached predictions for `key`, or build and store them."""
+    if os.environ.get(CACHE_ENV):
+        return build()
+    path = _cache_path(key)
+    if path.exists():
+        try:
+            with np.load(path, allow_pickle=True) as z:
+                stored = json.loads(str(z["key"]))
+                if stored == key:
+                    logger.info("%s/%s: predictions from cache (%s)",
+                                key["fm_tag"], key["dataset"], path.name)
+                    return DatasetPredictions(y=z["y"], groups=z["groups"],
+                                              fm=z["fm"], baseline=z["baseline"])
+            logger.info("%s/%s: cache key changed, refitting",
+                        key["fm_tag"], key["dataset"])
+        except Exception as exc:      # noqa: BLE001 -- deliberate, see below
+            # DELIBERATELY BROAD. Reading the cache is an optimisation, and
+            # every way it can fail means the same thing: refit. The narrow
+            # (OSError, ValueError, KeyError) this started as missed
+            # zipfile.BadZipFile, which inherits from Exception and is exactly
+            # what a file truncated by a killed job raises -- so the cache
+            # added a new way for the run to die, which is the opposite of its
+            # purpose. Exception and not BaseException, so a KeyboardInterrupt
+            # or SystemExit still propagates.
+            logger.info("%s/%s: unreadable cache entry (%s), refitting",
+                        key["fm_tag"], key["dataset"], exc)
+    dp = build()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "wb") as fh:
+        np.savez(fh, y=dp.y, groups=dp.groups, fm=dp.fm, baseline=dp.baseline,
+                 key=json.dumps(key, sort_keys=True))
+    tmp.replace(path)
+    logger.info("%s/%s: predictions cached -> %s",
+                key["fm_tag"], key["dataset"], path.name)
+    return dp
+
+
 def load_dataset_predictions(model: str,
                              datasets: list[str] = DATASETS,
                              arch: str = "small",
@@ -237,18 +377,27 @@ def load_dataset_predictions(model: str,
     """
     cached = {}
     for ds in datasets:
-        y, g = _labels_and_groups(model, ds)
-        d = embeddings_root() / model / ds
-        _, fm_oof = probe_auroc(np.load(d / "embeddings.npy"), y, g,
-                                return_oof=True,
-                                label_fraction=label_fraction,
-                                label_patients=label_patients)
-        cached[ds] = DatasetPredictions(
-            y=y, groups=np.asarray(g), fm=fm_oof,
-            baseline=compute_baseline_predictions(
-                model, ds, y, g, arch=arch, recipe=recipe, epochs=epochs,
-                batch_size=batch_size, label_fraction=label_fraction,
-                label_patients=label_patients, min_steps=min_steps))
+        key = prediction_cache_key(
+            fm_tag=model, baseline_tag=model, dataset=ds, arch=arch,
+            recipe=recipe, epochs=epochs, batch_size=batch_size,
+            label_fraction=label_fraction, label_patients=label_patients,
+            min_steps=min_steps, seeds=BASELINE_SEEDS)
+
+        def build(ds=ds):
+            y, g = _labels_and_groups(model, ds)
+            d = embeddings_root() / model / ds
+            _, fm_oof = probe_auroc(np.load(d / "embeddings.npy"), y, g,
+                                    return_oof=True,
+                                    label_fraction=label_fraction,
+                                    label_patients=label_patients)
+            return DatasetPredictions(
+                y=y, groups=np.asarray(g), fm=fm_oof,
+                baseline=compute_baseline_predictions(
+                    model, ds, y, g, arch=arch, recipe=recipe, epochs=epochs,
+                    batch_size=batch_size, label_fraction=label_fraction,
+                    label_patients=label_patients, min_steps=min_steps))
+
+        cached[ds] = cached_dataset_predictions(key, build)
     return cached
 
 
@@ -320,6 +469,29 @@ def assemble_model_result(model: str, datasets: list[str],
     flipping the paper's headline result) is unit-testable on synthetic
     inputs without any embeddings on disk. See tests/test_run_probes.py.
     """
+    # `datasets` is a second statement of something `fm_scores` already knows,
+    # and two sources of truth that must agree are the shape of a bug that
+    # waits for the expensive part to finish first. Check them against each
+    # other before touching anything, so a divergence costs a millisecond
+    # rather than the hours of fitting that precede this call.
+    missing = [ds for ds in datasets
+               if ds not in fm_scores or ds not in baselines]
+    if missing:
+        raise KeyError(
+            f"assemble_model_result was given {len(datasets)} dataset(s) for "
+            f"model {model!r} but has no scores for {missing}. The caller is "
+            f"passing a wider dataset list than it fitted -- most likely the "
+            f"global DATASETS instead of the model's own in-estimand subset "
+            f"(see run_probes.main's model_datasets). Scored: "
+            f"{sorted(set(fm_scores) & set(baselines))}.")
+    extra = sorted((set(fm_scores) & set(baselines)) - set(datasets))
+    if extra:
+        raise KeyError(
+            f"assemble_model_result has scores for {extra} that are not in the "
+            f"dataset list it was asked to assemble. Silently dropping a fitted "
+            f"dataset would change the estimand without changing anything a "
+            f"reader can see.")
+
     adv_in: dict[str, float] = {}
     adv_out: dict[str, float] = {}
     for ds in datasets:
@@ -547,8 +719,15 @@ def main() -> None:
         fm_scores = scores_from_predictions(cached, "fm")
         baselines[model] = scores_from_predictions(cached, "baseline")
 
+        # model_datasets, NOT the global DATASETS. Only the cells that can
+        # enter THIS model's estimand were fitted, so those are the only ones
+        # with scores. Passing the global list cost job 1880231 four and a half
+        # hours of H100: it fitted ST-MEM's five datasets, then died with
+        # KeyError: 'ptbxl' at the assembly step, ptbxl being EVALUATED for
+        # ST-MEM and correctly never fitted. run_placebo.py already passed its
+        # own model_datasets here; this call was the one that did not.
         results[model] = assemble_model_result(
-            model, DATASETS, fm_scores, baselines[model])
+            model, model_datasets, fm_scores, baselines[model])
         results[model]["ci"] = estimand_ci(model, cached)
         if not args.no_loo_ci:
             results[model]["leave_one_out_ci"] = leave_one_out_ci(model, cached)
