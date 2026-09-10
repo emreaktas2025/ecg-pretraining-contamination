@@ -73,6 +73,13 @@ def roots(tmp_path, monkeypatch):
     emb_root = tmp_path / "embeddings"
     monkeypatch.setattr(run_placebo, "embeddings_root", lambda: emb_root)
     monkeypatch.setattr(run_probes, "embeddings_root", lambda: emb_root)
+    # results_root too, and prepared_root, because the prediction cache writes
+    # under results_root() and stats the prepared signals to key its entries.
+    # Without this the suite wrote real .npz files into the repository's own
+    # results/cache while claiming to run against a tmp tree -- a test that
+    # writes into the tree it is testing can corrupt the thing it is checking.
+    monkeypatch.setattr(run_probes, "results_root", lambda: tmp_path)
+    monkeypatch.setattr(run_probes, "prepared_root", lambda: tmp_path / "prepared")
     return emb_root
 
 

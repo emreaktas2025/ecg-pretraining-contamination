@@ -33,3 +33,10 @@ results/figures/*
 data/raw/
 .ruff_cache/
 .pytest_cache/
+
+# Derived prediction cache (scripts/run_probes.py). Regenerable from the
+# embeddings and prepared signals, keyed on both plus every comparator
+# setting, and large -- code15's entry is hundreds of MB. Never an artifact:
+# results/e2 and results/e4 hold the numbers, this holds the arrays they were
+# computed from.
+results/cache/

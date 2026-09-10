@@ -163,3 +163,22 @@ def test_no_partial_file_survives_a_write(tree):
     build, _ = _counting()
     run_probes.cached_dataset_predictions(key, build)
     assert not list((tree / "cache" / "predictions").glob("*.tmp"))
+
+
+def test_no_test_in_this_suite_writes_into_the_repository(tmp_path):
+    """A standing guard, not a unit test.
+
+    The cache writes under results_root(), and the first version of the
+    run_placebo fixture patched embeddings_root but not results_root -- so the
+    suite quietly wrote real .npz files into the repository's own
+    results/cache/ while claiming to run against a tmp tree. Those files then
+    got committed. A test that writes into the tree it is testing can corrupt
+    the thing it is checking, and nothing else would have noticed.
+    """
+    repo = pathlib.Path(__file__).resolve().parent.parent
+    stray = sorted((repo / "results" / "cache").rglob("*.npz"))
+    assert not stray, (
+        "the test suite wrote prediction-cache entries into the repository:\n  "
+        + "\n  ".join(str(s.relative_to(repo)) for s in stray)
+        + "\nA fixture is patching embeddings_root without also patching "
+          "results_root and prepared_root.")
