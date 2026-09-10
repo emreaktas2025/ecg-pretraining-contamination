@@ -57,8 +57,8 @@ every budget.
 | [`DONE_STATE.md`](DONE_STATE.md) | the finished system: architecture, decisions, results, limits |
 | `src/ecgcontam/` | the library: corpus map, datasets, encoders, probes, estimand, bootstrap |
 | `scripts/`, `scripts/slurm/` | runnable experiments and their SLURM jobs |
-| `tests/` | 512 tests |
-| `paper/` | LaTeX source (`jmlr` class) and the compiled PDF |
+| `tests/` | 572 tests |
+| `paper/` | LaTeX source (TMLR style, vendored) and the compiled PDF |
 | `results/` | every artifact behind every reported number |
 
 ## Design decisions worth knowing about
@@ -80,6 +80,12 @@ when a dataset cannot meet a budget.
 regression on frozen embeddings converges regardless — which manufactures a "foundation-model
 advantage" that is really an untrained baseline. A `min_steps` floor prevents it.
 
+**A real arm is never readable without its placebo.** That was enforced in one script and
+assumed everywhere else until a second model exposed the gap: a placebo that kept
+`run_placebo.py`'s `--model ecg_fm` default would have written a file named for ST-MEM holding
+ECG-FM's control, with no field anywhere downstream for the two artifacts to disagree on.
+[`tests/test_arm_pairing.py`](tests/test_arm_pairing.py) now checks the whole SLURM corpus.
+
 **Every retraction is a test.** Five claims in this project were retracted after being found
 wrong, and each was later found still sitting somewhere the retraction had missed.
 [`tests/test_retracted_claims.py`](tests/test_retracted_claims.py) makes each one permanent:
@@ -91,9 +97,11 @@ a paper about other people's documentation practice cannot ship either.
 
 ```bash
 uv sync
-uv run pytest -q                       # 512 tests, no GPU, no cluster
+uv run pytest -q                       # 572 tests, no GPU, no cluster
 uv run python scripts/make_paper_figures.py
 cd paper && pdflatex main && bibtex main && pdflatex main && pdflatex main
+#   -> 13 pages: a 10-page body and a 3-page appendix. TMLR sets no page
+#      limit; the style files are checked in, so this builds from a clean clone.
 ```
 
 Experiments need staged data and a GPU. Cluster policy — what may run on a login node and
