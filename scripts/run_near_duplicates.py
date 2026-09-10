@@ -31,19 +31,40 @@ function of the raw record, they are already on disk, and using them costs one
 pass over a memory-mapped array instead of re-reading 208,000 WFDB files. The
 price is stated below rather than hidden.
 
-THE THRESHOLD IS CALIBRATED, NOT CHOSEN. PTB-XL is the one source with real
-patient identifiers -- 21,799 records over 18,869 patients -- so it supplies
-labelled positives that no other dataset here can:
+THE CALIBRATION, AND THE FACT THAT IT FAILED. PTB-XL is the one source with
+real patient identifiers -- 21,799 records over 18,869 patients -- so it
+supplies labelled positives that no other dataset here can: same patient,
+different record, against a different-patient null. It was built to set the
+threshold. It instead disqualified itself, and that is the more useful result:
 
-  * same patient, different record: the "same person, second tracing" case,
-    which is the leakage a patient-grouped split exists to prevent;
-  * different patient: the null.
+    same patient        median -0.0161   p05 -0.1842   p95 0.2439   max 0.9207
+    different patient   median -0.0035   p95  0.1397   p99.9 0.4420  max 0.6881
 
-The separation between those two distributions is what a threshold can be set
-against, and it also measures the method's sensitivity honestly: if
-same-patient pairs are indistinguishable from different-patient pairs, this
-fingerprint cannot detect patient-level redistribution at all and the
-cross-dataset null below means much less. That is reported either way.
+The two distributions almost entirely overlap; same-patient pairs are, if
+anything, slightly LESS similar than different-patient ones. The reason is
+mechanical. Two recordings of one heart taken at different times are not
+phase-aligned -- the R peaks land at different offsets -- and a waveform
+correlation is phase-sensitive, so it reads them as unrelated. **This
+fingerprint cannot see patient-level redistribution.** The search below is for
+the SAME TRACING, not the same person, and a null in it must be reported as
+that narrower claim.
+
+The first version of this script took the p99.9 of the different-patient
+distribution as its operating threshold. That distribution is noise, its p99.9
+is 0.4420, and the run duly returned 397,345 "hits" -- a number with no meaning
+that would have gone into a paper as one. A calibration that fails its own test
+is now reported as failed and is never reused as a threshold.
+
+TWO LEVELS INSTEAD, neither picked by eye:
+
+  duplicate >= 0.99   a record scores exactly 1.0 against itself and the
+                      fingerprint is invariant to per-lead gain and offset, so
+                      a redistributed copy scores 1.0 as well. 0.99 leaves room
+                      for a differing quantisation and for nothing else.
+  elevated  >= 0.6881 the largest similarity reached by ANY known-different-
+                      patient pair during calibration. Above it is beyond what
+                      difference produced in the one source where difference is
+                      verifiable.
 
 WHAT THIS CANNOT SEE, stated plainly because a null result is only as strong as
 its sensitivity. The fingerprint is not time-shift invariant: `prepare` centre-
@@ -60,6 +81,7 @@ beginning.
 from __future__ import annotations
 
 import argparse
+import heapq
 import itertools
 import json
 import logging
@@ -70,6 +92,7 @@ import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
+from ecgcontam.datasets.registry import DATASETS  # noqa: E402
 from ecgcontam.paths import embeddings_root, prepared_root, results_root  # noqa: E402
 from ecgcontam.serialize import write_json  # noqa: E402
 
@@ -161,29 +184,58 @@ def calibrate_on_ptbxl(fp: np.ndarray, patient_ids: np.ndarray,
                                   "p95": float(np.quantile(diff, 0.95)),
                                   "p999": float(np.quantile(diff, 0.999)),
                                   "max": float(diff.max())},
-            # The operating threshold: above essentially every different-patient
-            # pair in a source where we KNOW the patient labels.
-            "threshold_p999_different_patient": float(np.quantile(diff, 0.999))}
+            # THE VERDICT, not a threshold. Calibration succeeds only if the
+            # labelled positives are separable from the null. If they are not,
+            # this fingerprint cannot see same-patient redistribution, and the
+            # cross-dataset search below is answering a narrower question than
+            # the one E10 was set. Reported either way; never silently reused
+            # as a threshold, which is what the first run did with a p99.9 of
+            # what turned out to be noise.
+            "same_patient_separable": bool(
+                np.quantile(same, 0.05) > np.quantile(diff, 0.999)),
+            # The empirical ceiling on a pair KNOWN to be two different people,
+            # over the sampled null. Anything above it is beyond what
+            # difference produced here, which is a real operating point even
+            # when the same-patient test fails.
+            "different_patient_max": float(diff.max())}
 
 
-def cross_pairs(a: np.ndarray, b: np.ndarray, threshold: float,
-                cap: int = 20000) -> tuple[list[tuple[int, int, float]], dict]:
-    """Every (i, j) with cosine similarity >= threshold, plus the full
-    distribution's upper tail so a null is reportable as more than a count."""
-    hits, top = [], []
+def cross_pairs(a: np.ndarray, b: np.ndarray, levels: dict[str, float],
+                keep: int = 200) -> dict:
+    """Counts at each level, and the `keep` most similar pairs overall.
+
+    THE HITS ARE THE TOP BY SIMILARITY, kept in a heap. The first version of
+    this function collected hits in encounter order and truncated at a cap, so
+    the sample it stored for chapman|ningbo topped out at 0.70 while the
+    reported maximum for the same pair was 1.0000005 -- the artifact recorded
+    that a duplicate existed and gave no way to find it. Order of encounter is
+    not a property of anything; similarity is the only ordering that makes the
+    stored sample answer the next question.
+    """
+    lowest = min(levels.values())
+    counts = {name: 0 for name in levels}
+    heap: list[tuple[float, int, int]] = []
     n_pairs = 0
+    best = -1.0
     for start in range(0, len(a), CHUNK):
         s = a[start:start + CHUNK] @ b.T
         n_pairs += s.size
-        top.append(float(s.max()) if s.size else -1.0)
-        ii, jj = np.nonzero(s >= threshold)
+        if s.size:
+            best = max(best, float(s.max()))
+        for name, level in levels.items():
+            counts[name] += int((s >= level).sum())
+        ii, jj = np.nonzero(s >= lowest)
         for i, j in zip(ii, jj):
-            if len(hits) < cap:
-                hits.append((int(start + i), int(j), float(s[i, j])))
-    return hits, {"n_pairs": int(n_pairs),
-                  "max_similarity": max(top) if top else None,
-                  "n_at_or_above_threshold": len(hits),
-                  "truncated": len(hits) >= cap}
+            v = float(s[i, j])
+            if len(heap) < keep:
+                heapq.heappush(heap, (v, int(start + i), int(j)))
+            elif v > heap[0][0]:
+                heapq.heapreplace(heap, (v, int(start + i), int(j)))
+    top = sorted(heap, reverse=True)
+    return {"n_pairs": int(n_pairs),
+            "max_similarity": best if best >= 0 else None,
+            "counts": counts,
+            "top": [(i, j, v) for v, i, j in top]}
 
 
 def main() -> None:
@@ -199,10 +251,21 @@ def main() -> None:
                              "ningbo", "georgia", "code15"])
     ap.add_argument("--calibrate-on", default="ptbxl",
                     help="the one source with real patient ids")
-    ap.add_argument("--threshold", type=float, default=None,
-                    help="override the calibrated threshold. Doing so discards "
-                         "the only evidence in this script about its own false "
-                         "positive rate, so it is not the default.")
+    ap.add_argument("--duplicate-level", type=float, default=0.99,
+                    help="cosine at or above which two records are treated as "
+                         "the SAME tracing. A record against itself scores "
+                         "exactly 1.0 and the fingerprint is invariant to "
+                         "per-lead gain and offset, so a redistributed copy "
+                         "scores 1.0 too; 0.99 leaves room for a differing "
+                         "quantisation and nothing else.")
+    ap.add_argument("--elevated-level", type=float, default=None,
+                    help="secondary, softer level. Default: the largest "
+                         "similarity reached by any KNOWN-different-patient "
+                         "pair during calibration. Pairs above it are beyond "
+                         "what difference produced in the one source where "
+                         "difference is verifiable -- which is a usable "
+                         "operating point even when the same-patient test "
+                         "fails, and it is derived rather than picked.")
     ap.add_argument("--cache", default=None,
                     help="fingerprint cache directory (default: "
                          "<results>/e10/fingerprints)")
@@ -236,10 +299,40 @@ def main() -> None:
                 cal["different_patient"]["median"],
                 cal["different_patient"]["p999"])
 
-    threshold = (args.threshold if args.threshold is not None
-                 else cal["threshold_p999_different_patient"])
-    logger.info("threshold: %.4f (%s)\n", threshold,
-                "given" if args.threshold is not None else "calibrated")
+    if not cal["same_patient_separable"]:
+        logger.warning(
+            "\nCALIBRATION FAILED ITS OWN TEST. Inside %s, same-patient pairs "
+            "are NOT separable from different-patient pairs (same-patient p05 "
+            "%.4f against different-patient p99.9 %.4f). Two recordings of one "
+            "heart taken at different times are not phase-aligned, and a "
+            "waveform correlation is phase-sensitive, so this fingerprint "
+            "cannot see patient-level redistribution. What follows is a search "
+            "for the SAME TRACING, not for the same person, and a null in it "
+            "must be reported as the narrower claim.", cal_ds,
+            cal["same_patient"]["p05"], cal["different_patient"]["p999"])
+
+    elevated = (args.elevated_level if args.elevated_level is not None
+                else cal["different_patient_max"])
+    levels = {"duplicate": args.duplicate_level, "elevated": elevated}
+    logger.info("\nlevels: duplicate >= %.4f, elevated >= %.4f (%s)\n",
+                levels["duplicate"], levels["elevated"],
+                "given" if args.elevated_level is not None
+                else f"largest similarity between two known-different patients "
+                     f"in {cal_ds}")
+
+    # Row index -> whatever identifier the extraction wrote. For the five
+    # Challenge sources with no native patient id, load_challenge synthesises
+    # "<dataset>:<record stem>", so this IS the record id; for ptbxl and code15
+    # it is a real patient id. The artifact records which, because a hit
+    # reported as a bare row index is not something anyone can go and look at.
+    ident = {}
+    for ds in args.datasets:
+        q = embeddings_root() / args.model / ds / "patient_ids.npy"
+        ident[ds] = (np.load(q, allow_pickle=True) if q.exists() else None)
+
+    def label(ds, i):
+        v = ident[ds]
+        return str(v[i]) if v is not None and i < len(v) else f"{ds}#{i}"
 
     results = {}
     for a, b in itertools.combinations(args.datasets, 2):
@@ -249,29 +342,53 @@ def main() -> None:
             results[key] = json.loads(part.read_text())
             logger.info("%-26s cached", key)
             continue
-        hits, summary = cross_pairs(np.asarray(fps[a]), np.asarray(fps[b]),
-                                    threshold)
-        summary["hits"] = hits[:200]
+        summary = cross_pairs(np.asarray(fps[a]), np.asarray(fps[b]), levels)
+        summary["top"] = [{"a": label(a, i), "b": label(b, j),
+                           "a_index": i, "b_index": j, "similarity": v}
+                          for i, j, v in summary["top"]]
         results[key] = summary
         part.parent.mkdir(parents=True, exist_ok=True)
         part.write_text(json.dumps(summary))
-        logger.info("%-26s %11d pairs   max %.4f   >= threshold: %d",
+        logger.info("%-26s %11d pairs   max %.6f   duplicate: %d   elevated: %d",
                     key, summary["n_pairs"], summary["max_similarity"],
-                    summary["n_at_or_above_threshold"])
+                    summary["counts"]["duplicate"],
+                    summary["counts"]["elevated"])
 
-    total = sum(r["n_at_or_above_threshold"] for r in results.values())
+    dup_total = sum(r["counts"]["duplicate"] for r in results.values())
     write_json(root / "e10" / args.out,
                {"model": args.model,
                 "fingerprint": {"pool": POOL, "dim": 12 * POOL,
                                 "per_lead_zscore": True, "metric": "cosine"},
                 "calibration": {"dataset": cal_ds, **cal},
-                "threshold": threshold,
-                "threshold_source": ("given" if args.threshold is not None
-                                     else "calibrated"),
+                "levels": levels,
+                "elevated_level_source": (
+                    "given" if args.elevated_level is not None
+                    else f"different_patient_max in {cal_ds}"),
+                "identifier_kind": {
+                    ds: ("record stem (synthesised patient id)"
+                         if ident[ds] is not None
+                         and not DATASETS[ds].patient_ids_available
+                         else "patient id" if ident[ds] is not None
+                         else "row index only")
+                    for ds in args.datasets},
                 "pairs": results,
-                "total_at_or_above_threshold": total})
+                "total_duplicate_pairs": dup_total})
     print(f"\nwrote {root / 'e10' / args.out}")
-    print(f"cross-dataset record pairs at or above the calibrated threshold: {total}")
+
+    print("\n=== pairs reaching the duplicate level ===")
+    any_dup = False
+    for key, r in sorted(results.items(), key=lambda kv: -kv[1]["max_similarity"]):
+        if r["counts"]["duplicate"]:
+            any_dup = True
+            print(f"  {key:26s} {r['counts']['duplicate']:7d} pair(s), "
+                  f"max {r['max_similarity']:.6f}")
+            for h in r["top"][:5]:
+                if h["similarity"] >= levels["duplicate"]:
+                    print(f"      {h['a']:28s} {h['b']:28s} {h['similarity']:.6f}")
+    if not any_dup:
+        print("  none. Highest cross-dataset similarity anywhere: "
+              f"{max(r['max_similarity'] for r in results.values()):.6f}")
+    print(f"\ncross-dataset record pairs at the duplicate level: {dup_total}")
 
 
 if __name__ == "__main__":

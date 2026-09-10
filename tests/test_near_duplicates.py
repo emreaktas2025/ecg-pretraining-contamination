@@ -80,16 +80,36 @@ def test_an_all_constant_record_is_zero_rather_than_nan():
     assert np.allclose(f, 0.0)
 
 
+LEVELS = {"duplicate": 0.99, "elevated": 0.7}
+
+
 def test_cross_pairs_finds_a_planted_duplicate_and_reports_the_tail():
     a = nd.fingerprint(_beats(30, seed=5))
     other = _beats(30, seed=6)
     other[7] = _beats(30, seed=5)[3]          # a planted exact duplicate
     b = nd.fingerprint(other)
-    hits, summary = nd.cross_pairs(a, b, threshold=0.99)
-    assert (3, 7) in {(i, j) for i, j, _ in hits}
-    assert summary["n_pairs"] == 30 * 30
-    assert summary["max_similarity"] > 0.999
-    assert summary["truncated"] is False
+    r = nd.cross_pairs(a, b, LEVELS)
+    assert (3, 7) in {(i, j) for i, j, _ in r["top"]}
+    assert r["n_pairs"] == 30 * 30
+    assert r["max_similarity"] > 0.999
+    assert r["counts"]["duplicate"] == 1
+
+
+def test_the_kept_hits_are_the_most_similar_ones_not_the_first_seen():
+    """The first version collected hits in encounter order and capped the list,
+    so chapman|ningbo reported a maximum of 1.0000005 while the stored sample
+    topped out at 0.70 -- the artifact recorded that a duplicate existed and
+    gave no way to find it."""
+    a = nd.fingerprint(_beats(60, seed=31))
+    other = _beats(60, seed=32)
+    other[55] = _beats(60, seed=31)[58]        # duplicate placed LAST
+    b = nd.fingerprint(other)
+    r = nd.cross_pairs(a, b, {"duplicate": 0.99, "elevated": -1.0}, keep=5)
+    assert len(r["top"]) == 5
+    sims = [v for _, _, v in r["top"]]
+    assert sims == sorted(sims, reverse=True)
+    assert r["top"][0][:2] == (58, 55), (
+        "the single most similar pair must survive truncation")
 
 
 def test_cross_pairs_reports_the_maximum_even_when_nothing_clears_the_bar():
@@ -97,10 +117,9 @@ def test_cross_pairs_reports_the_maximum_even_when_nothing_clears_the_bar():
     similarity actually observed is what says whether the search came close."""
     a = nd.fingerprint(_beats(20, seed=7))
     b = nd.fingerprint(_beats(20, seed=8))
-    hits, summary = nd.cross_pairs(a, b, threshold=0.999)
-    assert hits == []
-    assert summary["n_at_or_above_threshold"] == 0
-    assert 0.0 < summary["max_similarity"] < 0.999
+    r = nd.cross_pairs(a, b, {"duplicate": 0.999, "elevated": 0.999})
+    assert r["counts"]["duplicate"] == 0
+    assert 0.0 < r["max_similarity"] < 0.999
 
 
 def test_calibration_separates_same_patient_from_different_patient():
@@ -115,9 +134,19 @@ def test_calibration_separates_same_patient_from_different_patient():
     cal = nd.calibrate_on_ptbxl(nd.fingerprint(x), pid, np.random.default_rng(0),
                                 n_null=5000)
     assert cal["n_same_patient_pairs"] == 20
-    assert cal["same_patient"]["p05"] > cal["different_patient"]["p999"], (
-        "same-patient pairs are not separable from different-patient pairs, so "
-        "no threshold calibrated this way distinguishes anything")
+    assert cal["same_patient_separable"] is True
+
+
+def test_calibration_reports_failure_when_the_positives_are_not_separable():
+    """The case that actually occurred on real PTB-XL. Two recordings of one
+    heart at different times are not phase-aligned, so a phase-sensitive
+    fingerprint reads them as unrelated -- and the verdict must say so rather
+    than handing back a threshold derived from noise."""
+    x = _beats(40, seed=17)
+    pid = np.repeat([f"p{i}" for i in range(20)], 2)   # pairing is arbitrary
+    cal = nd.calibrate_on_ptbxl(nd.fingerprint(x), pid, np.random.default_rng(0),
+                                n_null=5000)
+    assert cal["same_patient_separable"] is False
 
 
 def test_calibration_refuses_a_source_with_no_repeated_patient():
