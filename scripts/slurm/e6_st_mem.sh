@@ -1,10 +1,28 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=e6-st-mem
+# DO NOT write `--partition=h100,gpu` here. BlueHive rejects every
+# multi-partition submission with "Invalid qos specification", with or
+# without an explicit --qos, because h100 and gpu each carry their own
+# partition QOS and the job cannot hold both. Verified 2026-09-09 with
+# `sbatch --test-only`: `-p h100`, `-p gpu`, `-p h100 --qos=h100` and
+# `-p gpu --qos=gpu` all validate; every `-p h100,gpu` form fails. To use
+# the A100s instead, change this line to `--partition=gpu --qos=gpu` --
+# nothing here is H100-specific, the comparator trains in plain fp32 with
+# no autocast, bf16, flash-attention or torch.compile anywhere in src/ or
+# scripts/, so an A100 costs wall-clock and nothing else. On 2026-09-09 it
+# was not worth it: --test-only put a fresh h100 job at 2026-09-13T01:25
+# and the same job on gpu at 2026-09-14T03:33.
 #SBATCH --partition=h100
 #SBATCH --gres=gpu:1
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=200G
+# 20h, not the ~12h this needs on an H100 (controls are cached and skipped;
+# the reference arm at this comparator took 6:15, its placebo 3:52). The
+# margin is what makes a slower GPU survivable if the partition is ever
+# switched, and a TIMEOUT here costs the whole run -- nothing in
+# run_probes.py checkpoints, the per-dataset predictions live in memory
+# until the single JSON is written at the end.
 #SBATCH --time=20:00:00
 # E6 -- the second model, and the first held-out arm with more than one dataset.
 #

@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+#SBATCH --job-name=determinism-diag
+# Deliberately small and short so it backfills ahead of the queue rather than
+# behind it: two datasets, not seven, and no code15. On 2026-09-09 the h100
+# partition's every GPU was held for 1-5 more days and a 20h job's estimated
+# start was three days out; a 4h/64G job fits gaps that a 20h/200G one cannot.
+# DO NOT write `--partition=h100,gpu` here. BlueHive rejects every
+# multi-partition submission with "Invalid qos specification", with or
+# without an explicit --qos, because h100 and gpu each carry their own
+# partition QOS and the job cannot hold both. Verified 2026-09-09 with
+# `sbatch --test-only`: `-p h100`, `-p gpu`, `-p h100 --qos=h100` and
+# `-p gpu --qos=gpu` all validate; every `-p h100,gpu` form fails. To use
+# the A100s instead, change this line to `--partition=gpu --qos=gpu` --
+# nothing here is H100-specific, the comparator trains in plain fp32 with
+# no autocast, bf16, flash-attention or torch.compile anywhere in src/ or
+# scripts/, so an A100 costs wall-clock and nothing else. On 2026-09-09 it
+# was not worth it: --test-only put a fresh h100 job at 2026-09-13T01:25
+# and the same job on gpu at 2026-09-14T03:33.
+#SBATCH --partition=h100
+#SBATCH --gres=gpu:1
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=64G
+#SBATCH --time=04:00:00
+# Settles whether the supervised comparator is bit-reproducible.
+#
+# THE QUESTION. placebo_diag.sh claims `run_placebo.py --fm-tag ecg_fm` is
+# "identical to run_probes.py by construction" and that its output "is the
+# licence for reading the real placebo". The two artifacts disagree:
+# probes.json gap 0.07374205408489719, placebo_selfcheck.json 0.07403278289526517.
+# The whole 2.9e-04 is chapman's supervised baseline -- six of seven datasets
+# reproduce to the last digit in both arms, and chapman's probe arm does too.
+# chapman's inputs on /scratch are untouched since 2026-08-29 01:17, so the
+# inputs are not it.
+#
+# WHY IT IS NOT ENOUGH THAT THE CONCLUSION SURVIVES. It does: 2.9e-04 against
+# a placebo that reproduces 97% of a +0.0737 gap changes nothing. But the
+# claim on the script is an IDENTITY claim, and it is false as written. This
+# study's subject is other people's undocumented evaluation practice. It does
+# not get to keep a false claim because the number it protects is small.
+#
+# WHY THE CONTROL DATASET IS NOT OPTIONAL. Running chapman alone would show it
+# fails to reproduce, which is equally consistent with nothing in the pipeline
+# reproducing and six datasets having matched by accident. ptbxl agreed
+# between the two artifacts; if ptbxl also fails to reproduce here, the six
+# matches need an explanation before any ledger number is trusted.
+#
+# SUBMIT WITH:
+#   sbatch --export=ALL,ECGCONTAM_DATA=/scratch/$USER/ecgcontam,\
+#          ECGCONTAM_RESULTS=/scratch/$USER/ecgcontam/results \
+#          -o /scratch/$USER/ecgcontam/results/logs/determ_%j.out \
+#          scripts/slurm/determinism_diag.sh
+set -euo pipefail
+cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")/../..}"
+export PATH="$HOME/.local/bin:$PATH"
+export UV_CACHE_DIR=/scratch/maktas2/uv-cache
+export HF_HOME=/scratch/maktas2/hf-cache
+export TMPDIR=/scratch/maktas2/tmp
+: "${ECGCONTAM_DATA:?set ECGCONTAM_DATA}"
+: "${ECGCONTAM_RESULTS:?set ECGCONTAM_RESULTS}"
+nvidia-smi --query-gpu=name --format=csv,noheader || true
+
+# --arch/--recipe left at the script defaults ON PURPOSE: probes.json and
+# placebo_selfcheck.json were both produced by the ORIGINAL small untuned CNN,
+# so the diagnosis has to run at those settings. Running it at xresnet1d101
+# would measure a different model's determinism and answer a question nobody
+# asked.
+uv run python scripts/diagnose_determinism.py \
+    --model ecg_fm \
+    --datasets chapman ptbxl \
+    --out determinism_diag.json
+
+echo "=========== DONE ==========="
