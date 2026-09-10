@@ -238,6 +238,47 @@ def cross_pairs(a: np.ndarray, b: np.ndarray, levels: dict[str, float],
             "top": [(i, j, v) for v, i, j in top]}
 
 
+def verify_duplicates(model: str, a: str, b: str,
+                      pairs: list[tuple[int, int, float]]) -> list[dict]:
+    """Check duplicate-level hits against the prepared signals themselves.
+
+    A cosine of 1.0 between two fingerprints is not yet a duplicate. The
+    fingerprint zeroes any lead with zero variance, so a record whose leads are
+    mostly flat contributes a mostly-zero vector, and two such records can
+    agree on the little that is left. That is a degenerate collision, not a
+    redistributed tracing, and it would be an embarrassing thing to report as
+    record-level duplication in a paper about other people's data hygiene.
+
+    So each hit is re-checked on the (12, 2500) prepared arrays the fingerprint
+    was derived from: elementwise equality, the largest absolute difference,
+    and how many leads are constant on each side. For ecg_fm those arrays are
+    the raw centre five seconds and nothing else -- prepare() does no
+    resampling at 500 Hz in and 500 Hz out -- so equality there is equality of
+    the underlying tracing over that window.
+    """
+    if not pairs:
+        return []
+    sa = np.load(prepared_root() / model / a / "signals.npy", mmap_mode="r")
+    sb = np.load(prepared_root() / model / b / "signals.npy", mmap_mode="r")
+    out = []
+    for i, j, sim in pairs:
+        xa = np.asarray(sa[i], dtype=np.float64)
+        xb = np.asarray(sb[j], dtype=np.float64)
+        flat_a = int((xa.std(axis=1) == 0).sum())
+        flat_b = int((xb.std(axis=1) == 0).sum())
+        out.append({
+            "a_index": i, "b_index": j, "fingerprint_similarity": sim,
+            "prepared_identical": bool(np.array_equal(xa, xb)),
+            "max_abs_difference": float(np.abs(xa - xb).max()),
+            "constant_leads_a": flat_a, "constant_leads_b": flat_b,
+            # The verdict. A hit that is not identical AND has flat leads on
+            # either side is the degenerate case, not a duplicate.
+            "verdict": ("duplicate" if np.array_equal(xa, xb)
+                        else "degenerate-collision" if (flat_a or flat_b)
+                        else "near-duplicate")})
+    return out
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     ap = argparse.ArgumentParser(description=__doc__)
@@ -343,15 +384,31 @@ def main() -> None:
             logger.info("%-26s cached", key)
             continue
         summary = cross_pairs(np.asarray(fps[a]), np.asarray(fps[b]), levels)
+        # Re-check the duplicate-level hits on the prepared arrays before any
+        # of them is called a duplicate.
+        summary["verified"] = verify_duplicates(
+            args.model, a, b,
+            [(i, j, v) for i, j, v in summary["top"]
+             if v >= levels["duplicate"]])
+        for v in summary["verified"]:
+            v["a"] = label(a, v["a_index"])
+            v["b"] = label(b, v["b_index"])
+        summary["n_verified_duplicate"] = sum(
+            1 for v in summary["verified"] if v["verdict"] == "duplicate")
+        summary["n_degenerate_collision"] = sum(
+            1 for v in summary["verified"] if v["verdict"] == "degenerate-collision")
         summary["top"] = [{"a": label(a, i), "b": label(b, j),
                            "a_index": i, "b_index": j, "similarity": v}
                           for i, j, v in summary["top"]]
         results[key] = summary
         part.parent.mkdir(parents=True, exist_ok=True)
         part.write_text(json.dumps(summary))
-        logger.info("%-26s %11d pairs   max %.6f   duplicate: %d   elevated: %d",
+        logger.info("%-26s %11d pairs   max %.6f   dup>=%.2f: %d "
+                    "(verified %d, degenerate %d)   elevated: %d",
                     key, summary["n_pairs"], summary["max_similarity"],
-                    summary["counts"]["duplicate"],
+                    levels["duplicate"], summary["counts"]["duplicate"],
+                    summary["n_verified_duplicate"],
+                    summary["n_degenerate_collision"],
                     summary["counts"]["elevated"])
 
     dup_total = sum(r["counts"]["duplicate"] for r in results.values())
@@ -372,23 +429,37 @@ def main() -> None:
                          else "row index only")
                     for ds in args.datasets},
                 "pairs": results,
-                "total_duplicate_pairs": dup_total})
+                "total_duplicate_pairs": dup_total,
+                "total_verified_duplicate": sum(
+                    r["n_verified_duplicate"] for r in results.values()),
+                "total_degenerate_collision": sum(
+                    r["n_degenerate_collision"] for r in results.values())})
     print(f"\nwrote {root / 'e10' / args.out}")
 
-    print("\n=== pairs reaching the duplicate level ===")
+    print("\n=== pairs reaching the duplicate level, VERIFIED on the "
+          "prepared signals ===")
     any_dup = False
     for key, r in sorted(results.items(), key=lambda kv: -kv[1]["max_similarity"]):
-        if r["counts"]["duplicate"]:
-            any_dup = True
-            print(f"  {key:26s} {r['counts']['duplicate']:7d} pair(s), "
-                  f"max {r['max_similarity']:.6f}")
-            for h in r["top"][:5]:
-                if h["similarity"] >= levels["duplicate"]:
-                    print(f"      {h['a']:28s} {h['b']:28s} {h['similarity']:.6f}")
+        if not r["counts"]["duplicate"]:
+            continue
+        any_dup = True
+        print(f"  {key:26s} {r['counts']['duplicate']:7d} at >= "
+              f"{levels['duplicate']}, max {r['max_similarity']:.6f}   "
+              f"-> {r['n_verified_duplicate']} identical, "
+              f"{r['n_degenerate_collision']} degenerate")
+        for v in r["verified"][:5]:
+            print(f"      {v['a']:26s} {v['b']:26s} cos {v['fingerprint_similarity']:.6f}  "
+                  f"maxdiff {v['max_abs_difference']:.3e}  "
+                  f"flat {v['constant_leads_a']}/{v['constant_leads_b']}  "
+                  f"{v['verdict']}")
     if not any_dup:
         print("  none. Highest cross-dataset similarity anywhere: "
               f"{max(r['max_similarity'] for r in results.values()):.6f}")
-    print(f"\ncross-dataset record pairs at the duplicate level: {dup_total}")
+    verified = sum(r["n_verified_duplicate"] for r in results.values())
+    degenerate = sum(r["n_degenerate_collision"] for r in results.values())
+    print(f"\nat the duplicate level: {dup_total} pair(s); of the top hits "
+          f"re-checked, {verified} are identical prepared signals and "
+          f"{degenerate} are degenerate fingerprint collisions.")
 
 
 if __name__ == "__main__":

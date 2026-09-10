@@ -181,3 +181,46 @@ def test_the_fingerprint_cache_is_written_where_it_is_read(tmp_path, monkeypatch
     # Second call must reuse the cache rather than re-reading the signals.
     (prepared / "signals.npy").unlink()
     assert nd.build_fingerprints("ecg_fm", "toy", cache) == out
+
+
+def test_verification_separates_a_real_duplicate_from_a_degenerate_collision(
+        tmp_path, monkeypatch):
+    """A cosine of 1.0 is not yet a duplicate.
+
+    The fingerprint zeroes any lead with zero variance, so a record whose leads
+    are mostly flat contributes a mostly-zero vector and two such records can
+    agree on the little that is left. Reporting that as record-level
+    duplication between two PhysioNet sources -- in a paper about other
+    people's data hygiene -- is the mistake this check exists to prevent.
+    """
+    a = _beats(3, seed=41)
+    b = _beats(3, seed=42)
+    b[0] = a[0]                      # a genuine duplicate
+
+    # A degenerate pair: 11 flat leads each, and the one live lead shared.
+    a[1][:] = 0.0
+    b[1][:] = 0.0
+    a[1, 3] = np.sin(np.linspace(0, 20, a.shape[-1]))
+    b[1, 3] = 2.5 * np.sin(np.linspace(0, 20, b.shape[-1])) + 11.0
+
+    for name, arr in (("dsa", a), ("dsb", b)):
+        d = tmp_path / "prepared" / "ecg_fm" / name
+        d.mkdir(parents=True)
+        with open(d / "signals.npy", "wb") as fh:
+            np.save(fh, arr)
+    monkeypatch.setattr(nd, "prepared_root", lambda: tmp_path / "prepared")
+
+    fa, fb = nd.fingerprint(a), nd.fingerprint(b)
+    assert fa[1] @ fb[1] > 0.999, "the degenerate pair must LOOK like a duplicate"
+
+    got = {v["a_index"]: v for v in nd.verify_duplicates(
+        "ecg_fm", "dsa", "dsb", [(0, 0, 1.0), (1, 1, float(fa[1] @ fb[1]))])}
+    assert got[0]["verdict"] == "duplicate"
+    assert got[0]["prepared_identical"] is True
+    assert got[1]["verdict"] == "degenerate-collision"
+    assert got[1]["constant_leads_a"] == 11
+    assert got[1]["max_abs_difference"] > 1.0
+
+
+def test_verification_of_no_pairs_is_empty_not_an_error():
+    assert nd.verify_duplicates("ecg_fm", "a", "b", []) == []
