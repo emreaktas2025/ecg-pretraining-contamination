@@ -112,9 +112,18 @@ def build_fingerprints(model: str, dataset: str, cache: pathlib.Path,
     parts = [fingerprint(np.asarray(sig[i:i + batch]))
              for i in range(0, len(sig), batch)]
     f = np.concatenate(parts) if parts else np.zeros((0, 12 * POOL), np.float32)
-    tmp = out.with_suffix(".npy.tmp")
-    np.save(tmp, f)
-    tmp.rename(out)          # atomic, so a kill mid-write leaves no half file
+    # Written through a temporary name and renamed, so a kill mid-write leaves
+    # no half file for the next run to load as though it were complete.
+    #
+    # np.save is handed an open FILE HANDLE, not the path. Given a path whose
+    # name does not already end in ".npy" it appends one silently, so
+    # np.save("ptbxl.npy.tmp", f) writes "ptbxl.npy.tmp.npy" and the rename
+    # below then fails on a file that was never created. A handle suppresses
+    # that entirely.
+    tmp = out.with_name(out.name + ".tmp")
+    with open(tmp, "wb") as fh:
+        np.save(fh, f)
+    tmp.replace(out)
     return out
 
 

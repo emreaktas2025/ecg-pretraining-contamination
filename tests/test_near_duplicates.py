@@ -125,3 +125,30 @@ def test_calibration_refuses_a_source_with_no_repeated_patient():
     pid = np.array([f"p{i}" for i in range(6)])
     with pytest.raises(ValueError, match="no PTB-XL patient has two records"):
         nd.calibrate_on_ptbxl(f, pid, np.random.default_rng(0), n_null=100)
+
+
+def test_the_fingerprint_cache_is_written_where_it_is_read(tmp_path, monkeypatch):
+    """np.save appends ".npy" to any path whose name does not already end in
+    it, so a temporary file called "<ds>.npy.tmp" is written as
+    "<ds>.npy.tmp.npy" and the atomic rename then fails on a path that never
+    existed. That took out the first E10 submission (job 1880349) after the
+    fingerprint pass had already run."""
+    prepared = tmp_path / "prepared" / "ecg_fm" / "toy"
+    prepared.mkdir(parents=True)
+    with open(prepared / "signals.npy", "wb") as fh:
+        np.save(fh, _beats(6, seed=21))
+    monkeypatch.setattr(nd, "prepared_root", lambda: tmp_path / "prepared")
+
+    cache = tmp_path / "fingerprints"
+    cache.mkdir()
+    out = nd.build_fingerprints("ecg_fm", "toy", cache)
+
+    assert out.exists(), f"cache file missing; directory holds {list(cache.iterdir())}"
+    assert not list(cache.glob("*.tmp*")), "a temporary file survived the write"
+    f = np.load(out)
+    assert f.shape == (6, 12 * nd.POOL)
+    assert np.isfinite(f).all()
+
+    # Second call must reuse the cache rather than re-reading the signals.
+    (prepared / "signals.npy").unlink()
+    assert nd.build_fingerprints("ecg_fm", "toy", cache) == out
