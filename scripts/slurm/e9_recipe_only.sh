@@ -7,7 +7,25 @@
 #SBATCH --gres=gpu:1
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=8
-#SBATCH --mem=200G
+# 96G, not the 200G this asked for until 2026-09-09. MEASURED, not guessed:
+# the memory-dominant step in run_probes.py is compute_baseline_predictions
+# doing `np.load(prepared_signals)` and then `signals[train_idx]`, a fancy-index
+# copy of the 80% train split, one dataset at a time. On the largest dataset:
+#
+#   ecg_fm/code15   file 14.40 GB   peak RSS after the split copy  25.36 GB
+#   st_mem/code15   file 12.96 GB   peak RSS after the split copy  22.83 GB
+#
+# Everything else is small -- the embeddings are 368 MB, the cached per-dataset
+# predictions a few tens of MB -- so with torch, the CUDA host context and
+# sklearn the realistic peak is ~32 GB and 96G is a 3x margin. The old 200G
+# came from job 1824213 (f3-probe-b112, 158 GB), a differently shaped job with
+# 56 CPUs; that number was never re-derived for this one.
+#
+# THIS IS NOT COSMETIC. `sbatch --test-only` on 2026-09-09, same partition,
+# same GPU, same 8 CPUs:  200G -> starts 09-15T08:38;  128G -> 09-14T02:56;
+# 96G -> 09-13T10:25, and below 96G nothing further is gained. Over-requesting
+# memory bought a three-day queue and nothing else.
+#SBATCH --mem=96G
 # Deliberately short. SmallResNet1d is a 5-layer stack, not a 101-layer one --
 # the reference arm at this architecture took 2:04 -- and on 2026-09-09 the
 # h100 queue was three days deep for a 20h job while a 4h one backfilled into
