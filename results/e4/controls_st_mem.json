@@ -1,0 +1,44 @@
+{
+  "rows": [
+    {
+      "model": "st_mem",
+      "dataset": "cpsc_extra",
+      "real": 0.9078920819775217,
+      "permuted": 0.4648050533058054,
+      "random_init": 0.7232516470937574,
+      "patient_level": 0.9078920819775217
+    },
+    {
+      "model": "st_mem",
+      "dataset": "chapman",
+      "real": 0.9833621666718141,
+      "permuted": 0.5120821084273298,
+      "random_init": 0.8533994430998845,
+      "patient_level": 0.9833621666718141
+    },
+    {
+      "model": "st_mem",
+      "dataset": "ningbo",
+      "real": 0.9922122602196344,
+      "permuted": 0.5031798729045633,
+      "random_init": 0.900154044382024,
+      "patient_level": 0.9922122602196344
+    },
+    {
+      "model": "st_mem",
+      "dataset": "georgia",
+      "real": 0.9627596846135343,
+      "permuted": 0.4974801534325788,
+      "random_init": 0.8598360359120688,
+      "patient_level": 0.9627596846135343
+    },
+    {
+      "model": "st_mem",
+      "dataset": "code15",
+      "real": 0.9893815441615161,
+      "permuted": 0.49493435210851383,
+      "random_init": 0.9140307924463715,
+      "patient_level": 0.9891864747653368
+    }
+  ]
+}

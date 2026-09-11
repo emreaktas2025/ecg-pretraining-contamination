@@ -22,6 +22,16 @@ results/figures/*
 !results/e4/placebo.json
 !results/e4/placebo_selfcheck.json
 !results/e4/placebo_xresnet1d101.json
+# E6 (ST-MEM), the second model and gate G2. The paper cites both arms
+# and the control by number.
+!results/e2/probes_st_mem_xresnet1d101.json
+!results/e4/placebo_st_mem_xresnet1d101.json
+!results/e4/controls_st_mem.json
+# The measured reproducibility tolerance, which the paper quotes and
+# run_placebo.py's self-check gate is derived from.
+!results/e4/determinism_diag.json
+# Per-encoder record-drop counts, behind the data-handling paragraph.
+!results/e4/dropped_records.json
 # The restricted-budget sweep: one real arm and one matched placebo per
 # budget. Both halves of every pair are tracked -- a real arm committed
 # without its placebo is the error the placebo exists to catch.

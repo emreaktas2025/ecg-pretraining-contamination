@@ -1,0 +1,53 @@
+{
+  "environment": {
+    "torch": "2.2.2+cu121",
+    "cuda": "12.1",
+    "device": "cuda",
+    "gpu": "NVIDIA H100 80GB HBM3",
+    "cudnn_enabled": true,
+    "cudnn_deterministic": false,
+    "cudnn_benchmark": false
+  },
+  "comparator": {
+    "arch": "small",
+    "recipe": "original",
+    "epochs": 30,
+    "batch_size": 32
+  },
+  "model": "ecg_fm",
+  "per_dataset": {
+    "chapman": {
+      "bit_identical": false,
+      "nan_pattern_changed": false,
+      "n_finite": 61500,
+      "n_differing": 61500,
+      "max_abs_diff": 33.57352900505066,
+      "mean_abs_diff": 1.8430693992903622,
+      "n_passes": 3,
+      "macro_auroc_per_pass": [
+        0.9658885597995944,
+        0.9592788608609517,
+        0.9637013212209155
+      ],
+      "macro_auroc_spread": 0.006609698938642716,
+      "implied_estimand_spread": 0.0011016164897737861
+    },
+    "ptbxl": {
+      "bit_identical": true,
+      "nan_pattern_changed": false,
+      "n_finite": 130758,
+      "n_differing": 0,
+      "max_abs_diff": 0.0,
+      "mean_abs_diff": 0.0,
+      "n_passes": 3,
+      "macro_auroc_per_pass": [
+        0.9634487395398826,
+        0.9634487395398826,
+        0.9634487395398826
+      ],
+      "macro_auroc_spread": 0.0,
+      "implied_estimand_spread": 0.0
+    }
+  },
+  "implied_estimand_tolerance": 0.0011016164897737861
+}
