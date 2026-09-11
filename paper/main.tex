@@ -101,9 +101,15 @@ in-corpus-minus-held-out gap is $+0.0737$
 been contaminated --- reproduces $97\%$ of it. Under a comparator that does not
 collapse the gap is $+0.0066$ \ci{+0.0010}{+0.0129} against a placebo of
 $+0.0056$ \ci{-0.0015}{+0.0128}, and the pretrained encoder never separates from
-its placebo at any label budget tested. We report the pre-registered null, and
-argue that the placebo, not the estimand, is the load-bearing part of such a
-measurement.
+its placebo at any label budget tested. A second model with a two-dataset
+held-out arm gives a second null, $-0.0062$ \ci{-0.0213}{+0.0089} --- while
+\emph{its} placebo returns $+0.0389$ \ci{+0.0185}{+0.0595}, excluding zero. One
+placebo explains away a large effect and the other manufactures one; both say
+the same thing. We report the pre-registered nulls, and argue that the placebo,
+not the estimand, is the load-bearing part of such a measurement. Separately, an
+exhaustive record-level search finds $423$ bit-identical record pairs shared
+between nominally distinct sources inside one of these benchmarks, and none
+involving the held-out corpus.
 \end{abstract}
 
 % The ML4H 2026 template requires a data and code availability statement
@@ -397,9 +403,85 @@ collapse --- $\ge 0.9666$ on six of seven datasets --- and the estimand falls by
 an order of magnitude to $+0.0066$ \ci{+0.0010}{+0.0129}. That excludes zero,
 but the matched placebo is $+0.0056$ \ci{-0.0015}{+0.0128}: a difference of
 $+0.0010$. Dropping CPSC-Extra, the only dataset where the comparator retains
-headroom, takes it to $+0.0001$. We report the pre-registered null: \textbf{we
+headroom, takes it to $+0.0001$. That difference must not be read as a measured
+quantity, and we say so rather than let its three digits imply otherwise: the
+supervised comparator is not bit-reproducible, and the estimand's run-to-run
+tolerance is $\pm 0.0011$ (Section~\ref{sec:repro}). $+0.0010$ is inside it.
+The conclusion is unaffected --- it is a null, and a difference indistinguishable
+from run-to-run noise is what a null looks like --- but a reader is entitled to
+know that this particular number is noise rather than signal. We report the pre-registered null: \textbf{we
 find no evidence that pretraining contamination inflates ECG-FM's measured
 advantage on the datasets it was pretrained on}.
+
+\subsection{A second model, and a placebo that manufactures an effect on its own}
+\label{sec:stmem}
+
+Everything above is one model whose held-out arm is one dataset. A patient-level
+bootstrap over an arm of size one captures within-dataset sampling error and no
+between-dataset variability at all, so a narrow interval there is partly
+structural --- we say as much in Section~\ref{sec:limitations}. ST-MEM
+\citep{stmem} answers that with no new data. Its pretraining corpus is stated
+exhaustively and is three datasets, which puts Chapman, Ningbo and CODE-15\% in
+corpus and leaves CPSC-Extra and Georgia verifiably absent: a second model, and
+a held-out arm of two.
+
+The permutation control passes on all five ST-MEM cells ($0.465$ to $0.512$),
+and pretraining does substantial work --- $+0.075$ to $+0.185$ over an
+identically-architected random encoder, larger than either earlier model's. Under
+the same \texttt{xresnet1d101} comparator and identical settings, the primary
+estimand is
+\[
+\Delta_{\text{ST-MEM}} = -0.0062 \quad \text{95\% CI } [-0.0213,\ +0.0089],
+\]
+covering zero. It is not carried by any one dataset: dropping CODE-15\%, Ningbo
+or Chapman in turn gives $-0.0075$, $-0.0061$ and $-0.0050$, every interval
+covering zero. A second pre-registered null, on a second model, with a held-out
+arm the bootstrap can actually see variation in.
+
+\textbf{Its matched placebo is the sharpest result in this paper.} At identical
+settings, a randomly initialised ST-MEM gives
+\[
+\Delta_{\text{placebo}} = +0.0389 \quad \text{95\% CI } [+0.0185,\ +0.0595],
+\]
+which \emph{excludes zero}. An encoder that has never seen an ECG cannot have
+been contaminated by one, so this is not a contamination effect; it is the
+partition and the comparator. The mechanism is visible in the per-dataset
+numbers: the random encoder is worse than the supervised comparator everywhere,
+by $-0.077$ to $-0.174$, but it is \emph{less} badly beaten on the in-corpus
+datasets ($-0.103$ on average) than on the held-out ones ($-0.142$), and the
+difference of those two averages is the whole $+0.0389$.
+
+For ECG-FM, the placebo reproduced $97\%$ of a large positive effect and so
+explained it away. Here the real arm reports nothing and the placebo alone
+reports a significant effect, in the opposite direction to the real arm's point
+estimate. The two cases fail in different directions and make the same point:
+\textbf{a $\Delta$ with an interval excluding zero is not evidence of
+contamination unless a matched random-init control says it is}. The real arm
+minus its placebo is $-0.0451$, some forty times the $\pm 0.0011$ reproducibility
+tolerance --- unlike ECG-FM's $+0.0010$, this difference is real, and its sign
+says the pretrained encoder does relatively \emph{worse} in corpus, which is the
+opposite of a contamination effect.
+
+\subsection{How much of this reproduces}
+\label{sec:repro}
+
+The supervised comparator is not deterministic, and the size of that matters
+enough to report. Refitting it three times in one process on one GPU, with the
+same seeds and the same data (torch 2.2.2 / CUDA 12.1, cuDNN determinism not
+requested), Chapman returns macro-AUROC $0.965889$, $0.959279$ and $0.963701$
+while PTB-XL returns the same number three times to every digit. Chapman's
+predictions differ in all $61{,}500$ finite entries, mean absolute difference
+$1.84$; PTB-XL's differ in none. This is cuDNN selecting a nondeterministic
+convolution kernel for some tensor shapes and not others, and it is
+shape-dependent rather than global --- which is why a single dataset can be
+irreproducible while another is exact.
+
+The estimand averages advantages over six in-corpus datasets, so a spread of $s$
+in one dataset's comparator moves $\Delta$ by $s/6$. Chapman's $0.00661$ gives
+$\pm 0.0011$, which we take as the tolerance below which no difference in $\Delta$
+should be interpreted. It is also the threshold our own harness self-check is
+now asserted against, rather than the identity we previously and wrongly claimed
+for it.
 
 \subsection{Comparator headroom}
 \label{sec:ceiling}
@@ -577,19 +659,25 @@ was ported from.}
 % worse statement of the same thing.
 % =====================================================================
 
-\paragraph{One held-out corpus, so the estimand cannot speak about held-out data
-in general.}
+\paragraph{A one- and a two-dataset held-out arm, so the estimand still cannot
+speak about held-out data in general.}
 This is the most important limitation and it constrains the claim directly. The
-estimand is a difference of two means over datasets, and the held-out arm
-contains exactly one dataset. The patient-level bootstrap resamples patients and
+estimand is a difference of two means over datasets, and for ECG-FM the held-out
+arm contains exactly one. The patient-level bootstrap resamples patients and
 therefore captures within-dataset sampling error; it \emph{cannot} capture
 between-dataset variability in the held-out arm, because there is none to
 capture. A narrow interval here is partly an artefact of that structure and
 should not be read as evidence that the effect would replicate across other
 external corpora. The claim this design supports is ``ECG-FM's advantage over
 the baseline is smaller on CODE-15\% than on its pretraining corpora'', and not
-``smaller on held-out data in general''. A second held-out corpus that no
-surveyed model trained on is the single most valuable extension of this work.
+``smaller on held-out data in general''. ST-MEM (Section~\ref{sec:stmem}) narrows this without closing it: its
+held-out arm is CPSC-Extra \emph{and} Georgia, so its bootstrap does see
+between-dataset variation, and its interval is correspondingly wider
+($[-0.0213, +0.0089]$ against ECG-FM's $[+0.0010, +0.0129]$) --- which is what a
+structurally narrow interval looks like once the structure is relaxed. Two
+datasets is still not a corpus, and a held-out source that no surveyed model
+trained on, evaluated across several models, remains the single most valuable
+extension of this work.
 This is also the constraint \citet{holistic} ran into from the other side when
 they judged that avoiding overlap ``was not feasible'' for want of an
 out-of-distribution ECG dataset.

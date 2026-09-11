@@ -21,11 +21,33 @@ echo "data=$ECGCONTAM_DATA results=$ECGCONTAM_RESULTS"
 nvidia-smi --query-gpu=name --format=csv,noheader || true
 
 echo "=========== SELF-CHECK: placebo harness reproduces the real run ==========="
-# --fm-tag ecg_fm makes run_placebo.py identical to run_probes.py by
-# construction. If this does NOT print +0.0737 the harness is wrong and the
-# placebo number below means nothing, so it runs FIRST and its output is the
-# licence for reading the real placebo.
-uv run python scripts/run_placebo.py --fm-tag ecg_fm --out placebo_selfcheck.json
+# --fm-tag ecg_fm makes this driver compute the REAL arm through the placebo
+# code path. If it does not come back, the harness is wrong and no placebo
+# number from this job means anything, so it runs FIRST and its result is the
+# licence for reading everything after it.
+#
+# IT IS NOT AN IDENTITY, AND THIS SCRIPT USED TO SAY IT WAS. The old comment
+# claimed the self-check is "identical to run_probes.py by construction". The  retracted-ok: quoted in the sentence that withdraws it
+# two committed artifacts disagree -- probes.json 0.07374205408489719 against
+# placebo_selfcheck.json 0.07403278289526517 -- and the cause is not the
+# harness. Six of seven datasets and both probe arms are bit-identical; the
+# entire 2.9e-04 is chapman's supervised comparator, which is NOT
+# deterministic. Measured over three passes in one process (job 1887291):
+# chapman's macro-AUROC came back 0.965889 / 0.959279 / 0.963701 while ptbxl
+# returned the same number three times. cuDNN picks a nondeterministic
+# convolution kernel for some shapes and not others.
+#
+# So the check is now a THRESHOLD, and an enforced one: --self-check-against
+# exits non-zero if the gap misses the real arm's by more than 0.0011016, the
+# spread that the comparator's own measured nondeterminism accounts for
+# (chapman's 0.006610 divided by the six in-corpus datasets the gap averages).
+# The observed 2.9e-04 sits well inside it -- the harness was always fine, the
+# claim was not. Do not widen the tolerance to make a failure pass; it is
+# derived from a measurement and re-derivable by rerunning
+# scripts/slurm/determinism_diag.sh.
+uv run python scripts/run_placebo.py --fm-tag ecg_fm \
+    --self-check-against probes.json \
+    --out placebo_selfcheck.json
 
 echo "=========== PLACEBO: random-init encoder through the real estimand ==========="
 uv run python scripts/run_placebo.py --fm-tag ecg_fm_randinit --out placebo.json

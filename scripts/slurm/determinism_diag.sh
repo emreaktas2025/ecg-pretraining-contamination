@@ -25,7 +25,7 @@
 # Settles whether the supervised comparator is bit-reproducible.
 #
 # THE QUESTION. placebo_diag.sh claims `run_placebo.py --fm-tag ecg_fm` is
-# "identical to run_probes.py by construction" and that its output "is the
+# "identical to run_probes.py by construction" and that its output "is the  retracted-ok: quoted to say why this diagnostic exists
 # licence for reading the real placebo". The two artifacts disagree:
 # probes.json gap 0.07374205408489719, placebo_selfcheck.json 0.07403278289526517.
 # The whole 2.9e-04 is chapman's supervised baseline -- six of seven datasets

@@ -52,7 +52,9 @@ is a pre-committed interpretation, written down before the number was seen,
 in the same spirit as spec section 6's null rule.
 """
 import argparse
+import json
 import logging
+import pathlib
 
 import numpy as np
 import run_probes  # noqa: E402
@@ -157,6 +159,76 @@ def load_placebo_predictions(fm_tag: str, baseline_tag: str,
     return cached
 
 
+# ---------------------------------------------------------------------------
+# The self-check, and the tolerance it is checked against.
+#
+# WHAT IT IS FOR. Running this driver with --fm-tag set to the PRETRAINED tag
+# reproduces run_probes.py's real arm through the placebo code path. If that
+# does not come back, the placebo harness is wrong and no placebo number from
+# the same run means anything -- which is why placebo_diag.sh runs it first and
+# calls its output the licence for reading everything after it.
+#
+# WHY IT IS NOT AN IDENTITY. The script used to claim the self-check is
+# "identical to run_probes.py by construction". It is not, and the two  retracted-ok: this paragraph retracts the claim and states what replaced it
+# committed artifacts disagree: probes.json's gap is 0.07374205408489719 and
+# placebo_selfcheck.json's is 0.07403278289526517. The whole 2.9e-04 is
+# chapman's supervised comparator -- six of seven datasets and both probe arms
+# are bit-identical -- and the cause is not the harness at all. The comparator
+# is not deterministic. Measured over three passes in one process on one GPU
+# (job 1887291, torch 2.2.2 / cuda 12.1, cudnn.deterministic unset):
+#
+#     chapman   macro-AUROC 0.965889 / 0.959279 / 0.963701   spread 0.006610
+#     ptbxl     macro-AUROC 0.963449 / 0.963449 / 0.963449   spread 0.000000
+#
+# chapman differs in every one of 61,500 finite predictions; ptbxl reproduces
+# exactly. That is cuDNN choosing a nondeterministic convolution kernel for
+# some shapes and not others, and it is why an identity claim was never
+# available.
+#
+# THE TOLERANCE IS DERIVED, NOT CHOSEN. The estimand is a mean of advantages
+# over six in-corpus datasets minus the held-out mean, so a spread of `s` in
+# ONE in-corpus dataset's baseline macro-AUROC moves the gap by s/6. The widest
+# measured spread is chapman's 0.006610, giving 0.001102. The observed
+# artifact-to-artifact difference of 2.9e-04 sits comfortably inside it, so the
+# self-check PASSES -- it was the claim that was wrong, not the harness.
+#
+# A CONSEQUENCE THE PAPER HAS TO CARRY. ECG-FM's reported real-minus-placebo
+# difference under the strong comparator is +0.0010, which is smaller than this
+# tolerance. That difference is therefore not a measured quantity and must not
+# be read as one; it is consistent with zero, which is what the paper concludes
+# anyway. ST-MEM's is -0.0451, some forty times the tolerance.
+SELF_CHECK_TOLERANCE = 0.0011016164897737861
+
+
+def assert_self_check(result: dict, reference: pathlib.Path, model: str,
+                      tolerance: float = SELF_CHECK_TOLERANCE) -> dict:
+    """Compare a self-check gap against the real arm's, and refuse on a miss."""
+    ref = json.loads(reference.read_text())
+    try:
+        ref_gap = float(ref["models"][model]["gap"])
+    except (KeyError, TypeError) as exc:
+        raise SystemExit(
+            f"{reference} has no gap for model {model!r} ({exc}); the "
+            f"self-check has nothing to check against and must not be "
+            f"reported as having passed.")
+    delta = abs(float(result["gap"]) - ref_gap)
+    verdict = {"reference": str(reference), "reference_gap": ref_gap,
+               "self_check_gap": float(result["gap"]), "abs_difference": delta,
+               "tolerance": tolerance, "passed": bool(delta <= tolerance)}
+    if not verdict["passed"]:
+        raise SystemExit(
+            f"SELF-CHECK FAILED. The placebo harness run with the PRETRAINED "
+            f"tag returned a gap of {result['gap']:+.6f} against the real "
+            f"arm's {ref_gap:+.6f} in {reference} -- a difference of "
+            f"{delta:.6f}, outside the {tolerance:.6f} that the comparator's "
+            f"own nondeterminism accounts for (scripts/diagnose_determinism.py, "
+            f"job 1887291). The two arms are supposed to be the same "
+            f"computation. No placebo number from this run may be read. Do not "
+            f"raise the tolerance to make this pass: it is derived from a "
+            f"measurement, not chosen.")
+    return verdict
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     ap = argparse.ArgumentParser(description=__doc__)
@@ -195,6 +267,16 @@ def main() -> None:
                          "batch 128 trains for 30 steps and the probe wins on "
                          "optimisation, not pretraining. The sweep uses 1000, "
                          "the step count of the smallest full-label arm.")
+    ap.add_argument("--self-check-against", default=None, metavar="FILENAME",
+                    help="a probes artifact under <results>/e2/ whose gap this "
+                         "run must reproduce. Only meaningful when --fm-tag is "
+                         "the PRETRAINED tag, which makes this driver compute "
+                         "the real arm through the placebo code path. Turns "
+                         "the self-check from a line of output somebody has to "
+                         "read into a non-zero exit: a harness that does not "
+                         "reproduce the real arm invalidates every placebo "
+                         "number from the same run, and that must not depend "
+                         "on anyone noticing.")
     ap.add_argument("--out", default="placebo.json")
     args = ap.parse_args()
     if args.label_patients is not None and args.label_fraction != 1.0:
@@ -245,8 +327,16 @@ def main() -> None:
 
     out = results_root() / "e4"
     out.mkdir(parents=True, exist_ok=True)
-    write_json(out / args.out, {"placebo": result,
-                                "baselines": nullify_non_finite(baselines)})
+    payload = {"placebo": result,
+               "baselines": nullify_non_finite(baselines)}
+    if args.self_check_against:
+        ref = results_root() / "e2" / args.self_check_against
+        payload["self_check"] = assert_self_check(result, ref, args.model)
+        v = payload["self_check"]
+        print(f"  SELF-CHECK PASSED: gap {v['self_check_gap']:+.6f} against "
+              f"{v['reference_gap']:+.6f}, difference {v['abs_difference']:.6f} "
+              f"<= tolerance {v['tolerance']:.6f}")
+    write_json(out / args.out, payload)
     print(f"  wrote {out / args.out}")
 
 

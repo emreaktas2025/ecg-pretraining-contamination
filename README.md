@@ -7,8 +7,8 @@ This repository contains the full measurement: a contamination map built from pr
 sources, a pre-registered estimand for what the overlap costs, and the negative control that
 turns out to matter more than either.
 
-**Status:** results complete for one model; extending to a second model and a larger held-out
-arm before submission to [TMLR](https://jmlr.org/tmlr/). See [`PLAN.md`](PLAN.md) for the
+**Status:** two models, held-out arms of one and two datasets, plus a record-level duplication
+audit of the benchmark itself. Preparing submission to [TMLR](https://jmlr.org/tmlr/). See [`PLAN.md`](PLAN.md) for the
 plan of record and [`DONE_STATE.md`](DONE_STATE.md) for the system as it will exist when
 finished.
 
@@ -43,6 +43,19 @@ Under a comparator that does not collapse:
 the datasets it was pretrained on** — and the reason that null is worth reporting is that the
 same code, one comparator earlier, said the opposite with a confident interval.
 
+A second model, ST-MEM, has a held-out arm of *two* datasets, so its bootstrap sees
+between-dataset variation the first one structurally could not. It gives a second null — and
+its placebo does something the first one didn't:
+
+| | Δ | 95% CI | |
+|---|---|---|---|
+| ST-MEM, pretrained | **−0.0062** | [−0.0213, +0.0089] | covers zero |
+| ST-MEM, random-init placebo | **+0.0389** | [+0.0185, +0.0595] | **excludes zero** |
+
+An encoder that has never seen an ECG cannot have been contaminated by one. One placebo
+explains away a large effect; the other manufactures one out of nothing. They fail in opposite
+directions and make the same point:
+
 > **The placebo, not the estimand, is the load-bearing part of a contamination measurement.**
 
 The null is not a ceiling effect: at equal per-dataset budgets of 100, 300 and 1,000 labelled
@@ -57,7 +70,7 @@ every budget.
 | [`DONE_STATE.md`](DONE_STATE.md) | the finished system: architecture, decisions, results, limits |
 | `src/ecgcontam/` | the library: corpus map, datasets, encoders, probes, estimand, bootstrap |
 | `scripts/`, `scripts/slurm/` | runnable experiments and their SLURM jobs |
-| `tests/` | 572 tests |
+| `tests/` | 625 tests |
 | `paper/` | LaTeX source (TMLR style, vendored) and the compiled PDF |
 | `results/` | every artifact behind every reported number |
 
@@ -80,6 +93,13 @@ when a dataset cannot meet a budget.
 regression on frozen embeddings converges regardless — which manufactures a "foundation-model
 advantage" that is really an untrained baseline. A `min_steps` floor prevents it.
 
+**Nothing is reported closer than the pipeline reproduces.** The supervised comparator is not
+bit-reproducible — Chapman returns macro-AUROC 0.9659 / 0.9593 / 0.9637 across three refits in
+one process while PTB-XL returns the same number three times, cuDNN picking a nondeterministic
+kernel for one tensor shape and not the other. That gives the estimand a measured tolerance of
+±0.0011, which is *larger* than ECG-FM's headline real-minus-placebo difference of +0.0010. The
+paper says so rather than letting three digits imply a precision the pipeline does not have.
+
 **A real arm is never readable without its placebo.** That was enforced in one script and
 assumed everywhere else until a second model exposed the gap: a placebo that kept
 `run_placebo.py`'s `--model ecg_fm` default would have written a file named for ST-MEM holding
@@ -97,7 +117,7 @@ a paper about other people's documentation practice cannot ship either.
 
 ```bash
 uv sync
-uv run pytest -q                       # 572 tests, no GPU, no cluster
+uv run pytest -q                       # 625 tests, no GPU, no cluster
 uv run python scripts/make_paper_figures.py
 cd paper && pdflatex main && bibtex main && pdflatex main && pdflatex main
 #   -> 13 pages: a 10-page body and a 3-page appendix. TMLR sets no page

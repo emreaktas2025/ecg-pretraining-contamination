@@ -101,6 +101,32 @@ def _exempt_lines(lines: list[str]) -> set[int]:
 
 RETRACTIONS = (
     Retraction(
+        pattern=r"identical to run_probes\.py by construction",
+        what=(
+            "the placebo self-check is identical to the real arm by "
+            "construction, so its output is the licence for reading the "
+            "placebo"
+        ),
+        why=(
+            "It is not an identity and the two committed artifacts disagree: "
+            "probes.json's gap is 0.07374205408489719 and "
+            "placebo_selfcheck.json's is 0.07403278289526517. Six of seven "
+            "datasets and both probe arms are bit-identical -- the whole "
+            "2.9e-04 is chapman's supervised comparator, which is NOT "
+            "deterministic. Over three passes in one process (job 1887291) "
+            "chapman's macro-AUROC came back 0.965889 / 0.959279 / 0.963701 "
+            "while ptbxl returned the same number three times, cuDNN having "
+            "chosen a nondeterministic convolution kernel for one shape and "
+            "not the other. The check is now a derived tolerance of 0.0011016 "
+            "ENFORCED by run_placebo.py --self-check-against, rather than a "
+            "sentence asserting something that was never true."
+        ),
+        retracted_in="HEAD",
+        allowed_in={
+            "tests/test_retracted_claims.py": "this guard",
+        },
+    ),
+    Retraction(
         pattern=r"\b0\.528\b",
         what="the EEG comparator's matched clinical task decoded at 0.528",
         why=(
@@ -393,3 +419,51 @@ def test_the_paper_reports_per_encoder_drop_counts_that_match_the_artifact():
     for figure in ("$103$ records carry a non-finite raw sample",
                    "drop $19$", "drops $83$", "$4.4\\times$ as many"):
         assert figure in tex, f"the paper no longer states {figure!r}"
+
+
+def test_the_papers_st_mem_numbers_match_the_artifacts():
+    """Gate G2's result, pinned. Two models, and a placebo that excludes zero.
+
+    The placebo half is the one that matters most: the paper's central
+    methodological claim now rests on a random-init control REPORTING an
+    effect, and a number that drifted here would take the claim with it.
+    """
+    import json
+    real = REPO / "results" / "e2" / "probes_st_mem_xresnet1d101.json"
+    plac = REPO / "results" / "e4" / "placebo_st_mem_xresnet1d101.json"
+    if not (real.exists() and plac.exists()):
+        pytest.skip("ST-MEM artifacts not present in this tree")
+
+    m = json.loads(real.read_text())["models"]["st_mem"]
+    s = json.loads(plac.read_text())["placebo"]
+
+    assert m["ci"]["covers_zero"] is True, (
+        "ST-MEM's real arm is reported in the paper as a pre-registered null")
+    assert s["ci"]["covers_zero"] is False, (
+        "the paper's sharpest claim is that ST-MEM's PLACEBO excludes zero; if "
+        "it no longer does, that passage is wrong")
+
+    # The partition: a two-dataset held-out arm is the whole point of E6.
+    assert set(m["in_corpus"]) == {"chapman", "ningbo", "code15"}
+    assert set(m["held_out"]) == {"cpsc_extra", "georgia"}
+    assert set(s["in_corpus"]) == set(m["in_corpus"])
+    assert set(s["held_out"]) == set(m["held_out"])
+
+    tex = re.sub(r"\s+", " ", (REPO / "paper" / "main.tex").read_text())
+    for stated, actual in (("-0.0062", m["gap"]), ("+0.0389", s["gap"])):
+        assert stated in tex, f"the paper no longer states {stated}"
+        assert abs(float(stated) - actual) < 5e-5, (
+            f"the paper states {stated} but the artifact says {actual:+.6f}")
+
+    # The real-minus-placebo difference, and its scale against the measured
+    # reproducibility tolerance -- the paper leans on that comparison twice.
+    diff = m["gap"] - s["gap"]
+    assert abs(diff - (-0.0451)) < 5e-5
+    det = REPO / "results" / "e4" / "determinism_diag.json"
+    if det.exists():
+        tol = json.loads(det.read_text())["implied_estimand_tolerance"]
+        assert abs(diff) > 20 * tol, (
+            "the paper calls ST-MEM's difference forty times the tolerance")
+        assert 0.0010 < tol, (
+            "the paper says ECG-FM's +0.0010 sits INSIDE the tolerance; if the "
+            "tolerance has fallen below it that sentence is now false")
