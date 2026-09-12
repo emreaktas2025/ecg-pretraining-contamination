@@ -467,3 +467,49 @@ def test_the_papers_st_mem_numbers_match_the_artifacts():
         assert 0.0010 < tol, (
             "the paper says ECG-FM's +0.0010 sits INSIDE the tolerance; if the "
             "tolerance has fallen below it that sentence is now false")
+
+
+def test_the_comparator_decomposition_matches_its_artifacts():
+    """E9 / gate G3, pinned.
+
+    Two claims rest on this table and they are different in kind. The first is
+    attribution -- the recipe, not the architecture, produced the retracted
+    +0.0737 -- and it could drift with a re-run. The second is the paper's
+    strongest general statement: that real-minus-placebo is flat and small at
+    EVERY comparator, including the one whose interval excludes zero. If any
+    arm's difference grows, that sentence stops being true.
+    """
+    import json
+    steps = [
+        ("results/e2/probes.json", "results/e4/placebo.json"),
+        ("results/e2/probes_small_strong_b32.json",
+         "results/e4/placebo_small_strong_b32.json"),
+        ("results/e2/probes_small_strong_b128.json",
+         "results/e4/placebo_small_strong_b128.json"),
+        ("results/e2/probes_xresnet1d101.json",
+         "results/e4/placebo_xresnet1d101.json"),
+    ]
+    if not all((REPO / a).exists() and (REPO / b).exists() for a, b in steps):
+        pytest.skip("decomposition artifacts not present in this tree")
+
+    reals, diffs = [], []
+    for pf, lf in steps:
+        r = json.loads((REPO / pf).read_text())["models"]["ecg_fm"]["gap"]
+        pl = json.loads((REPO / lf).read_text())["placebo"]["gap"]
+        reals.append(r)
+        diffs.append(r - pl)
+
+    # Attribution: the recipe step carries almost all of the fall.
+    total = reals[-1] - reals[0]
+    recipe = reals[1] - reals[0]
+    assert recipe / total > 0.90, (
+        f"the paper attributes 96% of the fall to the recipe; this tree says "
+        f"{100 * recipe / total:.0f}%")
+
+    # The load-bearing claim: the difference does not move.
+    assert max(abs(d) for d in diffs) < 0.005, (
+        f"real-minus-placebo is no longer flat across comparators: {diffs}. "
+        f"The paper's strongest general statement depends on it.")
+    for stated, actual in zip(("+0.0022", "+0.0027", "+0.0034", "+0.0010"), diffs):
+        assert abs(float(stated) - actual) < 5e-5, (
+            f"the paper's table states {stated}, artifact says {actual:+.6f}")

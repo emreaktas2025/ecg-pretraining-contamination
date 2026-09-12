@@ -36,6 +36,11 @@ REQUIRED = [
     "results/e4/placebo.json",
     "results/e4/placebo_xresnet1d101.json",
     "results/e4/placebo_st_mem_xresnet1d101.json",
+    # E9, the comparator decomposition (Table: which half did it).
+    "results/e2/probes_small_strong_b32.json",
+    "results/e2/probes_small_strong_b128.json",
+    "results/e4/placebo_small_strong_b32.json",
+    "results/e4/placebo_small_strong_b128.json",
     "results/e4/determinism_diag.json",
     "results/e4/dropped_records.json",
     "results/e10/near_duplicates.json",

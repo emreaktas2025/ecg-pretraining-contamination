@@ -39,6 +39,24 @@ Under a comparator that does not collapse:
 | random-init placebo | **+0.0056** | [−0.0015, +0.0128] |
 | difference | **+0.0010** | |
 
+And the reason that isn't just a story about picking a better comparator — each
+step below changes exactly one thing, and every arm carries its own placebo:
+
+| comparator | changed | Δ | placebo | difference |
+|---|---|---|---|---|
+| SmallResNet1d, original, 32 | — | +0.0737 | +0.0716 | **+0.0022** |
+| SmallResNet1d, **strong**, 32 | recipe | +0.0095 | +0.0067 | **+0.0027** |
+| SmallResNet1d, strong, **128** | batch | +0.0148 | +0.0113 | **+0.0034** |
+| **xresnet1d101**, strong, 128 | architecture | +0.0066 | +0.0056 | **+0.0010** |
+
+96% of the fall comes from the **training recipe**, at unchanged architecture.
+The retracted headline wasn't produced by using a small network; it was produced
+by training it badly — which is cheaper to do by accident and harder to see.
+
+The estimand swings tenfold across those rows. The difference between an arm and
+its own placebo does not move. That's a stronger claim than "no effect survives a
+sound comparator", and it doesn't ask you to agree about which comparator is sound.
+
 **We find no evidence that pretraining contamination inflates ECG-FM's measured advantage on
 the datasets it was pretrained on** — and the reason that null is worth reporting is that the
 same code, one comparator earlier, said the opposite with a confident interval.
@@ -70,7 +88,7 @@ every budget.
 | [`DONE_STATE.md`](DONE_STATE.md) | the finished system: architecture, decisions, results, limits |
 | `src/ecgcontam/` | the library: corpus map, datasets, encoders, probes, estimand, bootstrap |
 | `scripts/`, `scripts/slurm/` | runnable experiments and their SLURM jobs |
-| `tests/` | 642 tests |
+| `tests/` | 647 tests |
 | `paper/` | LaTeX source (TMLR style, vendored) and the compiled PDF |
 | `results/` | every artifact behind every reported number |
 
@@ -117,7 +135,7 @@ a paper about other people's documentation practice cannot ship either.
 
 ```bash
 uv sync
-uv run pytest -q                       # 642 tests, no GPU, no cluster
+uv run pytest -q                       # 647 tests, no GPU, no cluster
 uv run python scripts/make_paper_figures.py
 cd paper && pdflatex main && bibtex main && pdflatex main && pdflatex main
 #   -> 13 pages: a 10-page body and a 3-page appendix. TMLR sets no page

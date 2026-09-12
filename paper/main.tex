@@ -413,6 +413,56 @@ know that this particular number is noise rather than signal. We report the pre-
 find no evidence that pretraining contamination inflates ECG-FM's measured
 advantage on the datasets it was pretrained on}.
 
+\subsection{Which half of the comparator did it, and what does not move}
+\label{sec:decomp}
+
+The two comparators above differ in three things at once --- architecture,
+training recipe and batch size --- so ``the comparator decides the answer''
+leaves open \emph{which} change decided it. Two runs of the small architecture
+under the strong recipe close the path, each step below changing exactly one
+thing. Every arm is reported with its own matched placebo.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{llrrr}
+\toprule
+comparator & changed from above & $\Delta$ & $\Delta_{\text{placebo}}$ & difference \\
+\midrule
+\texttt{SmallResNet1d}, original, 32 & --- & $+0.0737$ & $+0.0716$ & $+0.0022$ \\
+\texttt{SmallResNet1d}, \textbf{strong}, 32 & recipe & $+0.0095$ & $+0.0067$ & $+0.0027$ \\
+\texttt{SmallResNet1d}, strong, \textbf{128} & batch size & $+0.0148$ & $+0.0113$ & $+0.0034$ \\
+\texttt{xresnet1d101}, strong, 128 & architecture & $+0.0066$ & $+0.0056$ & $+0.0010$ \\
+\bottomrule
+\end{tabular}
+\caption{The estimand and its matched placebo along a path from the weak
+comparator to the strong one, changing one thing per step. The estimand falls
+by an order of magnitude; the difference between an arm and its own placebo does
+not move.}
+\label{tab:decomp}
+\end{table}
+
+\textbf{It was the recipe.} Of the $-0.0671$ total fall in $\Delta$, the
+training loop alone accounts for $-0.0643$ --- $96\%$ --- at unchanged
+architecture: shuffled batches, a one-cycle schedule and per-class
+\texttt{pos\_weight} in place of a fixed batch order, a flat learning rate and
+an unweighted loss. Architecture contributes $-0.0082$ and batch size $+0.0053$.
+The headline that this project had to retract was not produced by using a small
+network. It was produced by training it badly, which is both cheaper to do by
+accident and harder to see in a results table.
+
+\textbf{And the difference does not move.} Read the last column of
+Table~\ref{tab:decomp}: $+0.0022$, $+0.0027$, $+0.0034$, $+0.0010$, across a
+tenfold change in the estimand itself. Three of the four are within about three
+times the $\pm 0.0011$ reproducibility tolerance of Section~\ref{sec:repro} and
+the fourth is inside it. The quantity that swings by an order of magnitude with
+the comparator is $\Delta$; the quantity that would have to be nonzero for
+contamination to be inflating anything is $\Delta - \Delta_{\text{placebo}}$,
+and it is flat and small at every comparator we ran --- including the one that
+reports $+0.0737$ with an interval excluding zero. This is a stronger statement
+than ``no effect survives a sound comparator'', and it does not require anyone
+to agree with us about which comparator is sound.
+
 \subsection{A second model, and a placebo that manufactures an effect on its own}
 \label{sec:stmem}
 

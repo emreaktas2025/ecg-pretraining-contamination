@@ -25,7 +25,16 @@ nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || true
 # under-occupies an H100. The reference arm's batch size is untouched -- this
 # flag only ever applies to the second comparator.
 echo "=========== E2 under the SECOND comparator (xresnet1d101/strong) ==========="
+# --only-model ecg_fm pins this script to the artifact it is credited with.
+# Every committed result it produced contains exactly one model. run_probes.py
+# with no --only-model fits every mapped, eligible, RUNNABLE model, and that
+# set grew when ST-MEM entered models/registry.MODELS -- so re-running this
+# today would quietly add a second model's arm to the same file, with no
+# placebo anywhere for it. A real arm without its own random-init control is
+# the error this study exists to name, and it must not arrive as a side effect
+# of a registry entry.
 uv run python scripts/run_probes.py \
+    --only-model ecg_fm \
     --arch xresnet1d101 --recipe strong --batch-size 128 \
     --out probes_xresnet1d101.json
 

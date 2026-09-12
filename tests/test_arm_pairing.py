@@ -46,7 +46,19 @@ DEFAULTS = {"--arch": "small", "--recipe": "original", "--batch-size": "32",
             "--label-patients": None, "--label-fraction": "1.0",
             "--min-steps": None}
 
-ALL_MODELS = "<every runnable model>"
+def runnable_models() -> set[str]:
+    """The models a bare ``run_probes.py`` actually fits.
+
+    Read from the codebase rather than hardcoded, because this is the set that
+    decides how many real arms a single unnarrowed invocation produces -- and
+    that set grows whenever a model is added to the registry.
+    """
+    import sys
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "src"))
+    from ecgcontam.corpora import CORPORA, is_e2_eligible
+    from ecgcontam.models.registry import MODELS
+    return {m for m in CORPORA
+            if m in MODELS and is_e2_eligible(m)}
 
 
 def _invocations(script: str) -> list[str]:
@@ -79,16 +91,26 @@ def _calls(kind: str) -> list[tuple[str, str]]:
             if f"scripts/run_{kind}.py" in ln]
 
 
-def _probe_models(line: str) -> set[str] | str:
+def _probe_models(line: str) -> set[str]:
     """Which models a real arm covers.
 
     ``--only-model`` is repeatable and only ever NARROWS; absent, run_probes.py
-    iterates every mapped, eligible, runnable model.
+    iterates every mapped, eligible, runnable model -- so an unnarrowed call
+    produces a real arm for EACH of them, and each of those needs its own
+    placebo.
+
+    This used to return a sentinel that any single placebo satisfied, which is
+    a hole rather than a rule. E9 walked straight through it: its job scripts
+    run `run_probes.py --arch small --recipe strong` with no --only-model, so
+    they fitted ecg_fm AND st_mem, while the paired `run_placebo.py` names
+    `--model ecg_fm` and covers only the first. The test passed; ST-MEM's two
+    E9 arms have no control, and this project's own rule is that such an arm
+    may not be read.
     """
     toks = line.split()
     named = {toks[i + 1] for i, t in enumerate(toks)
              if t == "--only-model" and i + 1 < len(toks)}
-    return named or ALL_MODELS
+    return named or runnable_models()
 
 
 def test_the_scan_finds_the_scripts_it_claims_to_check():
@@ -109,17 +131,19 @@ def test_every_real_arm_has_a_placebo_at_the_same_comparator():
     for script, line in _calls("probes"):
         want = _config(line)
         models = _probe_models(line)
-        matches = [(s, m) for s, _, cfg, m in placebos if cfg == want
-                   and (models is ALL_MODELS or m in models)]
-        assert matches, (
+        covered = {m for s, _, cfg, m in placebos if cfg == want}
+        uncovered = sorted(models - covered)
+        assert not uncovered, (
             f"{script} runs a real arm at "
-            f"{dict(zip(COMPARATOR_KEYS, want))} over "
-            f"{models if models is ALL_MODELS else sorted(models)}, and no "
-            f"run_placebo.py invocation anywhere in scripts/slurm/ matches it. "
-            f"A real arm without its own random-init control is the error the "
-            f"placebo exists to name: the same pipeline reports Delta=+0.0737 "
-            f"with a CI excluding zero when read that way, and 97% of it is "
-            f"reproduced by an encoder that has never seen an ECG.")
+            f"{dict(zip(COMPARATOR_KEYS, want))} for {sorted(models)}, and "
+            f"{uncovered} have no run_placebo.py invocation at those settings "
+            f"anywhere in scripts/slurm/. A real arm without its own "
+            f"random-init control is the error the placebo exists to name, in "
+            f"both directions: under one comparator ECG-FM reports "
+            f"Delta=+0.0737 with a CI excluding zero and an encoder that has "
+            f"never seen an ECG reproduces 97% of it, while ST-MEM's real arm "
+            f"reports nothing and its placebo alone reports +0.0389 with a CI "
+            f"excluding zero. Either way the arm alone is not readable.")
 
 
 def test_a_placebo_never_mixes_one_models_control_into_anothers_arm():

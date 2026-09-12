@@ -32,7 +32,16 @@ echo "=========== random-init coverage on the real checkpoint ==========="
 uv run python scripts/verify_ecgfm.py || echo "WARNING: verify_ecgfm.py exited non-zero (see above)"
 
 echo "=========== E2: original comparator (+ leave-one-out CIs) ==========="
-uv run python scripts/run_probes.py
+# --only-model ecg_fm pins this script to the artifact it is credited with.
+# Every committed result it produced contains exactly one model. run_probes.py
+# with no --only-model fits every mapped, eligible, RUNNABLE model, and that
+# set grew when ST-MEM entered models/registry.MODELS -- so re-running this
+# today would quietly add a second model's arm to the same file, with no
+# placebo anywhere for it. A real arm without its own random-init control is
+# the error this study exists to name, and it must not arrive as a side effect
+# of a registry entry.
+uv run python scripts/run_probes.py \
+    --only-model ecg_fm
 
 echo "=========== SELF-CHECK: placebo harness reproduces the real run ==========="
 uv run python scripts/run_placebo.py --fm-tag ecg_fm --out placebo_selfcheck.json

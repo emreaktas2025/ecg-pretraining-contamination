@@ -15,7 +15,16 @@ echo "data=$ECGCONTAM_DATA results=$ECGCONTAM_RESULTS"
 nvidia-smi --query-gpu=name --format=csv,noheader || true
 
 echo "=================== E2: probes + baseline ==================="
-uv run python scripts/run_probes.py
+# --only-model ecg_fm pins this script to the artifact it is credited with.
+# Every committed result it produced contains exactly one model. run_probes.py
+# with no --only-model fits every mapped, eligible, RUNNABLE model, and that
+# set grew when ST-MEM entered models/registry.MODELS -- so re-running this
+# today would quietly add a second model's arm to the same file, with no
+# placebo anywhere for it. A real arm without its own random-init control is
+# the error this study exists to name, and it must not arrive as a side effect
+# of a registry entry.
+uv run python scripts/run_probes.py \
+    --only-model ecg_fm
 echo "=================== E3: dataset identity ==================="
 uv run python scripts/run_identity.py
 echo "=================== E4: negative controls =================="

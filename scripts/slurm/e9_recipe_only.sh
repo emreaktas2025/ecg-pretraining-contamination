@@ -117,13 +117,36 @@ uv run python scripts/run_probes.py \
 echo "real done $(date -Is)" >> "$STATUS"
 
 echo "=========== E9 PLACEBO: random-init, identical settings ==========="
+# TWO placebos, one per model, because the real arm above is TWO real arms.
+# run_probes.py with no --only-model fits every mapped, eligible, runnable
+# model, so this job produces an ecg_fm arm AND an st_mem arm -- and the first
+# version of this script paired only the first. tests/test_arm_pairing.py let
+# that through: an unnarrowed probes call was treated as satisfied by any one
+# placebo, which is a hole rather than a rule. It is now the rule, and it
+# fails on this script without both invocations below.
+#
+# ST-MEM's arm here is a third comparator for that model (it is already run at
+# xresnet1d101/strong/128 in E6), and a third comparator's arm is exactly as
+# unreadable without a control as a first one.
+#
+# The real arms and the ecg_fm placebo come back from the prediction cache on a
+# re-run -- they were computed by jobs 1887290 and 1890416 at these settings --
+# so the only new compute here is the ST-MEM placebo.
 uv run python scripts/run_placebo.py \
     --fm-tag ecg_fm_randinit \
     --baseline-tag ecg_fm \
     --model ecg_fm \
     --arch small --recipe strong --batch-size "$BS" \
     --out "placebo_small_strong_b${BS}.json"
-echo "placebo done $(date -Is)" >> "$STATUS"
+echo "placebo ecg_fm done $(date -Is)" >> "$STATUS"
+
+uv run python scripts/run_placebo.py \
+    --fm-tag st_mem_randinit \
+    --baseline-tag st_mem \
+    --model st_mem \
+    --arch small --recipe strong --batch-size "$BS" \
+    --out "placebo_st_mem_small_strong_b${BS}.json"
+echo "placebo st_mem done $(date -Is)" >> "$STATUS"
 
 echo "=========== DONE ==========="
 echo "complete $(date -Is)" >> "$STATUS"

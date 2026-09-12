@@ -119,7 +119,16 @@ MIN_STEPS=1000
 # is ever cut short, the small budgets are the ones the argument depends on.
 for N in 100 300 1000; do
     echo "=========== REAL ARM, $N patients/dataset ==========="
+# --only-model ecg_fm pins this script to the artifact it is credited with.
+# Every committed result it produced contains exactly one model. run_probes.py
+# with no --only-model fits every mapped, eligible, RUNNABLE model, and that
+# set grew when ST-MEM entered models/registry.MODELS -- so re-running this
+# today would quietly add a second model's arm to the same file, with no
+# placebo anywhere for it. A real arm without its own random-init control is
+# the error this study exists to name, and it must not arrive as a side effect
+# of a registry entry.
     uv run python scripts/run_probes.py \
+        --only-model ecg_fm \
         --arch xresnet1d101 --recipe strong --batch-size 128 \
         --label-patients "$N" --min-steps "$MIN_STEPS" --no-loo-ci \
         --out "probes_xresnet1d101_n${N}.json"

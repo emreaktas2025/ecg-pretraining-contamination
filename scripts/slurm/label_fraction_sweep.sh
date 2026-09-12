@@ -77,7 +77,16 @@ nvidia-smi --query-gpu=name --format=csv,noheader || true
 for F in 0.01 0.05 0.10 0.25; do
     TAG=$(echo "$F" | sed 's/0\.//')
     echo "=========== REAL ARM, label fraction $F ==========="
+# --only-model ecg_fm pins this script to the artifact it is credited with.
+# Every committed result it produced contains exactly one model. run_probes.py
+# with no --only-model fits every mapped, eligible, RUNNABLE model, and that
+# set grew when ST-MEM entered models/registry.MODELS -- so re-running this
+# today would quietly add a second model's arm to the same file, with no
+# placebo anywhere for it. A real arm without its own random-init control is
+# the error this study exists to name, and it must not arrive as a side effect
+# of a registry entry.
     uv run python scripts/run_probes.py \
+        --only-model ecg_fm \
         --arch xresnet1d101 --recipe strong --batch-size 128 \
         --label-fraction "$F" \
         --out "probes_xresnet1d101_lf${TAG}.json"
