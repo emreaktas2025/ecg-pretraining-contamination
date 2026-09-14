@@ -4,6 +4,24 @@
 # submission with "Invalid qos specification" (see e6_st_mem.sh for the
 # --test-only evidence).
 #SBATCH --partition=h100
+#
+# THE PREEMPT ROUTE, which is usually faster and is now cheap. On 2026-09-14
+# `sbatch --test-only` put a fresh 6h/96G/1-GPU job at 2026-09-23 on h100,
+# 2026-09-27 on gpu, and 2026-09-15 on preempt -- and a TYPED request keeps the
+# hardware identical, so there is no slow-GPU risk:
+#
+#   sbatch -p preempt --qos=preempt --gres=gpu:H100:1 --requeue \
+#          --export=ALL,ECGCONTAM_SPH_COMPARATOR=reference,... \
+#          scripts/slurm/run_sph_replication.sh
+#
+# Type names are CAPITALISED (gpu:H100:1, gpu:A100:1, gpu:L40S:1); the
+# lowercase forms fail with "Requested node configuration is not available".
+#
+# Preemption used to mean losing the whole run. Since the prediction cache was
+# split by arm it costs only the arm in flight: a requeued job re-reads every
+# completed comparator and probe from <results>/cache/predictions in seconds
+# and resumes. That is what makes preempt a reasonable default here rather than
+# a gamble, and it is why --requeue belongs in the command above.
 #SBATCH --gres=gpu:1
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=8
@@ -13,18 +31,14 @@
 # 3.09 GB. The old 200G came from a differently shaped job and cost three days
 # of queue for headroom nothing touches.
 #SBATCH --mem=96G
-# Four arms, but only TWO comparator trainings. A real arm and its placebo hold
-# the comparator identical by construction -- that is what makes the placebo a
-# control -- so since the prediction cache was split by arm (2026-09-14) the
-# placebo reuses its partner's comparator entry and pays only for the probe, a
-# logistic regression on frozen embeddings. Each pair therefore costs about
-# what a single arm used to.
-#
-# 10h, not 20. Halving the work halves the request, and on a queue where a
-# fresh job of ANY shape estimates 2026-10-09 the only thing that moves a job
-# earlier is fitting a backfill gap -- the running jobs here have 2:45 and
-# 10:09 left. A 20h job fits neither.
-#SBATCH --time=10:00:00
+# ONE comparator per submission, so 6h rather than the 10h the four-arm version
+# asked for. A pair is one comparator training plus two probe fits: since the
+# prediction cache was split by arm, the placebo reuses its partner's
+# comparator entry and pays only for the probe, a logistic regression on frozen
+# embeddings. The strong comparator is the longer of the two (baseline2-xresnet
+# took 6:15 over seven datasets) and sets this limit; the reference pair
+# finishes well inside it.
+#SBATCH --time=06:00:00
 # SPH post-hoc replication: embeddings (pretrained + random-init) -> staging
 # verification -> the replication driver, in one job so a partial run is
 # diagnosable from a single log.
@@ -97,31 +111,52 @@ echo "=================== SPH post-hoc replication ==============="
 # had no placebo path at all until 2026-09-13 and
 # tests/test_arm_pairing.py did not know it produced an arm.
 #
-# ORDER MATTERS AND IS DELIBERATE: reference real, reference placebo, strong
-# real, strong placebo. If the wall clock runs out mid-way, what exists on disk
-# is a complete pair rather than two uncontrolled arms.
+# ONE COMPARATOR PER JOB, selected by ECGCONTAM_SPH_COMPARATOR. Submit twice.
+#
+# Both comparators must be reported, but they need not share a job, and on this
+# cluster they should not: a fresh job of any shape estimated 2026-10-09 while
+# a 10h one sat at 2026-09-15, and the only thing that has ever moved a job
+# here is fitting a backfill gap. Two ~5h jobs fit gaps a 10h job cannot, they
+# are independent, and a wall-clock kill in one no longer costs the other.
+#
+# WITHIN a job the order is real then placebo, deliberately: if the clock runs
+# out mid-way what exists on disk is a complete pair rather than an
+# uncontrolled arm. The pair is also cheaper than it looks -- since the
+# prediction cache was split by arm, the placebo reuses its partner's
+# comparator entry and pays only for the probe.
 #
 # The E3/E4 parity rows (identity, control battery) attach to the REAL
-# reference arm only -- they describe the pretrained embeddings and are
-# properties of the data, not of the comparator, so recomputing them per arm
-# would emit three more copies of the same rows.
-uv run python scripts/run_sph_replication.py \
-    --out replication.json
-
-uv run python scripts/run_sph_replication.py \
-    --fm-tag ecg_fm_randinit --baseline-tag ecg_fm \
-    --skip-identity --skip-controls \
-    --out replication_placebo.json
-
-uv run python scripts/run_sph_replication.py \
-    --arch xresnet1d101 --recipe strong --batch-size 128 \
-    --skip-identity --skip-controls \
-    --out replication_xresnet1d101.json
-
-uv run python scripts/run_sph_replication.py \
-    --fm-tag ecg_fm_randinit --baseline-tag ecg_fm \
-    --arch xresnet1d101 --recipe strong --batch-size 128 \
-    --skip-identity --skip-controls \
-    --out replication_placebo_xresnet1d101.json
+# reference arm only: they describe the pretrained embeddings and are
+# properties of the data, not of the comparator, so emitting them per arm would
+# write three more copies of the same rows.
+CMP="${ECGCONTAM_SPH_COMPARATOR:-reference}"
+case "$CMP" in
+    reference)
+        echo "--- comparator: SmallResNet1d / original / 32 (reference) ---"
+        uv run python scripts/run_sph_replication.py \
+            --out replication.json
+        uv run python scripts/run_sph_replication.py \
+            --fm-tag ecg_fm_randinit --baseline-tag ecg_fm \
+            --skip-identity --skip-controls \
+            --out replication_placebo.json
+        ;;
+    strong)
+        echo "--- comparator: xresnet1d101 / strong / 128 ---"
+        uv run python scripts/run_sph_replication.py \
+            --arch xresnet1d101 --recipe strong --batch-size 128 \
+            --skip-identity --skip-controls \
+            --out replication_xresnet1d101.json
+        uv run python scripts/run_sph_replication.py \
+            --fm-tag ecg_fm_randinit --baseline-tag ecg_fm \
+            --arch xresnet1d101 --recipe strong --batch-size 128 \
+            --skip-identity --skip-controls \
+            --out replication_placebo_xresnet1d101.json
+        ;;
+    *)
+        echo "ECGCONTAM_SPH_COMPARATOR=$CMP is neither 'reference' nor" \
+             "'strong'. Both are reported and there is no third." >&2
+        exit 2
+        ;;
+esac
 
 echo "=================== DONE ==================================="
