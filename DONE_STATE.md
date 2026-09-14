@@ -1,11 +1,11 @@
 # DONE_STATE — ml4h-contamination
 
-> **Done-state version:** 2 · **Last synchronized:** 2026-09-08
+> **Done-state version:** 3 · **Last synchronized:** 2026-09-13
 > **Plan of record:** `PLAN.md` (v2) · `docs/superpowers/plans/2026-08-26-ecg-pretraining-contamination.md`
 > — both external, read-only.
 
 <!-- done-state-sync
-PLAN.md 2ff16a298507dac5
+PLAN.md 6d2bedfc0c0fc0db
 docs/superpowers/plans/2026-08-26-ecg-pretraining-contamination.md 64d5abca41ac4d45
 -->
 
@@ -316,18 +316,56 @@ does not currently pass exactly — see Reconciliation candidates.**
 
 ## 14. Testing and quality control
 
-512 tests `[observed]` (`uv run pytest -q`, 2026-09-08). The suite asserts properties, not
+650 tests `[observed]` (`uv run pytest -q`, 2026-09-13). The suite asserts properties, not
 just outputs — that a count budget is equal across datasets of very different size, that a
 budget a dataset cannot meet is an error rather than a silent cap, that a small budget starves
 the comparator *without* `min_steps`, that the one-cycle schedule uses the realised step
 count, that every real arm in a sweep script has a placebo at identical settings, and that no
 retracted claim has reappeared anywhere in the repository.
 
+Three of those are **standing guards** rather than unit tests — each was written after a
+failure that every existing test passed through:
+
+- `tests/test_arm_pairing.py` — every real arm in the whole SLURM corpus has a placebo at the
+  same comparator, for **every model the call would actually fit**. The first version treated
+  an unnarrowed `run_probes.py` as satisfied by any one placebo; E9 walked through that hole
+  and produced two uncontrolled ST-MEM arms `[observed]`.
+- `tests/test_artifacts_are_tracked.py` — every artifact the paper quotes is in `git ls-files`.
+  `.gitignore` admits `results/e2` and `results/e4` by name, so four E6 artifacts were cited
+  in the paper while ignored; a clean clone would have had a paper quoting numbers no file
+  contained, with every guard on them *skipping* `[observed]`.
+- the anti-pollution check in `tests/test_prediction_cache.py` — no test writes into
+  `results/`. A fixture patching one module while the code resolved the name in another let
+  the suite commit real cache files to the repository `[observed]`.
+
+## 14a. Durability of the compute itself
+
+Nothing between "start fitting" and "write the JSON" was checkpointed, and three runs died
+after hours with their fits intact and discarded — 72 min, 23 min and 4h28 `[observed]`. The
+finished system caches each dataset's `DatasetPredictions` to `results/cache/predictions/`,
+keyed on **both** arm tags, the dataset, every training setting, the seed count, and
+size+mtime signatures of the two input files. The key is stored beside the data and re-checked
+on read; any mismatch is a miss.
+
+A stale entry would be worse than no cache, because these arrays *are* the estimand —
+everything downstream re-scores them and nothing refits — so an entry served for the wrong
+comparator would not fail, it would produce a plausible wrong number under a settings block
+claiming otherwise. `tests/test_prediction_cache.py` parametrises over every settings field,
+so one added to the fit and forgotten in the key fails immediately.
+
+The cache is **derived data, never an artifact**: it is gitignored, and a test asserts no
+entry is ever tracked. One consequence is recorded rather than left implicit — because the
+comparator is not bit-reproducible, caching makes a re-run *more* reproducible than refitting
+would, by reusing one draw instead of taking another.
+
 ## 15. Outputs and artifacts
 
-- **`paper/main.tex`** — the TMLR submission, `jmlr` class
+- **`paper/main.tex`** — the TMLR submission, vendored official `tmlr.sty`
 - **`results/e1/summary.json`** — the map, with `unstated_rate` and E2 eligibility
-- **`results/e2/`, `results/e4/`** — probes and matched placebos at every comparator and budget
+- **`results/e2/`, `results/e4/`** — probes and matched placebos at every comparator and
+  budget, for both models
+- **`results/e10/`, `results/e11/`** — the near-duplicate audit and the matched-shift control
+- **`results/cache/`** — derived prediction cache, gitignored and never an artifact
 - **`results/figures/`** — `gaps`, `label_budget`, `ceiling`, `identity`, grayscale-native
 - **tag `ml4h-2026-findings`** — the abandoned four-page submission, preserved
 
@@ -404,39 +442,116 @@ it away.
 > +0.0140. The leave-one-out check it named as "the obvious referee question" is now run for
 > every arm and reported.
 
+**E6 — ST-MEM, the second model, with a two-dataset held-out arm** `[observed]`
+(`results/e2/probes_st_mem_xresnet1d101.json`, `results/e4/placebo_st_mem_*.json`, jobs
+1887289 / 1898333 / 1898334). Partition {chapman, ningbo, code15} in corpus against
+{cpsc_extra, georgia} held out. The permutation control passes on all five cells
+(0.465–0.512) and pretraining adds +0.075 to +0.185 over a random encoder `[observed]`
+(`results/e4/controls_st_mem.json`).
+
+| comparator | Δ | Δ placebo | Δ − Δ_placebo |
+|---|---|---|---|
+| `SmallResNet1d` / strong / 32 | +0.0043 [−0.0076, +0.0170] | **+0.0491** [+0.0325, +0.0667] | −0.0448 |
+| `SmallResNet1d` / strong / 128 | +0.0013 [−0.0097, +0.0127] | **+0.0479** [+0.0317, +0.0642] | −0.0466 |
+| `xresnet1d101` / strong / 128 | −0.0062 [−0.0213, +0.0089] | **+0.0389** [+0.0185, +0.0595] | −0.0451 |
+
+Every real interval covers zero; **every placebo interval excludes it**. An encoder that has
+never seen an ECG cannot have been contaminated by one, so a placebo reporting an effect is
+the partition and the comparator, not pretraining. ECG-FM's placebo *explains away* a large
+effect; ST-MEM's *manufactures* one. Two models failing in opposite directions, one
+conclusion — and the held-out arm of two gives a correspondingly wider interval than ECG-FM's
+one, which is what a structurally narrow interval looks like once the structure is relaxed.
+
+**E9 — which half of the comparator did it** `[observed]`
+(`results/e2/probes_small_strong_b*.json` and matched placebos, jobs 1887290 / 1890416). One
+variable per step:
+
+| comparator | changed | Δ | Δ placebo | difference |
+|---|---|---|---|---|
+| `SmallResNet1d` / original / 32 | — | +0.0737 | +0.0716 | +0.0022 |
+| `SmallResNet1d` / **strong** / 32 | recipe | +0.0095 | +0.0067 | +0.0027 |
+| `SmallResNet1d` / strong / **128** | batch | +0.0148 | +0.0113 | +0.0034 |
+| **`xresnet1d101`** / strong / 128 | architecture | +0.0066 | +0.0056 | +0.0010 |
+
+**It was the recipe**: −0.0643 of the −0.0671 total fall (96%) at unchanged architecture. The
+retracted headline was not produced by using a small network but by training it badly. And
+the last column does not move across a tenfold change in Δ — the quantity that would have to
+be nonzero for contamination to inflate anything is flat and small at *every* comparator,
+including the one whose interval excludes zero.
+
+**E10 — record-level duplication inside the benchmark** `[observed]`
+(`results/e10/near_duplicates.json`, job 1880380). An exhaustive cross-dataset search over all
+1.4×10¹⁰ record pairs finds **423 bit-identical pairs**: 352 between CPSC and CPSC-Extra (345
+and 342 distinct records, 5.0% and 9.9%) and 71 between Chapman and Ningbo. Every one was
+re-checked against the prepared arrays; maximum absolute difference across all 423 is **0.0**,
+with no degenerate-fingerprint collisions. **CODE-15% contributes none** and reaches a maximum
+similarity of 0.9293 — so the held-out arm's absence, established from primary sources at
+dataset-*name* scope, now also holds at aligned-*tracing* scope.
+
+The search's reach is measured, not assumed: inside PTB-XL, same-patient pairs are **not**
+separable from different-patient pairs `[observed]`, because two recordings of one heart at
+different times are not phase-aligned and a waveform correlation is phase-sensitive. 423 is
+therefore a lower bound on *aligned* duplication and says nothing about patient-level
+redistribution.
+
+**E11 — matched-shift control** `[observed]` (`results/e11/matched_shift.json`, no new
+compute). Taking pairwise identity AUROC as distributional distance and |Δadvantage| as the
+effect, the rank correlation between them is **negative** under both comparators and both
+placebos (−0.29, −0.41, −0.11, −0.25). Matched to the cross-arm distance range, within-arm
+pairs differ *more*, not less. The extremes decide it: Chapman/Ningbo is the least separable
+pair in the study (0.5627) and has the fourth-largest advantage difference (0.3683), while
+Chapman/PTB-XL is among the most separable (0.9996) and has the smallest of all 21 (0.0007).
+Distributional distance does not account for the gap; one dataset does.
+
+**Per-encoder record drops** `[observed]` (`results/e4/dropped_records.json`, job 1880345).
+103 records across all six Challenge sources carry a non-finite raw sample — 97 Ningbo, 6
+Georgia, **none** in PTB-XL, CPSC, CPSC-Extra or Chapman. How many are *dropped* is a property
+of the encoder's crop window: ECG-FM and HuBERT-ECG drop 19 each (byte-identical sets, both
+5-second windows), ST-MEM drops 83 (9-second window), 4.4× as many from the same files. Three
+of ST-MEM's are not the window at all — their corruption reaches it through the resampling
+filter, which runs before the crop.
+
 ### Expected
 
-- **E6 (ST-MEM)** is expected to yield a second model with a **two-dataset held-out arm**
-  ({cpsc_extra, georgia} against {chapman, ningbo}) from data already staged `[expected]`,
-  basis: `corpora.py` records those cells as verified-absent and `results/e1/summary.json`
-  already reports `st_mem: true` for E2 eligibility.
-- **E7 (PTB + INCART)** is expected to take ECG-FM's held-out arm from one dataset to three
-  `[expected]`, basis: ECG-FM's paper states it excluded both for sampling rate, which is what
-  "verified absent" means here. Whether their six-class overlap supports scoring is a gate,
-  not an assumption.
+- **E7 (SPH)** is expected to give ECG-FM its second held-out corpus `[expected]`, basis:
+  `corpora.py` records `ecg_fm/sph = NEITHER` at **record** scope against the authors' own
+  split manifests, the strongest absence claim in the map, and 25,770 records / 24,666
+  patients are already staged with all six classes scorable. **It has not been run**
+  `[observed]` — no artifact exists and no job has ever been submitted. Two defects in the
+  driver must be fixed first; see Reconciliation candidates.
 - **E8 (fine-tuning)** may show a contamination effect where the probe arm shows none
   `[hypothesis]`. That would mean the estimand is regime-dependent, which is a result and is
-  why the arm is run.
-- Near-duplicate detection (E10) has **not** been run `[observed]` — no result exists under
-  `results/`.
+  why the arm is run. It is the last experiment outstanding.
 
 ## 17. Failure modes and limitations
 
-- **One held-out dataset, for now.** The held-out arm contains a single corpus, so the
-  bootstrap captures within-dataset sampling error but no between-dataset variability, and a
-  narrow interval here is partly structural. E6 and E7 are the fix and together they are the
-  **submission bar** (`PLAN.md` §8, gate G2).
-- **Distribution shift is a competing explanation.** CODE-15% differs from the in-corpus
-  datasets on continent, care setting and prevalence. The identity probes constrain this
-  without resolving it: identity decodes at 0.9361 within the in-corpus arm and 0.9461 across
-  the held-out boundary, +0.0100 against a 5.8-point performance gap `[observed]` — on 6
-  cross-arm pairs against 15, suggestive rather than conclusive.
+- **A one- and a two-dataset held-out arm.** ECG-FM's held-out arm is still a single corpus,
+  so its bootstrap captures within-dataset sampling error but no between-dataset variability
+  and its narrow interval is partly structural. ST-MEM's arm is two (E6), and its interval is
+  correspondingly wider — which is what that structure looks like relaxed. E7 (SPH) is the
+  remaining half of gate G2 and would give ECG-FM its second `[observed: E6 landed; E7 has
+  not been run]`.
+- **Distribution shift is a competing explanation**, now constrained much harder than it was.
+  CODE-15% differs from the in-corpus datasets on continent, care setting and prevalence. E11
+  takes this from a comparison of two medians to a statement about all 21 pairs: distance
+  anti-predicts advantage difference under every arm, and the least separable pair in the
+  study has the fourth-largest advantage gap while the most separable has the smallest of all
+  `[observed]`. Still one held-out corpus and one similarity measure, and identity AUROC is
+  representational separability rather than clinical distance.
 - **The comparator was weak in an arm-specific way**, and the estimand inherited it. This is
   reported as a finding, not a residual risk.
-- **Architecture and recipe move together** in the strong comparator. E9 separates them.
+- ~~**Architecture and recipe move together** in the strong comparator.~~ **Resolved by E9**:
+  the recipe carries 96% of the fall, architecture −0.0082, batch size +0.0053 `[observed]`.
 - **Linear probes understate foundation models** relative to fine-tuning, which is what the
   benchmarks under audit mostly do. E8 addresses it.
 - **Six classes, not native label sets.** Contamination concentrated elsewhere is invisible.
+- **The benchmark itself double-counts records.** 423 bit-identical pairs span nominally
+  distinct PhysioNet/CinC 2021 sources `[observed]`, all of them inside the in-corpus arm. The
+  search sees only *aligned* duplication and provably cannot see the same patient recorded
+  twice, so that count is a lower bound.
+- **Nothing reproduces closer than ±0.0011.** The comparator is not bit-reproducible on every
+  dataset, and ECG-FM's headline real-minus-placebo difference of +0.0010 sits inside that
+  tolerance `[observed]`.
 - **The held-out corpus shares a collection pipeline with SaMi-Trop**, which is named in
   HuBERT-ECG's repository listing.
 
@@ -447,10 +562,21 @@ carries its provenance block. The paper's numbers are read out of those files ra
 retyped. `torch` is pinned exactly; splits are patient-disjoint and seeded; budgets are nested
 by a single seeded permutation so smaller budgets are prefixes of larger ones.
 
-Two mechanical guards make claims durable rather than merely correct on the day:
+**The pipeline is not bit-reproducible, and the size of that is measured rather than assumed.**
+Refitting the supervised comparator three times in one process on one GPU with identical
+seeds, Chapman returns macro-AUROC 0.965889 / 0.959279 / 0.963701 while PTB-XL returns the
+same number three times to every digit `[observed]` (`results/e4/determinism_diag.json`).
+cuDNN selects a nondeterministic convolution kernel for some tensor shapes and not others.
+The estimand averages six in-corpus datasets, so one dataset's spread moves it by s/6:
+**±0.0011**, below which no difference in Δ is interpreted. ECG-FM's headline
+real-minus-placebo difference of +0.0010 is *inside* that tolerance and the paper says so.
+
+Mechanical guards make claims durable rather than merely correct on the day:
 `tests/test_retracted_claims.py` (no retracted claim reappears; no unfilled `\resultTODO`,
-`\needscite` or `\verifyTODO` survives; no `TODO` in a printed bibliography field) and the
-sweep-invariant tests (every real arm has a placebo at identical settings).
+`\needscite` or `\verifyTODO` survives; no `TODO` in a printed bibliography field), the
+arm-pairing and artifact-tracking guards above, and `run_placebo.py --self-check-against`,
+which exits non-zero if the placebo harness fails to reproduce the real arm within the
+measured tolerance.
 
 ## 19. Operationalization
 
@@ -467,20 +593,56 @@ preprints. The ML4H four-page version stays at tag `ml4h-2026-findings`.
 - [x] Paper compiles clean against the real venue class, zero unfilled markers
 - [x] Retraction guard in place
 - [x] **G1a** — ST-MEM encoder loads and embeds `[observed]` 2026-09-08
-- [ ] **G1b** — ST-MEM passes the permutation control on real embeddings *(embedding array
-      1873076 running: st_mem x {chapman, cpsc_extra, georgia, ningbo})*
+- [x] **G1b** — ST-MEM passes the permutation control on real embeddings `[observed]`
+      2026-09-10, all five cells in [0.465, 0.512] (`results/e4/controls_st_mem.json`)
 - [ ] **G2** — E6 + E7 land with matched placebos: held-out arm ≥2 datasets for ≥2 models
-      *(this is the submission bar)*
-- [ ] **G3** — E9 recipe-only comparator lands; the comparator claim is de-confounded
+      *(the submission bar)*. **E6 landed 2026-09-11**; E7 has never been run, so ECG-FM's
+      held-out arm is still one dataset and this gate is **open**
+- [x] **G3** — E9 lands; the comparator claim is de-confounded `[observed]` 2026-09-12: the
+      recipe carries 96%, with all four arms matched-placeboed
 - [ ] **G4** — E8 fine-tuning arm lands
-- [ ] **G5** — paper restructured for TMLR: method back in the body, figures back in the body
+- [x] **G5** — paper restructured for TMLR `[observed]` 2026-09-09: built against the vendored
+      official `tmlr.sty`, single column, Methods and all four figures moved into the body,
+      appendix trimmed to the full map and the full survey. 17 pages, clean build
 - [ ] **G6** — arXiv preprint (at G2, not G5)
-- [ ] Placebo self-check reproduces the real estimand exactly, or its tolerance is stated and
-      justified — see Reconciliation candidates
+- [x] Placebo self-check tolerance stated, justified and **enforced** `[observed]` 2026-09-11:
+      ±0.0011, derived from the comparator's measured nondeterminism, asserted by
+      `run_placebo.py --self-check-against`. The observed 2.9×10⁻⁴ discrepancy passes; the
+      harness was always sound, the "identical by construction" claim was not
+- [x] E10 near-duplicate audit and E11 matched-shift control land `[observed]` 2026-09-09/12
 - [ ] A licence chosen for this repository, and the CC BY-NC constraint on reproducing the
       ST-MEM and HuBERT-ECG arms stated in the paper's code-availability note
 
 ## Reconciliation candidates
+
+**OPEN 2026-09-13 — E7 as currently implemented would violate two of this project's own
+rules, and it is the only thing between here and gate G2.** `scripts/run_sph_replication.py`
+exists, SPH is staged, and both models' `sph` embeddings (pretrained and random-init) are
+already extracted `[observed]`. But the driver as written:
+
+1. **uses the ORIGINAL comparator** — `{"arch": "small", "recipe": "original", "batch_size":
+   32}` is hardcoded in its provenance block — which is the comparator the paper has retracted
+   its headline from and which E9 now shows carries 96% of the spurious effect; and
+2. **has no matched placebo.** It computes an advantage against a supervised baseline and E4-
+   parity controls, but there is no random-init *estimand* arm, so its gap would be a real arm
+   read without its own control. That is the exact error this study exists to name.
+
+It is also invisible to `tests/test_arm_pairing.py`, which scans `run_probes.py` and
+`run_placebo.py` invocations and does not know this third driver produces an arm at all.
+
+**Question for the owner:** should E7 be run at the strong comparator with a matched placebo
+(the same treatment every other arm gets), and the pairing guard extended to cover this
+driver? No other answer is consistent with the rest of the project, but the driver was written
+before the strong comparator existed and changing what it computes is a design decision, not a
+bug fix.
+
+**Plan divergence (PLAN.md is foreign — reported, not edited).** `PLAN.md` §5 budgets E10 at
+~2 CPU-days on the assumption of an approximate nearest-neighbour index; the implementation is
+an exhaustive exact search and ran in 1:46 `[observed]`. E9 is specified as one run; two were
+needed to decompose recipe from batch size cleanly. Neither changes intent, so neither is
+material — but §5's E7 entry does not mention the comparator or the placebo, which is how the
+defect above survived to now.
+
 
 **RESOLVED 2026-09-08 — ST-MEM keeps fewer records because its window is wider, and the
 corruption it sees is real.** `[observed]`, jobs 1874684 / 1874816.
