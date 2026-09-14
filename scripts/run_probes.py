@@ -270,13 +270,13 @@ CACHE_ENV = "ECGCONTAM_NO_PREDICTION_CACHE"
 def _file_signature(path: pathlib.Path) -> list:
     """Size and mtime, or a marker if the file is not there.
 
-    A MISSING FILE MUST NOT RAISE HERE. Building the key happens before the
-    fit, so a stat() failure inside the cache would replace the builder's
-    specific, actionable error -- "no embeddings for tag 'ecg_fm_randint' on
-    dataset 'ptbxl', they are written by extract_embeddings.py --random-init"
-    -- with a bare stat error from a layer the caller never asked for. The
-    cache has to be transparent to error behaviour, not a new source of it.
-    The marker never equals a real signature, so this is also a correct miss.
+    A MISSING FILE MUST NOT RAISE HERE. Building a key happens before the fit,
+    so a stat() failure inside the cache would replace the builder's specific,
+    actionable error -- "no embeddings for tag 'ecg_fm_randint' on dataset
+    'ptbxl', they are written by extract_embeddings.py --random-init" -- with a
+    bare stat error from a layer the caller never asked for. The cache has to
+    be transparent to error behaviour, not a new source of it. The marker never
+    equals a real signature, so this is also a correct miss.
     """
     try:
         st = path.stat()
@@ -285,57 +285,102 @@ def _file_signature(path: pathlib.Path) -> list:
     return [str(path), int(st.st_size), int(st.st_mtime_ns)]
 
 
-def prediction_cache_key(*, fm_tag: str, baseline_tag: str, dataset: str,
-                         arch: str, recipe: str, epochs: int, batch_size: int,
-                         label_fraction: float, label_patients: int | None,
-                         min_steps: int | None, seeds: int) -> dict:
-    """Everything that can change the cached arrays, and nothing that cannot.
+# THE TWO ARMS ARE CACHED SEPARATELY, AND THAT IS THE WHOLE POINT.
+#
+# A real arm and its matched placebo differ in exactly one thing: the directory
+# the frozen embeddings are read from. Everything else is held identical BY
+# DESIGN -- same comparator, same architecture, same recipe, same five seeds,
+# same prepared signals, same labels, same patients. That is what makes the
+# placebo a control.
+#
+# It follows that the comparator arm of a placebo is bit-for-bit the same
+# computation as the comparator arm of its real partner:
+# compute_baseline_predictions(baseline_tag, ds, y, g, ...) is called with
+# identical arguments in both, because run_placebo.py holds baseline_tag at the
+# pretrained tag and reads y/g from that same directory.
+#
+# The first version of this cache keyed one entry per DatasetPredictions, so
+# that shared computation was done TWICE for every pair -- and it is the
+# expensive half, five seeds of CNN training against a logistic regression on
+# frozen embeddings. Splitting the key halves every paired job in the project,
+# E8's fine-tuning arm included.
+#
+# The keys are disjoint on purpose. The fm entry names BOTH tags, because the
+# probe is fitted against labels read from the baseline tag's directory; the
+# baseline entry names only the baseline tag and every training setting. A real
+# arm and its placebo therefore MISS on the fm entry, which is correct -- their
+# embeddings differ -- and HIT on the baseline entry, which is the saving.
+BASELINE_SEEDS_KEY = "seeds"
 
-    Both tags appear because the placebo driver reads the two arms from
-    different directories: fm_tag supplies the embeddings, baseline_tag the
-    prepared signals and the labels. Collapsing them to one field would let a
-    placebo entry be served to a real arm.
+
+def baseline_cache_key(*, baseline_tag: str, dataset: str, arch: str,
+                       recipe: str, epochs: int, batch_size: int,
+                       label_fraction: float, label_patients: int | None,
+                       min_steps: int | None, seeds: int) -> dict:
+    """Everything the supervised comparator's predictions depend on.
+
+    No fm_tag: the comparator never sees the foundation model. Including it
+    would be the bug this split exists to remove.
     """
-    # Paths built directly, NOT via prepared_signals_path: that helper
-    # validates existence and raises a long, specific message, which is the
-    # right behaviour where the fit needs the file and the wrong behaviour
-    # here. Building a cache key must never be able to fail, or the caller
-    # sees the cache's error instead of the builder's.
-    emb = embeddings_root() / fm_tag / dataset / "embeddings.npy"
-    sig = prepared_root() / baseline_tag / dataset / "signals.npy"
-    return {"version": 1,
-            "fm_tag": fm_tag, "baseline_tag": baseline_tag, "dataset": dataset,
+    return {"version": 2, "arm": "baseline",
+            "baseline_tag": baseline_tag, "dataset": dataset,
             "arch": arch, "recipe": recipe, "epochs": epochs,
             "batch_size": batch_size, "label_fraction": label_fraction,
             "label_patients": label_patients, "min_steps": min_steps,
             "seeds": seeds,
-            "embeddings": _file_signature(emb),
-            "signals": _file_signature(sig)}
+            "signals": _file_signature(
+                prepared_root() / baseline_tag / dataset / "signals.npy"),
+            "labels": _file_signature(
+                embeddings_root() / baseline_tag / dataset / "labels.npy")}
+
+
+def fm_cache_key(*, fm_tag: str, baseline_tag: str, dataset: str,
+                 label_fraction: float, label_patients: int | None) -> dict:
+    """Everything the probe arm depends on.
+
+    No arch/recipe/epochs/batch_size/min_steps: the probe is an
+    l2-regularised logistic regression on frozen embeddings and none of the
+    comparator's training settings reach it. baseline_tag IS here, because the
+    labels and patient ids the probe is fitted and grouped against come from
+    that directory.
+    """
+    return {"version": 2, "arm": "fm",
+            "fm_tag": fm_tag, "baseline_tag": baseline_tag, "dataset": dataset,
+            "label_fraction": label_fraction, "label_patients": label_patients,
+            "embeddings": _file_signature(
+                embeddings_root() / fm_tag / dataset / "embeddings.npy"),
+            "labels": _file_signature(
+                embeddings_root() / baseline_tag / dataset / "labels.npy")}
 
 
 def _cache_path(key: dict) -> pathlib.Path:
     digest = hashlib.sha256(
         json.dumps(key, sort_keys=True).encode()).hexdigest()[:32]
+    tag = key.get("fm_tag") or key["baseline_tag"]
     return (results_root() / "cache" / "predictions"
-            / f"{key['fm_tag']}__{key['dataset']}__{digest}.npz")
+            / f"{key['arm']}__{tag}__{key['dataset']}__{digest}.npz")
 
 
-def cached_dataset_predictions(key: dict, build) -> DatasetPredictions:
-    """Return the cached predictions for `key`, or build and store them."""
+def cached_arrays(key: dict, build) -> dict[str, np.ndarray]:
+    """Return the cached arrays for `key`, or build and store them.
+
+    `build` returns a dict of name -> array. A stale entry would be worse than
+    no cache -- these arrays ARE the estimand, everything downstream re-scores
+    them and nothing refits -- so the key is stored beside the data and
+    re-checked on read; any mismatch is a miss, never a warning.
+    """
     if os.environ.get(CACHE_ENV):
         return build()
     path = _cache_path(key)
     if path.exists():
         try:
             with np.load(path, allow_pickle=True) as z:
-                stored = json.loads(str(z["key"]))
-                if stored == key:
-                    logger.info("%s/%s: predictions from cache (%s)",
-                                key["fm_tag"], key["dataset"], path.name)
-                    return DatasetPredictions(y=z["y"], groups=z["groups"],
-                                              fm=z["fm"], baseline=z["baseline"])
-            logger.info("%s/%s: cache key changed, refitting",
-                        key["fm_tag"], key["dataset"])
+                if json.loads(str(z["key"])) == key:
+                    logger.info("%s: %s arm from cache (%s)",
+                                key["dataset"], key["arm"], path.name)
+                    return {k: z[k] for k in z.files if k != "key"}
+            logger.info("%s: %s cache key changed, refitting",
+                        key["dataset"], key["arm"])
         except Exception as exc:      # noqa: BLE001 -- deliberate, see below
             # DELIBERATELY BROAD. Reading the cache is an optimisation, and
             # every way it can fail means the same thing: refit. The narrow
@@ -345,18 +390,47 @@ def cached_dataset_predictions(key: dict, build) -> DatasetPredictions:
             # added a new way for the run to die, which is the opposite of its
             # purpose. Exception and not BaseException, so a KeyboardInterrupt
             # or SystemExit still propagates.
-            logger.info("%s/%s: unreadable cache entry (%s), refitting",
-                        key["fm_tag"], key["dataset"], exc)
-    dp = build()
+            logger.info("%s: unreadable %s cache entry (%s), refitting",
+                        key["dataset"], key["arm"], exc)
+    arrays = build()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     with open(tmp, "wb") as fh:
-        np.savez(fh, y=dp.y, groups=dp.groups, fm=dp.fm, baseline=dp.baseline,
-                 key=json.dumps(key, sort_keys=True))
+        np.savez(fh, key=json.dumps(key, sort_keys=True), **arrays)
     tmp.replace(path)
-    logger.info("%s/%s: predictions cached -> %s",
-                key["fm_tag"], key["dataset"], path.name)
-    return dp
+    logger.info("%s: %s arm cached -> %s", key["dataset"], key["arm"],
+                path.name)
+    return arrays
+
+
+def cached_dataset_predictions(*, fm_tag: str, baseline_tag: str, dataset: str,
+                               arch: str, recipe: str, epochs: int,
+                               batch_size: int, label_fraction: float,
+                               label_patients: int | None,
+                               min_steps: int | None,
+                               load_labels, build_fm, build_baseline
+                               ) -> DatasetPredictions:
+    """One dataset's predictions, with the two arms cached independently."""
+    bkey = baseline_cache_key(
+        baseline_tag=baseline_tag, dataset=dataset, arch=arch, recipe=recipe,
+        epochs=epochs, batch_size=batch_size, label_fraction=label_fraction,
+        label_patients=label_patients, min_steps=min_steps,
+        seeds=BASELINE_SEEDS)
+    fkey = fm_cache_key(
+        fm_tag=fm_tag, baseline_tag=baseline_tag, dataset=dataset,
+        label_fraction=label_fraction, label_patients=label_patients)
+
+    # Labels are loaded once and shared: both arms are scored against them and
+    # the bootstrap resamples their patients.
+    labels = cached_arrays(bkey | {"arm": "labels"},
+                           lambda: dict(zip(("y", "groups"), load_labels())))
+    y, groups = labels["y"], labels["groups"]
+
+    baseline = cached_arrays(
+        bkey, lambda: {"baseline": build_baseline(y, groups)})["baseline"]
+    fm = cached_arrays(fkey, lambda: {"fm": build_fm(y, groups)})["fm"]
+    return DatasetPredictions(y=y, groups=np.asarray(groups), fm=fm,
+                              baseline=baseline)
 
 
 def load_dataset_predictions(model: str,
@@ -377,27 +451,26 @@ def load_dataset_predictions(model: str,
     """
     cached = {}
     for ds in datasets:
-        key = prediction_cache_key(
+        def _fm(y, g, ds=ds):
+            d = embeddings_root() / model / ds
+            return probe_auroc(np.load(d / "embeddings.npy"), y, g,
+                               return_oof=True,
+                               label_fraction=label_fraction,
+                               label_patients=label_patients)[1]
+
+        def _baseline(y, g, ds=ds):
+            return compute_baseline_predictions(
+                model, ds, y, g, arch=arch, recipe=recipe, epochs=epochs,
+                batch_size=batch_size, label_fraction=label_fraction,
+                label_patients=label_patients, min_steps=min_steps)
+
+        cached[ds] = cached_dataset_predictions(
             fm_tag=model, baseline_tag=model, dataset=ds, arch=arch,
             recipe=recipe, epochs=epochs, batch_size=batch_size,
             label_fraction=label_fraction, label_patients=label_patients,
-            min_steps=min_steps, seeds=BASELINE_SEEDS)
-
-        def build(ds=ds):
-            y, g = _labels_and_groups(model, ds)
-            d = embeddings_root() / model / ds
-            _, fm_oof = probe_auroc(np.load(d / "embeddings.npy"), y, g,
-                                    return_oof=True,
-                                    label_fraction=label_fraction,
-                                    label_patients=label_patients)
-            return DatasetPredictions(
-                y=y, groups=np.asarray(g), fm=fm_oof,
-                baseline=compute_baseline_predictions(
-                    model, ds, y, g, arch=arch, recipe=recipe, epochs=epochs,
-                    batch_size=batch_size, label_fraction=label_fraction,
-                    label_patients=label_patients, min_steps=min_steps))
-
-        cached[ds] = cached_dataset_predictions(key, build)
+            min_steps=min_steps,
+            load_labels=lambda ds=ds: _labels_and_groups(model, ds),
+            build_fm=_fm, build_baseline=_baseline)
     return cached
 
 

@@ -28,6 +28,7 @@ import numpy as np
 
 from ecgcontam.datasets.challenge import load_challenge
 from ecgcontam.datasets.code15 import load_code15
+from ecgcontam.datasets.sph import load_sph
 from ecgcontam.datasets.ptbxl_meta import build_ptbxl_patient_id_map
 from ecgcontam.datasets.registry import DATASETS, DatasetSpec
 from ecgcontam.models.embed import extract_embeddings
@@ -35,14 +36,58 @@ from ecgcontam.models.registry import MODELS, ModelSpec, load_model
 from ecgcontam.paths import embeddings_root, prepared_root
 
 
-def _load_batch(dspec: DatasetSpec, spec: ModelSpec, limit: int | None):
-    if dspec.name == "code15":
-        return load_code15(dspec, fs_out=spec.native_fs, seconds=spec.seconds, limit=limit)
+# Which loader each dataset needs. A TABLE, not a chain of special cases,
+# because a chain has a fallthrough and a fallthrough is silent.
+#
+# SPH spent two weeks unextractable through this script for exactly that
+# reason. The SPH merge brought datasets/sph.py, the corpora row, the registry
+# entry and 52 tests -- and not this dispatch. `sph` fell past the `code15`
+# special case into load_challenge, which looks for WFDB `.hea` files that do
+# not exist and, because SPH is marked patient_ids_available, first tried to
+# read PTB-XL's `ptbxl_database.csv` out of the SPH directory. Nothing caught
+# it: the embeddings on /scratch were produced by the fork this work was
+# merged from, so nothing here ever needed to re-extract them until E7 ran.
+#
+# `patient_ids_available` means "this dataset has real patient identifiers",
+# which is a property of the DATA. It was being read as "this dataset is
+# PTB-XL", which is a property of one dataset. Only the Challenge loader needs
+# the ecg_id map, so only it asks for one.
+_LOADERS = {
+    "code15": lambda d, s, lim: load_code15(
+        d, fs_out=s.native_fs, seconds=s.seconds, limit=lim),
+    "sph": lambda d, s, lim: load_sph(
+        d, fs_out=s.native_fs, seconds=s.seconds, limit=lim),
+}
+
+
+def _load_challenge_batch(dspec: DatasetSpec, spec: ModelSpec,
+                          limit: int | None):
     patient_id_map = None
     if dspec.patient_ids_available:
-        patient_id_map = build_ptbxl_patient_id_map(dspec.root / "ptbxl_database.csv")
+        patient_id_map = build_ptbxl_patient_id_map(
+            dspec.root / "ptbxl_database.csv")
     return load_challenge(dspec, fs_out=spec.native_fs, seconds=spec.seconds,
                           limit=limit, patient_id_map=patient_id_map)
+
+
+# The six PhysioNet/CinC 2021 sources, named explicitly. Anything registered
+# and absent from both tables is an error rather than a guess.
+CHALLENGE_DATASETS = frozenset(
+    {"ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia"})
+
+
+def _load_batch(dspec: DatasetSpec, spec: ModelSpec, limit: int | None):
+    if dspec.name in _LOADERS:
+        return _LOADERS[dspec.name](dspec, spec, limit)
+    if dspec.name in CHALLENGE_DATASETS:
+        return _load_challenge_batch(dspec, spec, limit)
+    raise SystemExit(
+        f"dataset {dspec.name!r} is registered in datasets.registry but no "
+        f"loader is mapped for it in extract_embeddings.py. Add it to "
+        f"_LOADERS (its own loader) or to CHALLENGE_DATASETS (a PhysioNet/CinC "
+        f"2021 WFDB source). Refusing to guess: the previous version fell "
+        f"through to load_challenge, which is how SPH became unextractable "
+        f"without anything failing until an experiment needed it.")
 
 
 def _rewrite_labels(out, tag: str, batch) -> None:

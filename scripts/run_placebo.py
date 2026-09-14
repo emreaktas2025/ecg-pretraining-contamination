@@ -115,23 +115,7 @@ def load_placebo_predictions(fm_tag: str, baseline_tag: str,
     """
     cached = {}
     for ds in datasets:
-        # The key carries BOTH tags. They differ here -- that is the whole
-        # point of this driver -- so a key naming only one would let a placebo
-        # entry be served to a real arm, or the reverse, with the settings
-        # block in the artifact still claiming otherwise.
-        key = run_probes.prediction_cache_key(
-            fm_tag=fm_tag, baseline_tag=baseline_tag, dataset=ds, arch=arch,
-            recipe=recipe, epochs=epochs, batch_size=batch_size,
-            label_fraction=label_fraction, label_patients=label_patients,
-            min_steps=min_steps, seeds=run_probes.BASELINE_SEEDS)
-
-        def build(ds=ds):
-            # From the BASELINE tag's directory: the fm tag is the random-init
-            # twin of the same model, extracted in the same pass over the same
-            # records, so the two agree -- but the baseline tag is the one
-            # whose prepared signals the comparator trains on, which makes it
-            # the authority on which records survived.
-            y, g = _labels_and_groups(baseline_tag, ds)
+        def _fm(y, g, ds=ds):
             emb_path = embeddings_root() / fm_tag / ds / "embeddings.npy"
             if not emb_path.exists():
                 raise FileNotFoundError(
@@ -144,18 +128,34 @@ def load_placebo_predictions(fm_tag: str, baseline_tag: str,
                 raise ValueError(
                     f"{emb_path} contains non-finite values; R26 requires "
                     "extraction to refuse to write these. Re-extract this pair.")
-            _, fm_oof = probe_auroc(emb, y, g, return_oof=True,
-                                    label_fraction=label_fraction,
-                                    label_patients=label_patients)
-            return DatasetPredictions(
-                y=y, groups=np.asarray(g), fm=fm_oof,
-                baseline=compute_baseline_predictions(
-                    baseline_tag, ds, y, g, arch=arch, recipe=recipe,
-                    epochs=epochs, batch_size=batch_size,
-                    label_fraction=label_fraction,
-                    label_patients=label_patients, min_steps=min_steps))
+            return probe_auroc(emb, y, g, return_oof=True,
+                               label_fraction=label_fraction,
+                               label_patients=label_patients)[1]
 
-        cached[ds] = run_probes.cached_dataset_predictions(key, build)
+        def _baseline(y, g, ds=ds):
+            # baseline_tag, never fm_tag. THE mutation guard in
+            # tests/test_run_placebo.py: the comparator must train on the
+            # PRETRAINED model's prepared signals so both arms of the placebo
+            # see identical inputs. This call is also bit-for-bit the one the
+            # real arm makes, which is why the two share a cache entry.
+            return compute_baseline_predictions(
+                baseline_tag, ds, y, g, arch=arch, recipe=recipe,
+                epochs=epochs, batch_size=batch_size,
+                label_fraction=label_fraction,
+                label_patients=label_patients, min_steps=min_steps)
+
+        cached[ds] = run_probes.cached_dataset_predictions(
+            fm_tag=fm_tag, baseline_tag=baseline_tag, dataset=ds, arch=arch,
+            recipe=recipe, epochs=epochs, batch_size=batch_size,
+            label_fraction=label_fraction, label_patients=label_patients,
+            min_steps=min_steps,
+            # From the BASELINE tag's directory: the fm tag is the random-init
+            # twin of the same model, extracted in the same pass over the same
+            # records, but the baseline tag is the one whose prepared signals
+            # the comparator trains on, which makes it the authority on which
+            # records survived.
+            load_labels=lambda ds=ds: _labels_and_groups(baseline_tag, ds),
+            build_fm=_fm, build_baseline=_baseline)
     return cached
 
 

@@ -13,12 +13,18 @@
 # 3.09 GB. The old 200G came from a differently shaped job and cost three days
 # of queue for headroom nothing touches.
 #SBATCH --mem=96G
-# Four arms -- two comparators, each with its placebo -- over seven datasets.
-# The reference-comparator arms are ~4h apiece by analogy with rerun_original;
-# the two strong arms are the expensive ones. The prediction cache means a
-# TIMEOUT no longer throws away completed fits, but it still throws away the
-# arm in flight.
-#SBATCH --time=20:00:00
+# Four arms, but only TWO comparator trainings. A real arm and its placebo hold
+# the comparator identical by construction -- that is what makes the placebo a
+# control -- so since the prediction cache was split by arm (2026-09-14) the
+# placebo reuses its partner's comparator entry and pays only for the probe, a
+# logistic regression on frozen embeddings. Each pair therefore costs about
+# what a single arm used to.
+#
+# 10h, not 20. Halving the work halves the request, and on a queue where a
+# fresh job of ANY shape estimates 2026-10-09 the only thing that moves a job
+# earlier is fitting a backfill gap -- the running jobs here have 2:45 and
+# 10:09 left. A 20h job fits neither.
+#SBATCH --time=10:00:00
 # SPH post-hoc replication: embeddings (pretrained + random-init) -> staging
 # verification -> the replication driver, in one job so a partial run is
 # diagnosable from a single log.
@@ -48,9 +54,32 @@ echo "=================== embeddings: sph ========================"
 # embeddings for the gap and identity arms, and the random-init ones for the
 # E4-parity controls. --save-prepared only on the pretrained pass (the
 # prepared signals do not depend on the weights); see embed.sbatch.
+#
+# SKIPPED WHEN ALREADY EXTRACTED. These four passes cost GPU time to reproduce
+# files that are already on /scratch, and a job that re-derives its inputs
+# every run is a job whose expensive half you pay for a crash in the cheap
+# half. Delete the directory to force a re-extraction -- the artifact is the
+# gate, not the act of recomputing it.
 for M in ecg_fm hubert_ecg; do
-    uv run python scripts/extract_embeddings.py --model "$M" --dataset sph --save-prepared
-    uv run python scripts/extract_embeddings.py --model "$M" --dataset sph --random-init
+    # The PRETRAINED pass owes two artifacts, not one: the embeddings and the
+    # prepared signals the comparator trains on. Skip only when BOTH are
+    # present -- the embeddings on /scratch came from the fork this work was
+    # merged from and its prepared signals did not come with them, so
+    # "embeddings exist" is not the same question as "this pass has run".
+    if [ -s "$ECGCONTAM_RESULTS/embeddings/$M/sph/embeddings.npy" ] \
+       && [ -s "$ECGCONTAM_RESULTS/prepared/$M/sph/signals.npy" ]; then
+        echo "$M/sph: embeddings and prepared signals present, skipping"
+    else
+        uv run python scripts/extract_embeddings.py --model "$M" \
+            --dataset sph --save-prepared
+    fi
+
+    if [ -s "$ECGCONTAM_RESULTS/embeddings/${M}_randinit/sph/embeddings.npy" ]; then
+        echo "${M}_randinit/sph: embeddings present, skipping"
+    else
+        uv run python scripts/extract_embeddings.py --model "$M" \
+            --dataset sph --random-init
+    fi
 done
 
 echo "=================== SPH post-hoc replication ==============="
