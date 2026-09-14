@@ -501,16 +501,47 @@ by $-0.077$ to $-0.174$, but it is \emph{less} badly beaten on the in-corpus
 datasets ($-0.103$ on average) than on the held-out ones ($-0.142$), and the
 difference of those two averages is the whole $+0.0389$.
 
+This is not a property of one comparator. Running ST-MEM's arm and its matched
+placebo at the two additional comparators of Section~\ref{sec:decomp} gives the
+same picture three times:
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+comparator & $\Delta$ & $\Delta_{\text{placebo}}$ & difference \\
+\midrule
+\texttt{SmallResNet1d}, strong, 32  & $+0.0043$ & $+0.0491$ & $-0.0448$ \\
+\texttt{SmallResNet1d}, strong, 128 & $+0.0013$ & $+0.0479$ & $-0.0466$ \\
+\texttt{xresnet1d101}, strong, 128  & $-0.0062$ & $+0.0389$ & $-0.0451$ \\
+\bottomrule
+\end{tabular}
+\caption{ST-MEM at three comparators. Every real arm's interval covers zero;
+every placebo's excludes it.}
+\label{tab:stmem}
+\end{table}
+
+Every real interval covers zero, every placebo interval excludes it, and the
+difference is constant to within $0.002$. A reviewer can therefore not dismiss
+the placebo result as an artifact of the one comparator we happened to prefer.
+
 For ECG-FM, the placebo reproduced $97\%$ of a large positive effect and so
-explained it away. Here the real arm reports nothing and the placebo alone
-reports a significant effect, in the opposite direction to the real arm's point
-estimate. The two cases fail in different directions and make the same point:
-\textbf{a $\Delta$ with an interval excluding zero is not evidence of
-contamination unless a matched random-init control says it is}. The real arm
-minus its placebo is $-0.0451$, some forty times the $\pm 0.0011$ reproducibility
-tolerance --- unlike ECG-FM's $+0.0010$, this difference is real, and its sign
-says the pretrained encoder does relatively \emph{worse} in corpus, which is the
-opposite of a contamination effect.
+explained it away; its real-minus-placebo difference is flat and near zero at
+every comparator (Table~\ref{tab:decomp}). For ST-MEM the real arm reports
+nothing while the placebo alone reports a significant effect, and the difference
+is flat at $\approx -0.045$. The two models fail in opposite directions and make
+the same point: \textbf{a $\Delta$ with an interval excluding zero is not
+evidence of contamination unless a matched random-init control says it is}.
+
+On the sign, we are careful. ST-MEM's $-0.045$ is some forty times the
+$\pm 0.0011$ reproducibility tolerance, so unlike ECG-FM's $+0.0010$ it is not
+noise, and taken at face value it says the pretrained encoder does relatively
+\emph{worse} on its own pretraining corpora than outside them. We do not claim
+that as a finding. It is a difference of two differences over five datasets with
+three in one arm, and the direction that would matter for this paper's question
+is the other one; we report it because reporting only the direction that is
+convenient is the practice this paper is about.
 
 \subsection{How much of this reproduces}
 \label{sec:repro}

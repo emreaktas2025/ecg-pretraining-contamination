@@ -65,14 +65,17 @@ A second model, ST-MEM, has a held-out arm of *two* datasets, so its bootstrap s
 between-dataset variation the first one structurally could not. It gives a second null — and
 its placebo does something the first one didn't:
 
-| | Δ | 95% CI | |
-|---|---|---|---|
-| ST-MEM, pretrained | **−0.0062** | [−0.0213, +0.0089] | covers zero |
-| ST-MEM, random-init placebo | **+0.0389** | [+0.0185, +0.0595] | **excludes zero** |
+| comparator | Δ (pretrained) | Δ (random-init placebo) |
+|---|---|---|
+| SmallResNet1d, strong, 32 | +0.0043 — covers zero | **+0.0491** — excludes zero |
+| SmallResNet1d, strong, 128 | +0.0013 — covers zero | **+0.0479** — excludes zero |
+| xresnet1d101, strong, 128 | −0.0062 — covers zero | **+0.0389** — excludes zero |
 
-An encoder that has never seen an ECG cannot have been contaminated by one. One placebo
-explains away a large effect; the other manufactures one out of nothing. They fail in opposite
-directions and make the same point:
+An encoder that has never seen an ECG cannot have been contaminated by one. At all three
+comparators the real arm reports nothing and the placebo reports a significant effect, with
+the difference constant to within 0.002 — so this isn't an artifact of one preferred
+comparator. One model's placebo explains away a large effect; the other's manufactures one out
+of nothing. They fail in opposite directions and make the same point:
 
 > **The placebo, not the estimand, is the load-bearing part of a contamination measurement.**
 
@@ -88,7 +91,7 @@ every budget.
 | [`DONE_STATE.md`](DONE_STATE.md) | the finished system: architecture, decisions, results, limits |
 | `src/ecgcontam/` | the library: corpus map, datasets, encoders, probes, estimand, bootstrap |
 | `scripts/`, `scripts/slurm/` | runnable experiments and their SLURM jobs |
-| `tests/` | 647 tests |
+| `tests/` | 650 tests |
 | `paper/` | LaTeX source (TMLR style, vendored) and the compiled PDF |
 | `results/` | every artifact behind every reported number |
 
@@ -135,7 +138,7 @@ a paper about other people's documentation practice cannot ship either.
 
 ```bash
 uv sync
-uv run pytest -q                       # 647 tests, no GPU, no cluster
+uv run pytest -q                       # 650 tests, no GPU, no cluster
 uv run python scripts/make_paper_figures.py
 cd paper && pdflatex main && bibtex main && pdflatex main && pdflatex main
 #   -> 13 pages: a 10-page body and a 3-page appendix. TMLR sets no page

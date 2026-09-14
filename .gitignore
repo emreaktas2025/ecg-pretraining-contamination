@@ -33,6 +33,7 @@ results/figures/*
 # E9, the comparator decomposition. Four arms, each with its placebo.
 !results/e2/probes_small_strong_b*.json
 !results/e4/placebo_small_strong_b*.json
+!results/e4/placebo_st_mem_small_strong_b*.json
 # Per-encoder record-drop counts, behind the data-handling paragraph.
 !results/e4/dropped_records.json
 # The restricted-budget sweep: one real arm and one matched placebo per

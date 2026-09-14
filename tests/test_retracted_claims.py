@@ -513,3 +513,42 @@ def test_the_comparator_decomposition_matches_its_artifacts():
     for stated, actual in zip(("+0.0022", "+0.0027", "+0.0034", "+0.0010"), diffs):
         assert abs(float(stated) - actual) < 5e-5, (
             f"the paper's table states {stated}, artifact says {actual:+.6f}")
+
+
+def test_st_mem_placebo_excludes_zero_at_every_comparator():
+    """Table: ST-MEM at three comparators.
+
+    The paper's answer to "isn't that just the comparator you preferred?" is
+    that the placebo excludes zero at all three and the difference is constant
+    to within 0.002. Both halves are asserted: a real arm that stopped covering
+    zero, or a placebo that started covering it, would each break the passage.
+    """
+    import json
+    rows = [
+        ("results/e2/probes_small_strong_b32.json",
+         "results/e4/placebo_st_mem_small_strong_b32.json"),
+        ("results/e2/probes_small_strong_b128.json",
+         "results/e4/placebo_st_mem_small_strong_b128.json"),
+        ("results/e2/probes_st_mem_xresnet1d101.json",
+         "results/e4/placebo_st_mem_xresnet1d101.json"),
+    ]
+    if not all((REPO / a).exists() and (REPO / b).exists() for a, b in rows):
+        pytest.skip("ST-MEM three-comparator artifacts not present")
+
+    diffs = []
+    for pf, lf in rows:
+        r = json.loads((REPO / pf).read_text())["models"]["st_mem"]
+        pl = json.loads((REPO / lf).read_text())["placebo"]
+        assert r["ci"]["covers_zero"] is True, f"{pf}: real arm no longer null"
+        assert pl["ci"]["covers_zero"] is False, (
+            f"{lf}: the placebo no longer excludes zero, which is the whole "
+            f"claim of that table")
+        assert set(r["in_corpus"]) == {"chapman", "ningbo", "code15"}
+        assert set(r["held_out"]) == {"cpsc_extra", "georgia"}
+        diffs.append(r["gap"] - pl["gap"])
+
+    assert max(diffs) - min(diffs) < 0.002, (
+        f"the paper says the difference is constant to within 0.002; "
+        f"spread is now {max(diffs) - min(diffs):.4f} over {diffs}")
+    for stated, actual in zip((-0.0448, -0.0466, -0.0451), diffs):
+        assert abs(stated - actual) < 5e-5

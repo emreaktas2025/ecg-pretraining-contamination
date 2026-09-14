@@ -41,6 +41,8 @@ REQUIRED = [
     "results/e2/probes_small_strong_b128.json",
     "results/e4/placebo_small_strong_b32.json",
     "results/e4/placebo_small_strong_b128.json",
+    "results/e4/placebo_st_mem_small_strong_b32.json",
+    "results/e4/placebo_st_mem_small_strong_b128.json",
     "results/e4/determinism_diag.json",
     "results/e4/dropped_records.json",
     "results/e10/near_duplicates.json",
