@@ -180,6 +180,29 @@ def _positive_counts(y: np.ndarray, groups: np.ndarray) -> dict:
     return counts
 
 
+def _models_with_sph_embeddings() -> tuple[list[str], list[str]]:
+    """Which models can contribute E3/E4-parity rows on SPH, and which cannot.
+
+    ``sorted(MODELS)`` was used directly here, and it grew when ST-MEM entered
+    models/registry.MODELS. ST-MEM has no SPH embeddings -- nobody extracted
+    them, correctly, since SPH enters no ST-MEM arm -- so the identity pass
+    died on a missing file AFTER computing the replication gap, throwing away
+    an hour and a quarter of fitting that had already succeeded.
+
+    The list is derived from what is on disk rather than from the registry, and
+    the exclusions are RETURNED rather than silently dropped: a model absent
+    from an identity table should be recorded as absent with a reason, not
+    quietly missing.
+    """
+    have, missing = [], []
+    for model in sorted(MODELS):
+        ok = all((embeddings_root() / tag / REPLICATION_DATASET
+                  / "embeddings.npy").exists()
+                 for tag in (model, f"{model}_randinit"))
+        (have if ok else missing).append(model)
+    return have, missing
+
+
 def _identity_rows(models: list[str]) -> list[dict]:
     """sph vs. every primary dataset, per model -- the E3 protocol verbatim
     (StandardScaler -> PCA-50 -> logistic, patient-grouped), plus sph's own
@@ -319,7 +342,11 @@ def main() -> None:
     # Real arm only. Identity and the control battery are properties of the
     # PRETRAINED embeddings; recomputing them under a random-init fm tag would
     # emit rows labelled as if they described the real encoder.
-    models = sorted(MODELS)
+    models, without_sph = _models_with_sph_embeddings()
+    if without_sph:
+        logger.info("E3/E4 parity rows cover %s; %s have no sph embeddings "
+                    "and are recorded as excluded", models, without_sph)
+    payload["parity_models"] = {"included": models, "excluded": without_sph}
     if is_placebo:
         logger.info("placebo arm: skipping E3/E4 parity rows, which describe "
                     "the pretrained embeddings and would be mislabelled here")

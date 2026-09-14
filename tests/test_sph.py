@@ -451,3 +451,29 @@ def test_the_replication_refuses_to_overwrite_the_reference_artifact():
             cwd=root, capture_output=True, text=True)
         assert r.returncode != 0
         assert "refusing to overwrite replication.json" in r.stderr, r.stderr
+
+
+def test_parity_rows_cover_only_models_with_sph_embeddings(tmp_path, monkeypatch):
+    """The E6 bug again, in a third place: a set that grew when ST-MEM entered
+    the registry, used by code written when it had two members. Here it killed
+    the job AFTER the replication gap had been computed."""
+    import importlib, sys
+    scripts = str(pathlib.Path(__file__).resolve().parent.parent / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    sph = importlib.import_module("run_sph_replication")
+    root = tmp_path / "embeddings"
+    for tag in ("ecg_fm", "ecg_fm_randinit"):
+        d = root / tag / "sph"
+        d.mkdir(parents=True)
+        (d / "embeddings.npy").write_bytes(b"x")
+    # st_mem present but WITHOUT its random-init twin: still not usable.
+    d = root / "st_mem" / "sph"
+    d.mkdir(parents=True)
+    (d / "embeddings.npy").write_bytes(b"x")
+    monkeypatch.setattr(sph, "embeddings_root", lambda: root)
+    have, missing = sph._models_with_sph_embeddings()
+    assert "ecg_fm" in have
+    assert "st_mem" in missing, (
+        "a model with no random-init twin cannot supply control rows and must "
+        "be reported as excluded, not silently dropped")
