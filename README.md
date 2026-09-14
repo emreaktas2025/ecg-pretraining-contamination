@@ -91,7 +91,7 @@ every budget.
 | [`DONE_STATE.md`](DONE_STATE.md) | the finished system: architecture, decisions, results, limits |
 | `src/ecgcontam/` | the library: corpus map, datasets, encoders, probes, estimand, bootstrap |
 | `scripts/`, `scripts/slurm/` | runnable experiments and their SLURM jobs |
-| `tests/` | 650 tests |
+| `tests/` | 652 tests |
 | `paper/` | LaTeX source (TMLR style, vendored) and the compiled PDF |
 | `results/` | every artifact behind every reported number |
 
@@ -138,7 +138,7 @@ a paper about other people's documentation practice cannot ship either.
 
 ```bash
 uv sync
-uv run pytest -q                       # 650 tests, no GPU, no cluster
+uv run pytest -q                       # 652 tests, no GPU, no cluster
 uv run python scripts/make_paper_figures.py
 cd paper && pdflatex main && bibtex main && pdflatex main && pdflatex main
 #   -> 13 pages: a 10-page body and a 3-page appendix. TMLR sets no page

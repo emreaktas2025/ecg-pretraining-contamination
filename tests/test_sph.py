@@ -413,3 +413,41 @@ def test_replication_assembly_still_refuses_a_genuinely_unstated_row():
             partition_side("ecg_fm", "sph")
     finally:
         corpora.CORPORA["ecg_fm"]["sph"] = original
+
+
+def test_the_replication_driver_loads_exactly_one_run_probes(monkeypatch):
+    """Two module objects for one file is the bug this project keeps hitting.
+
+    run_placebo.py does a bare `import run_probes`. If the SPH driver
+    spec-loads a private copy, a caller patching one leaves the other
+    untouched -- which is how a test fixture once read the real results tree
+    while claiming a tmp one. The driver's own assertion fires on that, and
+    this pins it from outside.
+    """
+    import importlib
+    import sys
+    scripts = str(pathlib.Path(__file__).resolve().parent.parent / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    for name in ("run_sph_replication", "run_placebo", "run_probes"):
+        sys.modules.pop(name, None)
+    sph = importlib.import_module("run_sph_replication")
+    assert sph.run_probes is sys.modules["run_probes"]
+    assert sph.run_placebo is sys.modules["run_placebo"]
+    assert sph.run_placebo.run_probes is sph.run_probes
+
+
+def test_the_replication_refuses_to_overwrite_the_reference_artifact():
+    """Both comparators and both arms are reported. An artifact that silently
+    replaced another would make that impossible to check -- and the arm most
+    likely to be run second is the one whose number the paper needs."""
+    import subprocess
+    import sys
+    root = pathlib.Path(__file__).resolve().parent.parent
+    for extra in (["--arch", "xresnet1d101", "--recipe", "strong"],
+                  ["--fm-tag", "ecg_fm_randinit"]):
+        r = subprocess.run(
+            [sys.executable, "scripts/run_sph_replication.py", *extra],
+            cwd=root, capture_output=True, text=True)
+        assert r.returncode != 0
+        assert "refusing to overwrite replication.json" in r.stderr, r.stderr

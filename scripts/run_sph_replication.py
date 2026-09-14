@@ -10,11 +10,40 @@ mechanically:
   written here, and everything this driver emits lands under
   ``<results>/sph/`` with an explicit ``"posthoc": true`` label.
 * The frozen pipeline is reused with no new modeling knobs: the same probe
-  (``probe_auroc``), the same reference comparator (``SmallResNet1d``, the
-  original recipe, seeds 0..4) via run_probes' own machinery, the same
-  patient-grouped evaluation, and the same b=2,000 patient-level bootstrap.
-  The comparator is deliberately NOT selectable here -- the replication runs
-  the reference arm only.
+  (``probe_auroc``), the same comparators via run_probes' own machinery, the
+  same patient-grouped evaluation, and the same b=2,000 patient-level
+  bootstrap.
+
+  AMENDED 2026-09-13, and the reason matters. This driver originally hardcoded
+  the reference comparator (``SmallResNet1d`` / original recipe / batch 32) and
+  said the comparator was "deliberately NOT selectable here -- the replication
+  runs the reference arm only". The intent was right: a post-hoc arm whose
+  comparator can be chosen after the data is seen is an arm that can be tuned
+  until it says something.
+
+  But the freeze pinned it to a comparator the project has since retracted its
+  headline from. E9 shows that comparator carries 96% of the spurious +0.0737,
+  and it collapses to 0.6052 macro-AUROC on Ningbo with sinus bradycardia below
+  chance. Running the replication only there does not produce a conservative
+  number, it produces an uninterpretable one.
+
+  The fix keeps the guarantee and drops the defect: the comparator is now
+  selectable, and BOTH are run and reported. Selection is what the freeze
+  guards against, and there is no selection if nothing is discarded -- which is
+  already what the paper does with the primary estimand ("two comparators,
+  reported side by side"). ``--out`` is refused for a non-default comparator
+  unless the filename says which, so an arm can never overwrite the other's
+  artifact.
+
+* EVERY ARM HAS A MATCHED PLACEBO. This driver previously computed an advantage
+  against a supervised baseline and the E4-parity control battery, but no
+  random-init ESTIMAND arm -- so its gap was a real arm read without its own
+  control, which is the exact error this study exists to name. ``--fm-tag``
+  now selects the embedding directory exactly as run_placebo.py does, and the
+  placebo arm is the same computation with the pretrained encoder replaced.
+  tests/test_arm_pairing.py knows about this driver as of the same date; it
+  previously scanned only run_probes.py and run_placebo.py invocations and had
+  no idea a third driver produced an arm at all.
 * The result is reported whichever direction it points (stop rule S5): this
   driver has no path that suppresses or filters by sign.
 * Classes whose bootstrap replicates are majority-undefined are handled by
@@ -36,6 +65,7 @@ import argparse
 import importlib.util
 import logging
 import pathlib
+import sys
 
 import numpy as np
 
@@ -56,9 +86,40 @@ logger = logging.getLogger(__name__)
 # produced results/e2/probes.json, rather than a re-implementation that could
 # drift from it.
 _SCRIPTS = pathlib.Path(__file__).resolve().parent
-_spec = importlib.util.spec_from_file_location("run_probes", _SCRIPTS / "run_probes.py")
-run_probes = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(run_probes)
+
+
+def _load(name: str):
+    """Import a scripts/ module, reusing the one already in sys.modules.
+
+    THE REUSE IS THE POINT, not an optimisation. run_placebo.py does a bare
+    `import run_probes`, so if this driver spec-loads its own private copy
+    there are two module objects for one file -- and whichever one a caller
+    patches, the other keeps its own state. This project has now hit that
+    exact shape three times (a fixture patching one module while the code
+    resolved names in another, twice in tests and once here). Registering the
+    module under its real name, and returning an existing registration
+    unchanged, makes a second copy impossible.
+
+    The original spec-load was there so the replication reuses the EXACT
+    machinery that produced results/e2/probes.json rather than a
+    re-implementation that could drift. That still holds: the module is loaded
+    from this directory by path either way.
+    """
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, _SCRIPTS / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+run_probes = _load("run_probes")
+run_placebo = _load("run_placebo")
+assert run_placebo.run_probes is run_probes, (
+    "run_placebo bound a different run_probes instance than this driver uses; "
+    "two module objects for one file means a patch applied to one leaves the "
+    "other untouched")
 
 # The replication's advantage-gap arm covers ecg_fm only: it is the one model
 # with a verified corpus (hubert_ecg's row is UNSTATED and partition_side
@@ -163,11 +224,52 @@ def main() -> None:
     ap.add_argument("--skip-controls", action="store_true",
                     help="omit the E4-parity control rows (randinit "
                          "embeddings required otherwise)")
+    ap.add_argument("--fm-tag", default=GAP_MODEL,
+                    help="embedding directory for the foundation-model arm. "
+                         "Set to ecg_fm_randinit for the MATCHED PLACEBO: the "
+                         "same computation with an encoder that has never seen "
+                         "an ECG. A replication gap read without its placebo "
+                         "is the error this study exists to name -- under one "
+                         "comparator the primary estimand reports +0.0737 with "
+                         "a CI excluding zero and the placebo reproduces 97%% "
+                         "of it.")
+    ap.add_argument("--baseline-tag", default=GAP_MODEL,
+                    help="prepared-signal directory for the comparator arm. "
+                         "Keep this at the PRETRAINED tag so both arms of the "
+                         "placebo see identical inputs; only --fm-tag moves.")
+    ap.add_argument("--arch", default="small",
+                    choices=sorted(run_probes.ARCHITECTURES))
+    ap.add_argument("--recipe", default="original", choices=("original", "strong"))
+    ap.add_argument("--epochs", type=int, default=30)
+    ap.add_argument("--batch-size", type=int, default=32)
+    ap.add_argument("--out", default="replication.json",
+                    help="filename under <results>/sph/. A non-default "
+                         "comparator MUST use a distinct name -- both "
+                         "comparators are reported and neither may overwrite "
+                         "the other.")
     args = ap.parse_args()
 
-    # --- replication gap (ecg_fm only; frozen reference comparator) --------
-    cached = run_probes.load_dataset_predictions(
-        GAP_MODEL, datasets=IN_CORPUS_DATASETS + [REPLICATION_DATASET])
+    default_comparator = (args.arch, args.recipe, args.epochs, args.batch_size) \
+        == ("small", "original", 30, 32)
+    is_placebo = args.fm_tag != args.baseline_tag
+    if (not default_comparator or is_placebo) and args.out == "replication.json":
+        ap.error(
+            "refusing to overwrite replication.json with a non-default "
+            "comparator or with the placebo arm: pass --out (e.g. "
+            "replication_xresnet1d101.json, replication_placebo.json). Both "
+            "comparators and both arms are reported; an artifact that "
+            "silently replaced another would make that impossible to check.")
+
+    # --- replication gap ---------------------------------------------------
+    # load_placebo_predictions with the two tags EQUAL is exactly
+    # load_dataset_predictions -- that identity is what run_placebo's own
+    # self-check exercises -- so one code path serves both arms and the real
+    # arm cannot drift from the placebo it is compared against.
+    cached = run_placebo.load_placebo_predictions(
+        fm_tag=args.fm_tag, baseline_tag=args.baseline_tag,
+        datasets=IN_CORPUS_DATASETS + [REPLICATION_DATASET],
+        arch=args.arch, recipe=args.recipe, epochs=args.epochs,
+        batch_size=args.batch_size)
     fm_scores = run_probes.scores_from_predictions(cached, "fm")
     baselines = run_probes.scores_from_predictions(cached, "baseline")
 
@@ -197,27 +299,40 @@ def main() -> None:
             "baseline": nullify_non_finite(baselines),
         },
         "positive_counts": _positive_counts(sph_dp.y, sph_dp.groups),
-        "comparator": {"arch": "small", "recipe": "original",
-                       "epochs": 30, "batch_size": 32},
+        "comparator": {"arch": args.arch, "recipe": args.recipe,
+                       "epochs": args.epochs, "batch_size": args.batch_size},
+        "arm": "placebo" if is_placebo else "real",
+        "fm_tag": args.fm_tag,
+        "baseline_tag": args.baseline_tag,
     }
 
     ci = result["ci"]
-    print(f"{GAP_MODEL}: POST-HOC replication gap (in-corpus minus sph) = "
+    print(f"{GAP_MODEL}: POST-HOC replication "
+          f"{'PLACEBO ' if is_placebo else ''}gap (in-corpus minus sph) = "
           f"{result['replication_gap']:+.4f} "
           f"[95% CI {ci['lo']:+.4f}, {ci['hi']:+.4f}] "
-          f"(b={ci['b']}, valid={ci['valid_replicates']})")
+          f"(b={ci['b']}, valid={ci['valid_replicates']}"
+          f"{', covers zero' if ci['covers_zero'] else ''}) "
+          f"[{args.arch}/{args.recipe}/bs{args.batch_size}]")
 
     # --- E3/E4 parity on sph (both models) ---------------------------------
+    # Real arm only. Identity and the control battery are properties of the
+    # PRETRAINED embeddings; recomputing them under a random-init fm tag would
+    # emit rows labelled as if they described the real encoder.
     models = sorted(MODELS)
-    if not args.skip_identity:
-        payload["identity"] = nullify_non_finite(_identity_rows(models))
-    if not args.skip_controls:
-        payload["controls"] = nullify_non_finite(_control_rows(models))
+    if is_placebo:
+        logger.info("placebo arm: skipping E3/E4 parity rows, which describe "
+                    "the pretrained embeddings and would be mislabelled here")
+    else:
+        if not args.skip_identity:
+            payload["identity"] = nullify_non_finite(_identity_rows(models))
+        if not args.skip_controls:
+            payload["controls"] = nullify_non_finite(_control_rows(models))
 
     out = results_root() / OUT_SUBDIR
     out.mkdir(parents=True, exist_ok=True)
-    write_json(out / "replication.json", payload)
-    print(f"wrote {out / 'replication.json'}")
+    write_json(out / args.out, payload)
+    print(f"wrote {out / args.out}")
 
 
 if __name__ == "__main__":

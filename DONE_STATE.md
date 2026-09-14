@@ -615,8 +615,24 @@ preprints. The ML4H four-page version stays at tag `ml4h-2026-findings`.
 
 ## Reconciliation candidates
 
-**OPEN 2026-09-13 — E7 as currently implemented would violate two of this project's own
-rules, and it is the only thing between here and gate G2.** `scripts/run_sph_replication.py`
+**RESOLVED 2026-09-13 — E7's two defects are fixed and the arm is running (job 1905932).**
+The comparator is now selectable and BOTH are run, because the freeze was against *selecting*
+one after seeing the data and there is no selection if nothing is discarded — the same
+treatment the primary estimand already gets. Every arm has a matched placebo, computed through
+`run_placebo.load_placebo_predictions`, which with equal tags is exactly the real arm, so the
+two cannot drift. `--out` is refused for a non-default comparator or for the placebo, so no
+arm can overwrite another's artifact. `tests/test_arm_pairing.py` now knows this driver
+produces an arm, and matches on the **estimand** rather than on the comparator alone: its
+first version accepted the primary estimand's placebo as a control for the SPH gap, which is
+the wrong control and read as a pass. Original finding, preserved because the reasoning is the
+expensive part:
+
+> E7 as implemented hardcoded `{"arch": "small", "recipe": "original", "batch_size": 32}` —
+> the comparator the paper retracted its headline from, which E9 shows carries 96% of the
+> spurious effect — and had no random-init estimand arm at all, only E4-parity controls. It
+> was invisible to the pairing guard, which scanned only `run_probes.py` and `run_placebo.py`.
+
+**OPEN — the original statement of the above, for reference.** `scripts/run_sph_replication.py`
 exists, SPH is staged, and both models' `sph` embeddings (pretrained and random-init) are
 already extracted `[observed]`. But the driver as written:
 

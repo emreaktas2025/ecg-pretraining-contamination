@@ -85,10 +85,54 @@ def _scripts() -> list[str]:
     return sorted(p.name for p in SLURM.glob("*.sh"))
 
 
+# run_sph_replication.py is a THIRD driver that produces a real arm, and this
+# file did not know it existed. It computes the post-hoc SPH replication gap,
+# and until 2026-09-13 it had no placebo path at all -- so a guard whose whole
+# subject is "no arm without its control" was blind to an entire arm. It is
+# treated here exactly like run_probes.py: a real arm when its two tags agree,
+# a placebo when they differ.
+SPH_DRIVER = "scripts/run_sph_replication.py"
+
+
+def _is_sph_placebo(line: str) -> bool:
+    f = _flags(line)
+    return f.get("--fm-tag", "ecg_fm") != f.get("--baseline-tag", "ecg_fm")
+
+
+def _estimand(line: str) -> str:
+    """Which estimand an invocation computes.
+
+    NOT just the comparator. The SPH driver's gap is a mean over six in-corpus
+    datasets minus sph; the primary gap is a mean over six minus CODE-15%.
+    They share a comparator and a model and are different quantities, so a
+    placebo for one is not a control for the other.
+
+    The first version of this rule matched on comparator and model alone and
+    duly reported the unpaired SPH arm as covered, because placebo_diag.sh runs
+    a default-comparator ecg_fm placebo for the PRIMARY estimand. A guard that
+    accepts the wrong control is worse than one that accepts none, because it
+    reads as a pass.
+    """
+    return "sph" if SPH_DRIVER in line else "primary"
+
+
 def _calls(kind: str) -> list[tuple[str, str]]:
-    """(script, line) for every invocation of run_<kind>.py in the corpus."""
-    return [(s, ln) for s in _scripts() for ln in _invocations(s)
-            if f"scripts/run_{kind}.py" in ln]
+    """(script, line) for every invocation that produces an arm of this kind.
+
+    ``probes`` is run_probes.py plus the SPH driver run with matching tags;
+    ``placebo`` is run_placebo.py plus the SPH driver run with a random-init
+    fm tag.
+    """
+    out = [(s, ln) for s in _scripts() for ln in _invocations(s)
+           if f"scripts/run_{kind}.py" in ln]
+    for s in _scripts():
+        for ln in _invocations(s):
+            if SPH_DRIVER not in ln:
+                continue
+            placebo = _is_sph_placebo(ln)
+            if (kind == "placebo") == placebo:
+                out.append((s, ln))
+    return out
 
 
 def _probe_models(line: str) -> set[str]:
@@ -107,6 +151,10 @@ def _probe_models(line: str) -> set[str]:
     E9 arms have no control, and this project's own rule is that such an arm
     may not be read.
     """
+    if SPH_DRIVER in line:
+        # The SPH driver's gap arm is ecg_fm only -- hubert_ecg's row is
+        # UNSTATED and partition_side refuses it, exactly as in E2.
+        return {"ecg_fm"}
     toks = line.split()
     named = {toks[i + 1] for i, t in enumerate(toks)
              if t == "--only-model" and i + 1 < len(toks)}
@@ -118,26 +166,35 @@ def test_the_scan_finds_the_scripts_it_claims_to_check():
     in the corpus, so a rename moves the test rather than disabling it."""
     scripts = _scripts()
     for required in ("e6_st_mem.sh", "baseline2.sh", "rerun_strong.sh",
-                     "label_budget_sweep.sh", "run_experiments.sh"):
+                     "label_budget_sweep.sh", "run_experiments.sh",
+                     "run_sph_replication.sh"):
         assert required in scripts, f"{required} is gone from scripts/slurm/"
     assert len(_calls("probes")) >= 5
     assert len(_calls("placebo")) >= 5
 
 
 def test_every_real_arm_has_a_placebo_at_the_same_comparator():
-    placebos = [(s, ln, _config(ln), _flags(ln).get("--model", "ecg_fm"))
+    def _placebo_model(line: str) -> str:
+        if SPH_DRIVER in line:
+            return _flags(line).get("--baseline-tag", "ecg_fm")
+        return _flags(line).get("--model", "ecg_fm")
+
+    placebos = [(s, ln, _config(ln), _placebo_model(ln), _estimand(ln))
                 for s, ln in _calls("placebo")]
 
     for script, line in _calls("probes"):
         want = _config(line)
         models = _probe_models(line)
-        covered = {m for s, _, cfg, m in placebos if cfg == want}
+        est = _estimand(line)
+        covered = {m for s, _, cfg, m, e in placebos
+                   if cfg == want and e == est}
         uncovered = sorted(models - covered)
         assert not uncovered, (
             f"{script} runs a real arm at "
-            f"{dict(zip(COMPARATOR_KEYS, want))} for {sorted(models)}, and "
-            f"{uncovered} have no run_placebo.py invocation at those settings "
-            f"anywhere in scripts/slurm/. A real arm without its own "
+            f"{dict(zip(COMPARATOR_KEYS, want))} for {sorted(models)} on the "
+            f"{est!r} estimand, and {uncovered} have no matching placebo at "
+            f"those settings anywhere in scripts/slurm/. A real arm without "
+            f"its own "
             f"random-init control is the error the placebo exists to name, in "
             f"both directions: under one comparator ECG-FM reports "
             f"Delta=+0.0737 with a CI excluding zero and an encoder that has "
@@ -160,7 +217,8 @@ def test_a_placebo_never_mixes_one_models_control_into_anothers_arm():
     """
     for script, line in _calls("placebo"):
         f = _flags(line)
-        model = f.get("--model", "ecg_fm")
+        model = (f.get("--baseline-tag", "ecg_fm") if SPH_DRIVER in line
+                 else f.get("--model", "ecg_fm"))
         baseline = f.get("--baseline-tag", "ecg_fm")
         fm = f.get("--fm-tag", "ecg_fm_randinit")
         assert baseline == model, (
