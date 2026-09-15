@@ -153,6 +153,10 @@ def main() -> None:
     ap.add_argument("--out", default="determinism_diag.json")
     args = ap.parse_args()
 
+    # The GPU model goes in the artifact's environment block because cuDNN
+    # selects kernels per DEVICE as well as per shape. Two arms compared
+    # across different hardware do not isolate the flag, and the first attempt
+    # at this comparison did exactly that.
     if args.deterministic:
         # benchmark=False as well: the autotuner picks kernels by timing, so
         # leaving it on would let run-to-run timing noise choose a different

@@ -105,8 +105,17 @@ fi
 # spread, not from the explanation. This decides a sentence in the paper, not
 # a number.
 #
-# ECGCONTAM_DETERMINISM_ARM=forced runs only this one, for re-running it
-# without paying for the baseline arm again.
+# RUN BOTH ARMS IN ONE JOB unless you have a reason not to. The first attempt
+# ran them as separate submissions and landed on different hardware -- the
+# baseline on an H100 80GB HBM3, the forced arm on an H100 NVL. cuDNN picks
+# kernels per device as well as per shape, so "chapman became reproducible"
+# was confounded with "chapman moved to a different GPU", and attributing it
+# to the flag would have been the same error this experiment exists to
+# correct. One job, one node, one GPU: the only thing that differs between
+# the arms is the flag.
+#
+# ECGCONTAM_DETERMINISM_ARM=forced or =baseline runs a single arm, which is
+# for re-running one of them on hardware already known.
 if [ "${ECGCONTAM_DETERMINISM_ARM:-both}" != "baseline" ]; then
     echo "=========== FORCED-DETERMINISTIC ARM ==========="
     uv run python scripts/diagnose_determinism.py \
