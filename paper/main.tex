@@ -681,10 +681,22 @@ same seeds and the same data (torch 2.2.2 / CUDA 12.1, cuDNN determinism not
 requested), Chapman returns macro-AUROC $0.965889$, $0.959279$ and $0.963701$
 while PTB-XL returns the same number three times to every digit. Chapman's
 predictions differ in all $61{,}500$ finite entries, mean absolute difference
-$1.84$; PTB-XL's differ in none. This is cuDNN selecting a nondeterministic
-convolution kernel for some tensor shapes and not others, and it is
-shape-dependent rather than global --- which is why a single dataset can be
-irreproducible while another is exact.
+$1.84$; PTB-XL's differ in none.
+
+\textbf{We do not know the cause, and an earlier version of this paper said we
+did.} It asserted that cuDNN selects a nondeterministic convolution kernel for
+some tensor shapes and not others, and that this is why one dataset is exact
+while another is not. % retracted-ok: the withdrawn mechanism is stated here on purpose so the correction is legible
+That is a plausible candidate --- the comparator sets
+\texttt{torch.manual\_seed} and neither \texttt{cudnn.deterministic} nor
+\texttt{use\_deterministic\_algorithms}, so a backward kernel accumulating with
+atomics is available to it, and the per-shape heuristic would explain the
+dataset-specific signature. But our diagnostic never varied that setting. It
+established \emph{that} the comparator is bit-irreproducible on one dataset and
+exact on another, which is what the tolerance below needs; it established
+nothing about \emph{why}, and the candidate explanation was ours rather than
+the measurement's. The tolerance does not depend on which explanation is
+right.
 
 The estimand averages advantages over six in-corpus datasets, so a spread of $s$
 in one dataset's comparator moves $\Delta$ by $s/6$. Chapman's $0.00661$ gives

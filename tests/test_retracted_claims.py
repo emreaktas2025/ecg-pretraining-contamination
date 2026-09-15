@@ -298,6 +298,31 @@ RETRACTIONS = (
         retracted_in="the commit adding this entry",
         allowed_in={"tests/test_retracted_claims.py": "this guard"},
     ),
+    Retraction(
+        pattern=r"[Tt]his is cuDNN selecting|"
+                r"is cuDNN selecting a nondeterministic",
+        what=("the comparator's run-to-run nondeterminism IS cuDNN selecting "
+              "a nondeterministic convolution kernel per tensor shape"),
+        why=(
+            "diagnose_determinism.py established THAT the comparator is "
+            "bit-irreproducible on chapman and exact on ptbxl. It never "
+            "varied cudnn.deterministic or use_deterministic_algorithms, so "
+            "it tested nothing about the cause. The dataset-specific "
+            "signature is consistent with the cuDNN hypothesis and does not "
+            "discriminate it from any other source of nondeterminism. That "
+            "script's own docstring called it a hypothesis and said the "
+            "project does not report hypotheses as findings; the paper "
+            "reported it as one. The +/-0.0011 tolerance is derived from the "
+            "measured spread and does not depend on the explanation, so "
+            "nothing numeric changed -- only the claim."
+        ),
+        retracted_in="the commit adding this entry",
+        allowed_in={
+            "scripts/diagnose_determinism.py":
+                "the docstring states the hypothesis and says it is one",
+            "tests/test_retracted_claims.py": "this guard",
+        },
+    ),
 )
 
 

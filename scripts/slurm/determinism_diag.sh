@@ -76,10 +76,45 @@ nvidia-smi --query-gpu=name --format=csv,noheader || true
 # different amounts -- the same chapman fits that disagreed in every prediction
 # produced macro-AUROCs 0.0017 apart. So this pass scores each fit as well, and
 # three passes give a spread rather than a difference of two points.
-uv run python scripts/diagnose_determinism.py \
-    --model ecg_fm \
-    --datasets chapman ptbxl \
-    --passes 3 \
-    --out determinism_diag.json
+if [ "${ECGCONTAM_DETERMINISM_ARM:-both}" != "forced" ]; then
+    echo "=========== BASELINE ARM (cuDNN determinism NOT requested) ==========="
+    uv run python scripts/diagnose_determinism.py \
+        --model ecg_fm \
+        --datasets chapman ptbxl \
+        --passes 3 \
+        --out determinism_diag.json
+fi
+
+# THE DISCRIMINATING ARM, added after the paper was caught asserting a cause
+# this diagnostic never tested. The run above establishes THAT chapman is
+# bit-irreproducible and ptbxl is exact. It says nothing about why, and the
+# dataset-specific signature is consistent with the cuDNN kernel-selection
+# hypothesis without discriminating it from anything else.
+#
+# This arm is identical except that cuDNN determinism is forced. Read it as:
+#
+#   chapman becomes bit-identical  -> the cause IS cuDNN kernel selection,
+#                                     and the paper may say so.
+#   chapman stays irreproducible   -> it is not, our candidate is dead, and
+#                                     the cause is still unknown. A
+#                                     use_deterministic_algorithms warning in
+#                                     the log names the op, which is the next
+#                                     thread to pull.
+#
+# Either way the +/-0.0011 tolerance is untouched: it comes from the measured
+# spread, not from the explanation. This decides a sentence in the paper, not
+# a number.
+#
+# ECGCONTAM_DETERMINISM_ARM=forced runs only this one, for re-running it
+# without paying for the baseline arm again.
+if [ "${ECGCONTAM_DETERMINISM_ARM:-both}" != "baseline" ]; then
+    echo "=========== FORCED-DETERMINISTIC ARM ==========="
+    uv run python scripts/diagnose_determinism.py \
+        --model ecg_fm \
+        --datasets chapman ptbxl \
+        --passes 3 \
+        --deterministic \
+        --out determinism_diag_forced.json
+fi
 
 echo "=========== DONE ==========="

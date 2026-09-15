@@ -77,9 +77,9 @@
 \newlabel{sec:repro}{{4.6}{9}{How much of this reproduces}{subsection.4.6}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.7}Comparator headroom}{9}{subsection.4.7}\protected@file@percent }
 \newlabel{sec:ceiling}{{4.7}{9}{Comparator headroom}{subsection.4.7}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.8}The estimand under restricted label budgets}{9}{subsection.4.8}\protected@file@percent }
-\newlabel{sec:budget}{{4.8}{9}{The estimand under restricted label budgets}{subsection.4.8}{}}
-\@writefile{toc}{\contentsline {paragraph}{Not an artifact of the ceiling.}{9}{section*.14}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.8}The estimand under restricted label budgets}{10}{subsection.4.8}\protected@file@percent }
+\newlabel{sec:budget}{{4.8}{10}{The estimand under restricted label budgets}{subsection.4.8}{}}
+\@writefile{toc}{\contentsline {paragraph}{Not an artifact of the ceiling.}{10}{section*.14}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces The estimand at equal per-dataset label budgets, pretrained (filled) against its matched random-init placebo (open), with patient-level bootstrap 95\% intervals. Both arms of the advantage receive the same budget at every point, and budgets are nested at a fixed seed, so a change between points is not a change of population. The full-label result is drawn detached from the curve: at full labels each dataset uses all of its own patients, which is the maximally \emph  {unequal} budget, so it is a reference and not a fourth point.}}{10}{figure.3}\protected@file@percent }
 \newlabel{fig:budget}{{3}{10}{The estimand at equal per-dataset label budgets, pretrained (filled) against its matched random-init placebo (open), with patient-level bootstrap 95\% intervals. Both arms of the advantage receive the same budget at every point, and budgets are nested at a fixed seed, so a change between points is not a change of population. The full-label result is drawn detached from the curve: at full labels each dataset uses all of its own patients, which is the maximally \emph {unequal} budget, so it is a reference and not a fourth point}{figure.3}{}}
 \@writefile{toc}{\contentsline {paragraph}{Why an absolute count and not a fraction.}{10}{section*.15}\protected@file@percent }
@@ -88,10 +88,10 @@
 \@writefile{toc}{\contentsline {paragraph}{Leave-one-dataset-out.}{11}{section*.17}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.9}The pooled sources are not disjoint at record level}{11}{subsection.4.9}\protected@file@percent }
 \newlabel{sec:neardup}{{4.9}{11}{The pooled sources are not disjoint at record level}{subsection.4.9}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.10}Dataset identity versus diagnosis}{11}{subsection.4.10}\protected@file@percent }
-\newlabel{sec:identity}{{4.10}{11}{Dataset identity versus diagnosis}{subsection.4.10}{}}
 \@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Dataset identity versus clinical label, same standardisation $\rightarrow $ PCA-50 $\rightarrow $ logistic-regression pipeline for both arms, one panel per model. The panels are kept separate because each model's AUROCs live in its own embedding space; pooling them would make each box a mixture of two spaces while the axis still claimed ``the same embeddings''. Diagnosis decodes better than provenance in both, reversing the EEG result this protocol was ported from.}}{12}{figure.4}\protected@file@percent }
 \newlabel{fig:identity}{{4}{12}{Dataset identity versus clinical label, same standardisation $\rightarrow $ PCA-50 $\rightarrow $ logistic-regression pipeline for both arms, one panel per model. The panels are kept separate because each model's AUROCs live in its own embedding space; pooling them would make each box a mixture of two spaces while the axis still claimed ``the same embeddings''. Diagnosis decodes better than provenance in both, reversing the EEG result this protocol was ported from}{figure.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.10}Dataset identity versus diagnosis}{12}{subsection.4.10}\protected@file@percent }
+\newlabel{sec:identity}{{4.10}{12}{Dataset identity versus diagnosis}{subsection.4.10}{}}
 \@writefile{toc}{\contentsline {section}{\numberline {5}Limitations}{12}{section.5}\protected@file@percent }
 \newlabel{sec:limitations}{{5}{12}{Limitations}{section.5}{}}
 \@writefile{toc}{\contentsline {paragraph}{A one- and a two-dataset held-out arm, so the estimand still cannot speak about held-out data in general.}{12}{section*.18}\protected@file@percent }
@@ -101,19 +101,19 @@
 \@writefile{toc}{\contentsline {paragraph}{The comparator was weak in a dataset-specific way, and the estimand inherited it.}{14}{section*.20}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{The advantage estimand covers one model; the identity and control arms cover both.}{14}{section*.21}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{One encoder's pretraining barely clears its own random-init control.}{14}{section*.22}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Six classes, not each benchmark's native label set.}{14}{section*.23}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{The held-out corpus is clean by our map but shares a collection network with a dataset in the unstated row.}{14}{section*.24}\protected@file@percent }
 \citation{foundaf}
 \citation{realitycheck}
 \citation{ptbxl}
 \bibstyle{tmlr}
 \bibdata{refs}
 \bibcite{realitycheck}{{1}{2026}{{Al-Masud et~al.}}{{Al-Masud, Lopez~Alcaraz, and Strodthoff}}}
-\bibcite{holistic}{{2}{2026}{{Filice et~al.}}{{Filice, De~Rose, Bartucci, Calimeri, and Perri}}}
+\@writefile{toc}{\contentsline {paragraph}{Six classes, not each benchmark's native label set.}{15}{section*.23}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{The held-out corpus is clean by our map but shares a collection network with a dataset in the unstated row.}{15}{section*.24}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Linear probes understate foundation models in absolute terms.}{15}{section*.25}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{What would fix this.}{15}{section*.26}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Data handling, and why the drop set is a property of the encoder.}{15}{section*.27}\protected@file@percent }
 \newlabel{bodyend}{{5}{15}{Data handling, and why the drop set is a property of the encoder}{section*.27}{}}
+\bibcite{holistic}{{2}{2026}{{Filice et~al.}}{{Filice, De~Rose, Bartucci, Calimeri, and Perri}}}
 \bibcite{mimicivecg}{{3}{2023}{{Gow et~al.}}{{Gow, Pollard, Nathanson, Johnson, Moody, Fernandes, Greenbaum, Waks, Eslami, Carbonati, Chaudhari, Herbst, Moukheiber, Berkowitz, Mark, and Horng}}}
 \bibcite{ecgfounder}{{4}{2024}{{Li et~al.}}{{Li, Aguirre, Moura, Liu, Zhong, Sun, Clifford, Westover, and Hong}}}
 \bibcite{sph}{{5}{2022}{{Liu et~al.}}{{Liu, Chen, Chen, Zhang, Li, Bian, Shu, and Wang}}}
@@ -139,7 +139,6 @@
 \newlabel{app:map}{{A}{17}{The contamination map in full}{appendix.A}{}}
 \@writefile{toc}{\contentsline {paragraph}{No model here failed to disclose its corpus.}{17}{section*.29}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{The overlap is structural, not accidental.}{17}{section*.30}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{``Held out'' is a property of a pair, not of a dataset.}{17}{section*.31}\protected@file@percent }
 \citation{ecgfounder}
 \citation{openecg}
 \citation{realitycheck}
@@ -154,12 +153,13 @@
 \citation{openecg}
 \citation{realitycheck}
 \citation{openecg}
-\citation{ecgfm}
-\citation{eegstress}
-\citation{holistic}
+\@writefile{toc}{\contentsline {paragraph}{``Held out'' is a property of a pair, not of a dataset.}{18}{section*.31}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{A private corpus is not the same as a clean one.}{18}{section*.32}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {B}The benchmarking literature in full}{18}{appendix.B}\protected@file@percent }
 \newlabel{app:related}{{B}{18}{The benchmarking literature in full}{appendix.B}{}}
 \@writefile{toc}{\contentsline {paragraph}{These papers are not unaware of the problem, and two of them say so in print.}{18}{section*.33}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{What is missing is not awareness but partition.}{18}{section*.34}\protected@file@percent }
+\citation{ecgfm}
+\citation{eegstress}
+\citation{holistic}
 \gdef \@abspage@last{19}

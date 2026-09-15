@@ -35,6 +35,17 @@ with atomics. Which kernel it picks is chosen per shape by a heuristic, so
 signature rather than a contradiction -- but it is a hypothesis, and the
 project does not report hypotheses as findings.
 
+AND THE PAPER REPORTED IT AS ONE ANYWAY. The sentence above was written
+before the first run of this script and was careful. The paper then said
+"this IS cuDNN selecting a nondeterministic convolution kernel for some
+tensor shapes and not others", on the strength of a dataset-specific
+signature that is consistent with the hypothesis and does not test it. The
+claim has been withdrawn there, and ``--deterministic`` below now exists so
+that the question can be settled rather than restated: force the flag, refit,
+and see whether chapman becomes bit-reproducible. It is the cheapest
+discriminating experiment available and it should have been in the first
+version of this script.
+
 WHAT THIS SCRIPT DOES. Runs ``compute_baseline_predictions`` TWICE in one
 process, on the same data, with the same seeds, and reports whether the two
 passes are bit-identical. It runs on chapman, which disagreed, and on a
@@ -124,8 +135,34 @@ def main() -> None:
                          "a spread, and a spread of two points is a range with "
                          "one degree of freedom. Three is the cheapest number "
                          "that is not that.")
+    # THE DISCRIMINATING TEST, which the original version of this script did
+    # not have. Running the same comparison with cuDNN forced deterministic
+    # answers the question the docstring above explicitly leaves open: if
+    # chapman becomes bit-reproducible under this flag and stays
+    # irreproducible without it, the cause IS cuDNN kernel selection. If it
+    # stays irreproducible, the cause is something else and the candidate we
+    # favoured is dead. Either way the tolerance is unaffected -- it is
+    # derived from the measured spread, not from the explanation.
+    #
+    # Until this was run, the paper asserted the cuDNN mechanism as fact on
+    # the strength of the dataset-specific signature alone. It has been
+    # corrected to say we did not test it.
+    ap.add_argument("--deterministic", action="store_true",
+                    help="force torch.use_deterministic_algorithms and "
+                         "cudnn.deterministic before refitting")
     ap.add_argument("--out", default="determinism_diag.json")
     args = ap.parse_args()
+
+    if args.deterministic:
+        # benchmark=False as well: the autotuner picks kernels by timing, so
+        # leaving it on would let run-to-run timing noise choose a different
+        # algorithm and reintroduce exactly what this flag exists to exclude.
+        torch.backends.cudnn.deterministic = True
+        torch.backends.cudnn.benchmark = False
+        torch.use_deterministic_algorithms(True, warn_only=True)
+        logger.info("forced deterministic algorithms (warn_only): an op with "
+                    "no deterministic implementation warns rather than "
+                    "raising, and the warning is the finding")
 
     if len(args.datasets) < 2:
         ap.error("pass at least two datasets: one that disagreed and one that "
@@ -139,7 +176,10 @@ def main() -> None:
                    if torch.cuda.is_available() else None),
            "cudnn_enabled": bool(torch.backends.cudnn.enabled),
            "cudnn_deterministic": bool(torch.backends.cudnn.deterministic),
-           "cudnn_benchmark": bool(torch.backends.cudnn.benchmark)}
+           "cudnn_benchmark": bool(torch.backends.cudnn.benchmark),
+           "forced_deterministic": bool(args.deterministic),
+           "deterministic_algorithms": bool(
+               torch.are_deterministic_algorithms_enabled())}
     logger.info("environment: %s", json.dumps(env))
 
     report = {}
@@ -171,6 +211,7 @@ def main() -> None:
         # baseline moves the estimand by spread/6. Stated here rather than
         # left for a reader to derive from two artifacts that happen to differ.
         report[ds]["implied_estimand_spread"] = spread / 6.0
+        report[ds]["forced_deterministic"] = bool(args.deterministic)
         logger.info("%s: %s", ds, json.dumps(report[ds]))
 
     reproducible = {ds: r["bit_identical"] for ds, r in report.items()}
