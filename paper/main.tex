@@ -106,7 +106,12 @@ held-out arm gives a second null, $-0.0062$ \ci{-0.0213}{+0.0089} --- while
 \emph{its} placebo returns $+0.0389$ \ci{+0.0185}{+0.0595}, excluding zero. One
 placebo explains away a large effect and the other manufactures one; both say
 the same thing. We report the pre-registered nulls, and argue that the placebo,
-not the estimand, is the load-bearing part of such a measurement. Separately, an
+not the estimand, is the load-bearing part of such a measurement. Because
+$\Delta - \Delta_{\text{placebo}}$ is comparator-free by construction, we can
+also state what it is: $+0.0022$ on the pre-registered held-out corpus, and
+$+0.0376$ on a post-hoc second one whose absence from the pretraining corpus we
+verify at record scope --- a difference a distribution-shift control does not
+account for. We report that too, and do not claim it. Separately, an
 exhaustive record-level search finds $423$ bit-identical record pairs shared
 between nominally distinct sources inside one of these benchmarks, and none
 involving the held-out corpus.
@@ -473,7 +478,12 @@ $0.0376001897$ --- identical to sixteen significant figures, with identical
 per-dataset probe differences. The small variation in the four values above is
 not comparator sensitivity either: the advantage is averaged over the classes
 scorable by \emph{both} arms, so a comparator that scores a different class set
-shifts which classes the mean runs over.
+shifts which classes the mean runs over. That explanation is itself checkable,
+and we checked it: on the SPH arms of Section~\ref{sec:sph}, where the scorable
+class set does not move between the two comparators, the per-dataset corrected
+advantages agree to $1.4 \times 10^{-17}$; on the primary arms, where it does
+move, they differ by up to $0.0094$ on a single dataset while the difference of
+their means stays within $0.0012$.
 
 The consequence is the point, and it is stronger for being derived rather than
 observed. $\Delta$ --- the quantity a benchmark actually reports --- is a
@@ -483,7 +493,6 @@ construction. A contamination measurement should report the second, and no
 reader has to agree with us about which comparator is sound.
 
 \subsection{A second model, and a placebo that manufactures an effect on its own}
-\label{sec:sph}
 \label{sec:stmem}
 
 Everything above is one model whose held-out arm is one dataset. A patient-level
@@ -562,6 +571,106 @@ that as a finding. It is a difference of two differences over five datasets with
 three in one arm, and the direction that would matter for this paper's question
 is the other one; we report it because reporting only the direction that is
 convenient is the practice this paper is about.
+
+\subsection{A second held-out corpus, and the one quantity here that is not null}
+\label{sec:sph}
+
+Section~\ref{sec:stmem} widened the held-out arm by adding a model. This section
+widens it by adding a corpus, and it is the only place in this paper where the
+comparator-free quantity is large.
+
+\textbf{Post-hoc, stated plainly.} SPH \citep{sph} --- the Shandong Provincial
+Hospital 12-lead database, $25{,}770$ records from $24{,}666$ patients acquired
+2019--2020 --- was selected on 30 August 2026, \emph{after} the pre-registered primary estimand had been observed. It is
+absent from the pinned dataset lists of every primary script and enters through
+one replication driver. It is not part of the primary estimand and nothing below
+revises one.
+
+\textbf{It is also the best-verified held-out cell in the study.} Every other
+\textsc{neither} cell in Table~\ref{tab:map} is verified at dataset-name scope:
+the corpus description does not name the dataset. SPH is verified at
+\emph{record} scope. ECG-FM's own pretraining split manifests, shipped with the
+released checkpoint we load, enumerate all $86{,}029$ Challenge records and all
+$787{,}677$ MIMIC-IV-ECG records behind it, and contain no SPH record. Overlap
+is additionally impossible in time: SPH was acquired after the Challenge sources
+were frozen. If contamination is to be detected anywhere by an absence claim, it
+should be detectable here.
+
+The replication swaps the held-out corpus and changes nothing else: the same
+six in-corpus datasets, the same six classes (SPH's AHA diagnostic statements
+map onto them), the same probe, the same patient-grouped evaluation and the same
+$b = 2{,}000$ patient-level bootstrap, with SPH in place of CODE-15\%.
+CODE-15\% enters neither arm --- pooling two held-out corpora, one of them
+chosen after the fact, would be a different estimand than either. Both
+comparators are run, each with its matched random-init placebo, and both are
+reported; a post-hoc arm whose comparator may be chosen after the data is seen
+is an arm that can be tuned until it says something, and there is no selection
+if nothing is discarded:
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{llrr}
+\toprule
+comparator & arm & $\Delta$ & 95\% CI \\
+\midrule
+\texttt{SmallResNet1d}, original, 32 & real    & $+0.0692$ & $[+0.0626,\ +0.0763]$ \\
+\texttt{SmallResNet1d}, original, 32 & placebo & $+0.0316$ & $[+0.0228,\ +0.0404]$ \\
+\texttt{xresnet1d101}, strong, 128   & real    & $+0.0032$ & $[-0.0027,\ +0.0094]$ \\
+\texttt{xresnet1d101}, strong, 128   & placebo & $-0.0344$ & $[-0.0429,\ -0.0256]$ \\
+\bottomrule
+\end{tabular}
+\caption{ECG-FM with SPH as the held-out corpus. The real arm swings from
+$+0.0692$ to $+0.0032$ with the comparator, exactly as in
+Section~\ref{sec:decomp}; the placebo swings with it, and the difference does
+not move.}
+\label{tab:sph}
+\end{table}
+
+$\Delta - \Delta_{\text{placebo}}$ is $+0.0376$ at both comparators --- the
+agreement that led us to the identity in Section~\ref{sec:decomp}. On CODE-15\%
+the same quantity is $+0.0022$. The reproducibility tolerance of
+Section~\ref{sec:repro} is $\pm 0.0011$, so $+0.0376$ is some thirty-four times
+noise and seventeen times what the pre-registered held-out corpus gives.
+\textbf{Taken at face value this points toward contamination, against this
+paper's own headline.}
+
+It is not carried by one dataset. Per dataset, the comparator-free advantage of
+the pretrained encoder over its random-init twin is $+0.0519$ on SPH and
+$+0.0669$ to $+0.1217$ on the six in-corpus sets --- SPH is the smallest of
+seven. Dropping the two largest in-corpus values in turn leaves $+0.0311$ and
+$+0.0326$; dropping both leaves $+0.0233$.
+
+\textbf{Distributional distance does not explain it.} This is the control that
+would ordinarily dispose of such a result, and Section~\ref{sec:limitations}
+raises it against our own CODE-15\% number. Running the matched-shift analysis
+on SPH, on the comparator-free arm, the rank correlation between pairwise
+dataset-identity AUROC and absolute difference in advantage is $-0.20$ over
+twenty-one pairs --- separability \emph{anti}-predicts. The most separable pair
+in the table, PTB-XL/SPH at $0.9998$, differs by $0.0213$; Ningbo/PTB-XL at
+$0.9996$ differs by $0.0026$, the least of all twenty-one; and Chapman/Ningbo,
+the least separable pair in the study at $0.5627$, sits mid-table at $0.0199$
+rather than at the bottom, where a distance account would put it.
+
+\textbf{And SPH behaves differently from CODE-15\% under the same analysis.} On
+CODE-15\%, cross-arm pairs are \emph{less} different than the within-arm pairs
+matched to them ($0.0180$ against $0.0348$) and none reaches the top six of
+twenty-one. On SPH they are more different ($0.0299$ against $0.0238$) and they
+hold the top two ranks --- and those two, CPSC-Extra/SPH and Georgia/SPH, sit at
+identity $0.8762$ and $0.9710$, which are not the distant end of the axis.
+
+\textbf{What we do not claim.} This is one corpus, chosen after the fact, on one
+model, and it is a ranking of seven numbers in which SPH happens to come last.
+No $p$-value is attached, here or anywhere outside the primary estimand; the
+pairs are not independent, each dataset appearing in six of them. A
+record-scope absence claim is what makes a positive reading interesting, but the
+mechanism could as easily be that ECG-FM's pretraining distribution simply does
+not extend to a Chinese tertiary-hospital population in a way the random-init
+control cannot mimic --- which is a statement about transfer, not contamination.
+We report it because the alternative is to publish only the arms that came out
+null, and that is the practice this paper exists to criticise. Settling it needs
+a second post-hoc corpus with a record-scope absence claim and a pre-registered
+prediction; we have not run one.
 
 \subsection{How much of this reproduces}
 \label{sec:repro}
@@ -825,8 +934,15 @@ can be trivially separable on an amplitude convention while being clinically
 alike, and the converse. The pairs are not independent --- each dataset appears
 in six of them --- so no test is run and no $p$-value is reported, consistent
 with the pre-registration's rule that every comparison other than the primary
-estimand is descriptive. And it rests on one held-out corpus and one similarity
-measure. It is a stronger claim than the median comparison it replaces, and
+estimand is descriptive. And it rests on one similarity measure. It no longer
+rests on one held-out corpus: Section~\ref{sec:sph} runs the same control on
+SPH, where the rank correlation is again negative and the most separable pair in
+the table again carries a middling difference --- but where, unlike here, the
+cross-arm pairs differ \emph{more} than the within-arm pairs matched to them and
+hold the top two ranks. The control therefore does not merely reproduce; it
+separates the two held-out corpora, which is the behaviour one would want from
+it and is also the reason we do not treat the SPH number as noise.
+It is a stronger claim than the median comparison it replaces, and
 still a weaker one than a causal separation of contamination from shift, which
 this design cannot deliver. \citet{eegstress} make the same concession about their own
 identity result, noting that site, device, montage, preprocessing, population

@@ -1,4 +1,4 @@
-\begin{thebibliography}{14}
+\begin{thebibliography}{15}
 \providecommand{\natexlab}[1]{#1}
 \providecommand{\url}[1]{\texttt{#1}}
 \expandafter\ifx\csname urlstyle\endcsname\relax
@@ -41,6 +41,21 @@ Jun Li, Aaron Aguirre, Junior Moura, Che Liu, Lanhai Zhong, Chenxi Sun, Gari
   recordings with external evaluation across multiple domains, 2024.
 \newblock Pre-trained on the Harvard-Emory ECG Database (10,771,552
   recordings).
+
+\bibitem[Liu et~al.(2022)Liu, Chen, Chen, Zhang, Li, Bian, Shu, and Wang]{sph}
+Hui Liu, Dan Chen, Da~Chen, Xiyu Zhang, Huijie Li, Lipan Bian, Minglei Shu, and
+  Yinglong Wang.
+\newblock A large-scale multi-label 12-lead electrocardiogram database with
+  standardized diagnostic statements.
+\newblock \emph{Scientific Data}, 9\penalty0 (1):\penalty0 272, 2022.
+\newblock \doi{10.1038/s41597-022-01403-5}.
+\newblock URL \url{https://doi.org/10.1038/s41597-022-01403-5}.
+\newblock SPH, Shandong Provincial Hospital. 25,770 records from 24,666
+  patients, acquired 2019-08 to 2020-08 -- after the PhysioNet/CinC Challenge
+  2021 sources were frozen, which is one of the two independent grounds on
+  which we record it as verifiably absent from ECG-FM's pretraining corpus. AHA
+  diagnostic codes; we map 82, 106, 104, 22, 50 and 21 onto the six CODE-15\%
+  classes and leave 105 (incomplete RBBB) unmapped.
 
 \bibitem[McKeen et~al.(2025)McKeen, Masood, Toma, Rubin, and Wang]{ecgfm}
 Kaden McKeen, Sameer Masood, Augustin Toma, Barry Rubin, and Bo~Wang.

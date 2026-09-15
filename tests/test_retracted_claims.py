@@ -583,3 +583,85 @@ def test_st_mem_placebo_excludes_zero_at_every_comparator():
         f"spread is now {max(diffs) - min(diffs):.4f} over {diffs}")
     for stated, actual in zip((-0.0448, -0.0466, -0.0451), diffs):
         assert abs(stated - actual) < 5e-5
+
+
+def test_the_papers_sph_numbers_match_the_artifacts():
+    """Section: a second held-out corpus.
+
+    Every number the SPH section states, against the four artifacts it states
+    them from. The section is the only place in the paper reporting a
+    comparator-free quantity that is not near zero, so it is the one most
+    likely to be quietly wrong and the one a reviewer will check first.
+
+    The abstract quotes the same two numbers and is checked here too, because
+    an abstract that drifted from its own section would be the exact failure
+    this file exists for.
+    """
+    import json
+    files = {
+        "reference real": "results/sph/replication.json",
+        "reference placebo": "results/sph/replication_placebo.json",
+        "strong real": "results/sph/replication_xresnet1d101.json",
+        "strong placebo": "results/sph/replication_placebo_xresnet1d101.json",
+    }
+    if not all((REPO / f).exists() for f in files.values()):
+        pytest.skip("SPH replication artifacts not present")
+
+    gaps, stated = {}, {
+        "reference real": (+0.0692, +0.0626, +0.0763, False),
+        "reference placebo": (+0.0316, +0.0228, +0.0404, False),
+        "strong real": (+0.0032, -0.0027, +0.0094, True),
+        "strong placebo": (-0.0344, -0.0429, -0.0256, False),
+    }
+    for name, rel in files.items():
+        node = json.loads((REPO / rel).read_text())["replication"]
+        assert node["posthoc"] is True, (
+            f"{rel} no longer declares itself post-hoc; the section's first "
+            f"claim about it is that it is")
+        assert set(node["posthoc_held_out"]) == {"sph"}
+        point, lo, hi, covers = stated[name]
+        ci = node["ci"]
+        assert abs(ci["point"] - point) < 5e-5, f"{name}: {ci['point']:+.6f}"
+        assert abs(ci["lo"] - lo) < 5e-5 and abs(ci["hi"] - hi) < 5e-5
+        assert ci["covers_zero"] is covers, (
+            f"{name}: the paper's table says covers_zero={covers}")
+        gaps[name] = node["replication_gap"]
+
+    # +0.0376 at BOTH comparators is the section's headline and the numerical
+    # evidence for the identity derived in the decomposition section.
+    ref = gaps["reference real"] - gaps["reference placebo"]
+    strong = gaps["strong real"] - gaps["strong placebo"]
+    assert abs(ref - strong) < 1e-12, (
+        f"the comparator no longer cancels: {ref!r} vs {strong!r}. The paper "
+        f"derives that it must, so a failure here is a bug in the pipeline, "
+        f"not a new empirical result.")
+    assert abs(ref - 0.0376) < 5e-5, f"stated +0.0376, artifact {ref:+.6f}"
+
+    # ... against +0.0022 on the pre-registered held-out corpus, which is the
+    # comparison both the section and the abstract turn on.
+    probes = json.loads((REPO / "results/e2/probes.json").read_text())
+    placebo = json.loads((REPO / "results/e4/placebo.json").read_text())
+    code15 = (probes["models"]["ecg_fm"]["gap"] - placebo["placebo"]["gap"])
+    assert abs(code15 - 0.0022) < 5e-5, f"stated +0.0022, artifact {code15:+.6f}"
+    assert ref > 15 * code15, (
+        "the paper says SPH is some seventeen times CODE-15%; if that ratio "
+        "collapsed the section would be making a claim it cannot support")
+
+    # Per-dataset: SPH lowest of seven, and the two leave-one-out values.
+    real = json.loads((REPO / files["reference real"]).read_text())["replication"]
+    plac = json.loads((REPO / files["reference placebo"]).read_text())["replication"]
+    corrected = {}
+    for arm in ("in_corpus", "posthoc_held_out"):
+        for ds in real[arm]:
+            corrected[ds] = real[arm][ds] - plac[arm][ds]
+    assert min(corrected, key=corrected.get) == "sph"
+    assert abs(corrected["sph"] - 0.0519) < 5e-4
+    in_corpus = {k: v for k, v in corrected.items() if k != "sph"}
+    largest = sorted(in_corpus, key=in_corpus.get, reverse=True)[:2]
+    for drop, want in zip(largest, (0.0311, 0.0326)):
+        rest = [v for k, v in in_corpus.items() if k != drop]
+        assert abs(sum(rest) / len(rest) - corrected["sph"] - want) < 5e-4, (
+            f"leave-one-out dropping {drop}")
+
+    text = (REPO / "paper" / "main.tex").read_text()
+    assert "+0.0376" in text and "+0.0022" in text

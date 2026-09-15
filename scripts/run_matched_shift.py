@@ -29,6 +29,31 @@ comparator produced: THAT is the number a distance explanation would have to
 account for. Running the analysis only on the comparator that reports no
 effect would be choosing the arm where nothing can be learnt.
 
+THE CORRECTED ARM, AND WHY IT IS THE ONE THAT MATTERS. An advantage is
+``probe - comparator``, so the four arms above all inherit whichever comparator
+produced them. The quantity the paper actually claims is the placebo-corrected
+one, and per dataset that is
+
+    adv_real[ds] - adv_placebo[ds] = probe_fm[ds] - probe_randinit[ds]
+
+with the comparator cancelling exactly, because a real arm and its placebo are
+built against the same comparator by construction. ``--corrected`` forms that
+difference and analyses it as an arm in its own right. Running the distance
+test only on comparator-bearing advantages, when the claim under test is
+comparator-free, would answer a question nobody asked.
+
+Two corrected arms built from different comparators are not bit-identical in
+general: ``like_for_like_advantage`` averages over the classes scorable by BOTH
+of its arms, so the comparator still chooses which classes the mean runs over
+even after it cancels from each class. That residual is reported, not asserted
+away -- it is the honest size of the effect I once mistook for comparator
+robustness.
+
+SPH. The post-hoc replication corpus (E7) is analysed the same way. Its pairwise
+identity rows live inside ``results/sph/replication.json`` rather than in
+``results/e3/identity.json`` -- E3 predates SPH being extractable -- so
+``--extra-identity`` merges them in. Nothing here needs new compute.
+
 WHAT THIS IS NOT. It is descriptive. Twenty-one pairs is not a sample to test
 hypotheses in, the pairs are not independent (each dataset appears in six of
 them), and no p-value is reported -- the pre-registration says every comparison
@@ -54,16 +79,48 @@ from ecgcontam.serialize import write_json  # noqa: E402
 logger = logging.getLogger("matched_shift")
 
 
-def identity_distances(path: pathlib.Path, model: str) -> dict[frozenset, float]:
-    rows = json.loads(path.read_text())
-    out = {}
-    for r in rows:
-        if r.get("model") != model or "pair" not in r:
-            continue
-        a, b = r["pair"].split("|")
-        out[frozenset((a, b))] = float(r["identity_auroc"])
+def _identity_rows(path: pathlib.Path) -> list[dict]:
+    """The pairwise identity rows in an artifact, wherever it keeps them.
+
+    ``results/e3/identity.json`` is a bare list. A SPH replication artifact
+    carries the same rows, written by the same code, under an ``identity`` key
+    -- E3 ran before SPH was extractable, so the sph pairs exist only there.
+    """
+    d = json.loads(path.read_text())
+    if isinstance(d, list):
+        return d
+    if isinstance(d, dict) and isinstance(d.get("identity"), list):
+        return d["identity"]
+    raise KeyError(f"{path} carries no identity rows")
+
+
+def identity_distances(paths, model: str) -> dict[frozenset, float]:
+    """Merged pairwise identity AUROC for one model, keyed by unordered pair.
+
+    Merging rather than concatenating, because the same pair appearing twice
+    with two different values would mean two different PCA fits are being
+    treated as one distance scale. That is refused rather than resolved: there
+    is no correct way to pick between them here.
+    """
+    if isinstance(paths, (str, pathlib.Path)):
+        paths = [paths]
+    out: dict[frozenset, float] = {}
+    origin: dict[frozenset, pathlib.Path] = {}
+    for path in paths:
+        for r in _identity_rows(pathlib.Path(path)):
+            if r.get("model") != model or "pair" not in r:
+                continue
+            a, b = r["pair"].split("|")
+            key = frozenset((a, b))
+            value = float(r["identity_auroc"])
+            if key in out and abs(out[key] - value) > 1e-12:
+                raise ValueError(
+                    f"pair {r['pair']} has identity {out[key]!r} in "
+                    f"{origin[key]} and {value!r} in {path}. Two different "
+                    "fits cannot share one distance axis; refusing to merge.")
+            out[key], origin[key] = value, pathlib.Path(path)
     if not out:
-        raise KeyError(f"no pairwise identity rows for model {model!r} in {path}")
+        raise KeyError(f"no pairwise identity rows for model {model!r} in {list(paths)}")
     return out
 
 
@@ -81,11 +138,21 @@ def advantages(path: pathlib.Path, model: str) -> dict[str, float]:
         node = d["models"][model]
     elif "placebo" in d:
         node = d["placebo"]
+    elif "replication" in d:
+        node = d["replication"]
     else:
-        raise KeyError(f"{path} is neither a probes nor a placebo artifact")
+        raise KeyError(
+            f"{path} is not a probes, placebo or SPH replication artifact")
     adv, side = {}, {}
-    for arm in ("in_corpus", "held_out"):
-        for ds, value in node[arm].items():
+    # A replication artifact names its held-out arm "posthoc_held_out" -- the
+    # name records that SPH was chosen after the primary result was observed,
+    # and it is deliberately not spelled the same as the pre-registered arm.
+    # It is still one side of the estimand, and corpora.py is still the
+    # authority on which side, so it is checked identically below.
+    for arm, key in (("in_corpus", "in_corpus"),
+                     ("held_out", "held_out"),
+                     ("held_out", "posthoc_held_out")):
+        for ds, value in node.get(key, {}).items():
             adv[ds] = float(value)
             side[ds] = arm
     for ds, arm in side.items():
@@ -96,6 +163,50 @@ def advantages(path: pathlib.Path, model: str) -> dict[str, float]:
                 f"puts it in {expected}. The artifact was written under a "
                 f"different partition; refusing to reinterpret it.")
     return adv
+
+
+def comparator_spec(path: pathlib.Path) -> dict:
+    """The comparator an arm was scored against, however the artifact spells it.
+
+    Probes and replication artifacts carry a top-level ``comparator``; a
+    placebo carries the same four fields inside ``placebo.provenance``,
+    alongside the ``baseline_tag`` naming the directory whose comparator
+    predictions it reused. Both are normalised here so two arms can be checked
+    for having shared one.
+    """
+    d = json.loads(path.read_text())
+    src = d.get("comparator") or (d.get("placebo") or {}).get("provenance")
+    if not src:
+        raise KeyError(f"{path} records no comparator; cannot pair it safely")
+    spec = {k: src[k] for k in ("arch", "recipe", "epochs", "batch_size")}
+    if "baseline_tag" in src:
+        spec["baseline_tag"] = src["baseline_tag"]
+    return spec
+
+
+def corrected_arm(real: pathlib.Path, placebo: pathlib.Path,
+                  model: str) -> dict[str, float]:
+    """Per-dataset ``adv_real - adv_placebo``, which is comparator-free.
+
+    The subtraction is only comparator-free if the two arms were scored
+    against the SAME comparator, so that is checked rather than assumed. The
+    ``baseline_tag`` field is exempt from the check: a placebo's tag names the
+    directory it READ the comparator predictions from, which is its partner's
+    tag, not its own.
+    """
+    a, b = comparator_spec(real), comparator_spec(placebo)
+    shared = ("arch", "recipe", "epochs", "batch_size")
+    if any(a[k] != b[k] for k in shared):
+        raise ValueError(
+            f"{real} was scored against {[a[k] for k in shared]} and "
+            f"{placebo} against {[b[k] for k in shared]}. Differencing them "
+            "does not cancel the comparator; it subtracts two of them.")
+    ra, rb = advantages(real, model), advantages(placebo, model)
+    if set(ra) != set(rb):
+        raise ValueError(
+            f"{real} scores {sorted(ra)} and {placebo} scores {sorted(rb)}; "
+            "a corrected arm needs both sides on every dataset.")
+    return {ds: ra[ds] - rb[ds] for ds in ra}
 
 
 def analyse(model: str, dist: dict[frozenset, float],
@@ -184,19 +295,70 @@ def main() -> None:
                              "e2/probes_xresnet1d101.json",
                              "e4/placebo.json",
                              "e4/placebo_xresnet1d101.json"])
+    # SPH's pairwise identity rows live inside the replication artifact, not
+    # in e3/identity.json, because E3 ran before SPH could be extracted.
+    ap.add_argument("--extra-identity", nargs="*", default=[],
+                    help="further artifacts carrying pairwise identity rows; "
+                         "merged into the distance table")
+    # REAL:PLACEBO. The difference is the placebo-corrected, comparator-free
+    # per-dataset quantity -- the one the paper's claim is actually about.
+    ap.add_argument("--corrected", nargs="*", default=[], metavar="REAL:PLACEBO",
+                    help="pair of arms to difference into a corrected arm")
     ap.add_argument("--out", default="matched_shift.json")
     args = ap.parse_args()
 
     root = results_root()
-    dist = identity_distances(root / args.identity, args.model)
+    sources = [root / args.identity]
+    sources += [root / rel for rel in args.extra_identity if (root / rel).exists()]
+    missing = [rel for rel in args.extra_identity if not (root / rel).exists()]
+    for rel in missing:
+        logger.info("extra identity %s: missing, skipped", rel)
+    dist = identity_distances(sources, args.model)
+    logger.info("distance table: %d pairs over %d datasets from %d source(s)",
+                len(dist), len({d for pair in dist for d in pair}), len(sources))
 
-    report = {}
+    arms: dict[str, dict[str, float]] = {}
     for rel in args.arms:
         path = root / rel
         if not path.exists():
             logger.info("%s: missing, skipped", rel)
             continue
-        report[rel] = analyse(args.model, dist, advantages(path, args.model))
+        arms[rel] = advantages(path, args.model)
+
+    corrected: dict[str, dict[str, float]] = {}
+    for spec in args.corrected:
+        real_rel, _, placebo_rel = spec.partition(":")
+        if not placebo_rel:
+            raise SystemExit(f"--corrected wants REAL:PLACEBO, got {spec!r}")
+        real, placebo = root / real_rel, root / placebo_rel
+        if not (real.exists() and placebo.exists()):
+            logger.info("corrected %s: missing an arm, skipped", spec)
+            continue
+        name = f"corrected({real_rel} - {placebo_rel})"
+        corrected[name] = arms[name] = corrected_arm(real, placebo, args.model)
+
+    # THE RESIDUAL. Two corrected arms differ only through which classes
+    # like_for_like_advantage could average over, since the comparator itself
+    # cancels. Reported, never asserted: it is small, and I have already once
+    # mistaken small-and-stable for comparator independence.
+    residual = None
+    if len(corrected) > 1:
+        names = list(corrected)
+        base = corrected[names[0]]
+        residual = {}
+        for other in names[1:]:
+            shared = sorted(set(base) & set(corrected[other]))
+            residual[f"{names[0]} vs {other}"] = {
+                "max_abs_per_dataset": max(
+                    abs(base[ds] - corrected[other][ds]) for ds in shared),
+                "datasets": len(shared)}
+        for k, v in residual.items():
+            logger.info("corrected-arm residual, %s: max |per-dataset| = %.6f",
+                        k, v["max_abs_per_dataset"])
+
+    report = {}
+    for rel, adv in arms.items():
+        report[rel] = analyse(args.model, dist, adv)
         r = report[rel]
         logger.info("\n=== %s ===", rel)
         logger.info("  Spearman(distance, |advantage difference|) over %d pairs: %+.3f",
@@ -226,6 +388,8 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     write_json(out / args.out, {"model": args.model,
                                 "identity_source": args.identity,
+                                "extra_identity_sources": args.extra_identity,
+                                "corrected_arm_residual": residual,
                                 "arms": report})
     print(f"\nwrote {out / args.out}")
 

@@ -1,0 +1,1011 @@
+{
+  "model": "ecg_fm",
+  "identity_source": "e3/identity.json",
+  "extra_identity_sources": [
+    "sph/replication.json"
+  ],
+  "corrected_arm_residual": {
+    "corrected(sph/replication.json - sph/replication_placebo.json) vs corrected(sph/replication_xresnet1d101.json - sph/replication_placebo_xresnet1d101.json)": {
+      "max_abs_per_dataset": 1.3877787807814457e-17,
+      "datasets": 7
+    }
+  },
+  "arms": {
+    "sph/replication.json": {
+      "n_pairs": 21,
+      "spearman_distance_vs_advantage_diff": -0.40259740259740256,
+      "cross_arm": {
+        "n": 6,
+        "median_abs_advantage_diff": 0.016808580891903152,
+        "max_abs_advantage_diff": 0.3672366121282733,
+        "median_identity_auroc": 0.9743891058535434
+      },
+      "within_arm_all": {
+        "n": 15,
+        "median_abs_advantage_diff": 0.04880252634955817,
+        "max_abs_advantage_diff": 0.3854031261444157,
+        "median_identity_auroc": 0.9361496825376115
+      },
+      "within_arm_matched": {
+        "n": 13,
+        "median_abs_advantage_diff": 0.035243293679911455,
+        "max_abs_advantage_diff": 0.3854031261444157,
+        "median_identity_auroc": 0.9432985422248282
+      },
+      "matched_distance_range": [
+        0.8501693908750517,
+        0.9997566782183923
+      ],
+      "largest_advantage_difference": {
+        "pair": "cpsc|ningbo",
+        "identity_auroc": 0.906377500762686,
+        "abs_advantage_diff": 0.3854031261444157,
+        "cross_arm": false
+      },
+      "most_distant_pair": {
+        "pair": "ptbxl|sph",
+        "identity_auroc": 0.9997566782183923,
+        "abs_advantage_diff": 0.0017614036495081087,
+        "cross_arm": true
+      },
+      "pairs": [
+        {
+          "pair": "cpsc|ningbo",
+          "identity_auroc": 0.906377500762686,
+          "abs_advantage_diff": 0.3854031261444157,
+          "cross_arm": false
+        },
+        {
+          "pair": "ningbo|ptbxl",
+          "identity_auroc": 0.9995998173999656,
+          "abs_advantage_diff": 0.3689980157777814,
+          "cross_arm": false
+        },
+        {
+          "pair": "ningbo|sph",
+          "identity_auroc": 0.9777956345459834,
+          "abs_advantage_diff": 0.3672366121282733,
+          "cross_arm": true
+        },
+        {
+          "pair": "chapman|ningbo",
+          "identity_auroc": 0.5626810382928298,
+          "abs_advantage_diff": 0.3653451970302561,
+          "cross_arm": false
+        },
+        {
+          "pair": "georgia|ningbo",
+          "identity_auroc": 0.9361496825376115,
+          "abs_advantage_diff": 0.3517859643606094,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc_extra|ningbo",
+          "identity_auroc": 0.9348071298759693,
+          "abs_advantage_diff": 0.3165426706806979,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|cpsc_extra",
+          "identity_auroc": 0.7855449027997268,
+          "abs_advantage_diff": 0.06886045546371776,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc_extra|ptbxl",
+          "identity_auroc": 0.9986245739066643,
+          "abs_advantage_diff": 0.052455345097083494,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc_extra|sph",
+          "identity_auroc": 0.8762084417378846,
+          "abs_advantage_diff": 0.050693941447575386,
+          "cross_arm": true
+        },
+        {
+          "pair": "chapman|cpsc_extra",
+          "identity_auroc": 0.9432985422248282,
+          "abs_advantage_diff": 0.04880252634955817,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc_extra|georgia",
+          "identity_auroc": 0.8900615845876296,
+          "abs_advantage_diff": 0.035243293679911455,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|georgia",
+          "identity_auroc": 0.907983628558436,
+          "abs_advantage_diff": 0.033617161783806304,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|cpsc",
+          "identity_auroc": 0.9195437901230901,
+          "abs_advantage_diff": 0.020057929114159583,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|sph",
+          "identity_auroc": 0.8501693908750517,
+          "abs_advantage_diff": 0.01816651401614237,
+          "cross_arm": true
+        },
+        {
+          "pair": "georgia|ptbxl",
+          "identity_auroc": 0.9987497019997374,
+          "abs_advantage_diff": 0.017212051417172042,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|ptbxl",
+          "identity_auroc": 0.9988652855387434,
+          "abs_advantage_diff": 0.01640511036663426,
+          "cross_arm": false
+        },
+        {
+          "pair": "georgia|sph",
+          "identity_auroc": 0.9709825771611036,
+          "abs_advantage_diff": 0.015450647767663934,
+          "cross_arm": true
+        },
+        {
+          "pair": "chapman|georgia",
+          "identity_auroc": 0.9439063807826389,
+          "abs_advantage_diff": 0.013559232669646721,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|ptbxl",
+          "identity_auroc": 0.9995877548216111,
+          "abs_advantage_diff": 0.0036528187475253215,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|sph",
+          "identity_auroc": 0.9796621300217571,
+          "abs_advantage_diff": 0.0018914150980172129,
+          "cross_arm": true
+        },
+        {
+          "pair": "ptbxl|sph",
+          "identity_auroc": 0.9997566782183923,
+          "abs_advantage_diff": 0.0017614036495081087,
+          "cross_arm": true
+        }
+      ]
+    },
+    "sph/replication_placebo.json": {
+      "n_pairs": 21,
+      "spearman_distance_vs_advantage_diff": -0.16103896103896104,
+      "cross_arm": {
+        "n": 6,
+        "median_abs_advantage_diff": 0.03493789285967546,
+        "max_abs_advantage_diff": 0.34860103550262855,
+        "median_identity_auroc": 0.9743891058535434
+      },
+      "within_arm_all": {
+        "n": 15,
+        "median_abs_advantage_diff": 0.017528987015233984,
+        "max_abs_advantage_diff": 0.3954421727891666,
+        "median_identity_auroc": 0.9361496825376115
+      },
+      "within_arm_matched": {
+        "n": 13,
+        "median_abs_advantage_diff": 0.017528987015233984,
+        "max_abs_advantage_diff": 0.3954421727891666,
+        "median_identity_auroc": 0.9432985422248282
+      },
+      "matched_distance_range": [
+        0.8501693908750517,
+        0.9997566782183923
+      ],
+      "largest_advantage_difference": {
+        "pair": "georgia|ningbo",
+        "identity_auroc": 0.9361496825376115,
+        "abs_advantage_diff": 0.3954421727891666,
+        "cross_arm": false
+      },
+      "most_distant_pair": {
+        "pair": "ptbxl|sph",
+        "identity_auroc": 0.9997566782183923,
+        "abs_advantage_diff": 0.02303293998200819,
+        "cross_arm": true
+      },
+      "pairs": [
+        {
+          "pair": "georgia|ningbo",
+          "identity_auroc": 0.9361496825376115,
+          "abs_advantage_diff": 0.3954421727891666,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|ningbo",
+          "identity_auroc": 0.5626810382928298,
+          "abs_advantage_diff": 0.38523763497568725,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|ningbo",
+          "identity_auroc": 0.906377500762686,
+          "abs_advantage_diff": 0.38184022174892074,
+          "cross_arm": false
+        },
+        {
+          "pair": "ningbo|ptbxl",
+          "identity_auroc": 0.9995998173999656,
+          "abs_advantage_diff": 0.3716339754846367,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc_extra|ningbo",
+          "identity_auroc": 0.9348071298759693,
+          "abs_advantage_diff": 0.36770864796045327,
+          "cross_arm": false
+        },
+        {
+          "pair": "ningbo|sph",
+          "identity_auroc": 0.9777956345459834,
+          "abs_advantage_diff": 0.34860103550262855,
+          "cross_arm": true
+        },
+        {
+          "pair": "georgia|sph",
+          "identity_auroc": 0.9709825771611036,
+          "abs_advantage_diff": 0.046841137286538076,
+          "cross_arm": true
+        },
+        {
+          "pair": "chapman|sph",
+          "identity_auroc": 0.9796621300217571,
+          "abs_advantage_diff": 0.036636599473058695,
+          "cross_arm": true
+        },
+        {
+          "pair": "cpsc|sph",
+          "identity_auroc": 0.8501693908750517,
+          "abs_advantage_diff": 0.03323918624629223,
+          "cross_arm": true
+        },
+        {
+          "pair": "cpsc_extra|georgia",
+          "identity_auroc": 0.8900615845876296,
+          "abs_advantage_diff": 0.027733524828713364,
+          "cross_arm": false
+        },
+        {
+          "pair": "georgia|ptbxl",
+          "identity_auroc": 0.9987497019997374,
+          "abs_advantage_diff": 0.02380819730452989,
+          "cross_arm": false
+        },
+        {
+          "pair": "ptbxl|sph",
+          "identity_auroc": 0.9997566782183923,
+          "abs_advantage_diff": 0.02303293998200819,
+          "cross_arm": true
+        },
+        {
+          "pair": "cpsc_extra|sph",
+          "identity_auroc": 0.8762084417378846,
+          "abs_advantage_diff": 0.019107612457824715,
+          "cross_arm": true
+        },
+        {
+          "pair": "chapman|cpsc_extra",
+          "identity_auroc": 0.9432985422248282,
+          "abs_advantage_diff": 0.017528987015233984,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|cpsc_extra",
+          "identity_auroc": 0.7855449027997268,
+          "abs_advantage_diff": 0.014131573788467515,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|ptbxl",
+          "identity_auroc": 0.9995877548216111,
+          "abs_advantage_diff": 0.01360365949105051,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|georgia",
+          "identity_auroc": 0.907983628558436,
+          "abs_advantage_diff": 0.01360195104024585,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|ptbxl",
+          "identity_auroc": 0.9988652855387434,
+          "abs_advantage_diff": 0.010206246264284041,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|georgia",
+          "identity_auroc": 0.9439063807826389,
+          "abs_advantage_diff": 0.01020453781347938,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc_extra|ptbxl",
+          "identity_auroc": 0.9986245739066643,
+          "abs_advantage_diff": 0.003925327524183474,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|cpsc",
+          "identity_auroc": 0.9195437901230901,
+          "abs_advantage_diff": 0.0033974132267664686,
+          "cross_arm": false
+        }
+      ]
+    },
+    "sph/replication_xresnet1d101.json": {
+      "n_pairs": 21,
+      "spearman_distance_vs_advantage_diff": -0.46623376623376617,
+      "cross_arm": {
+        "n": 6,
+        "median_abs_advantage_diff": 0.004410890076570176,
+        "max_abs_advantage_diff": 0.03516539672892212,
+        "median_identity_auroc": 0.9743891058535434
+      },
+      "within_arm_all": {
+        "n": 15,
+        "median_abs_advantage_diff": 0.007459471029964743,
+        "max_abs_advantage_diff": 0.04332814921321582,
+        "median_identity_auroc": 0.9361496825376115
+      },
+      "within_arm_matched": {
+        "n": 13,
+        "median_abs_advantage_diff": 0.007459471029964743,
+        "max_abs_advantage_diff": 0.041340407075929245,
+        "median_identity_auroc": 0.9432985422248282
+      },
+      "matched_distance_range": [
+        0.8501693908750517,
+        0.9997566782183923
+      ],
+      "largest_advantage_difference": {
+        "pair": "cpsc|cpsc_extra",
+        "identity_auroc": 0.7855449027997268,
+        "abs_advantage_diff": 0.04332814921321582,
+        "cross_arm": false
+      },
+      "most_distant_pair": {
+        "pair": "ptbxl|sph",
+        "identity_auroc": 0.9997566782183923,
+        "abs_advantage_diff": 0.002646769806133227,
+        "cross_arm": true
+      },
+      "pairs": [
+        {
+          "pair": "cpsc|cpsc_extra",
+          "identity_auroc": 0.7855449027997268,
+          "abs_advantage_diff": 0.04332814921321582,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|cpsc_extra",
+          "identity_auroc": 0.9432985422248282,
+          "abs_advantage_diff": 0.041340407075929245,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc_extra|ptbxl",
+          "identity_auroc": 0.9986245739066643,
+          "abs_advantage_diff": 0.03781216653505535,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc_extra|ningbo",
+          "identity_auroc": 0.9348071298759693,
+          "abs_advantage_diff": 0.03586867818325108,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc_extra|sph",
+          "identity_auroc": 0.8762084417378846,
+          "abs_advantage_diff": 0.03516539672892212,
+          "cross_arm": true
+        },
+        {
+          "pair": "cpsc_extra|georgia",
+          "identity_auroc": 0.8900615845876296,
+          "abs_advantage_diff": 0.033230003286039256,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|georgia",
+          "identity_auroc": 0.907983628558436,
+          "abs_advantage_diff": 0.01009814592717657,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|sph",
+          "identity_auroc": 0.8501693908750517,
+          "abs_advantage_diff": 0.008162752484293703,
+          "cross_arm": true
+        },
+        {
+          "pair": "chapman|georgia",
+          "identity_auroc": 0.9439063807826389,
+          "abs_advantage_diff": 0.008110403789889994,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|ningbo",
+          "identity_auroc": 0.906377500762686,
+          "abs_advantage_diff": 0.007459471029964743,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|sph",
+          "identity_auroc": 0.9796621300217571,
+          "abs_advantage_diff": 0.006175010347007126,
+          "cross_arm": true
+        },
+        {
+          "pair": "cpsc|ptbxl",
+          "identity_auroc": 0.9988652855387434,
+          "abs_advantage_diff": 0.005515982678160475,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|ningbo",
+          "identity_auroc": 0.5626810382928298,
+          "abs_advantage_diff": 0.005471728892678167,
+          "cross_arm": false
+        },
+        {
+          "pair": "georgia|ptbxl",
+          "identity_auroc": 0.9987497019997374,
+          "abs_advantage_diff": 0.004582163249016094,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|ptbxl",
+          "identity_auroc": 0.9995877548216111,
+          "abs_advantage_diff": 0.003528240540873899,
+          "cross_arm": false
+        },
+        {
+          "pair": "ptbxl|sph",
+          "identity_auroc": 0.9997566782183923,
+          "abs_advantage_diff": 0.002646769806133227,
+          "cross_arm": true
+        },
+        {
+          "pair": "georgia|ningbo",
+          "identity_auroc": 0.9361496825376115,
+          "abs_advantage_diff": 0.002638674897211827,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|cpsc",
+          "identity_auroc": 0.9195437901230901,
+          "abs_advantage_diff": 0.001987742137286576,
+          "cross_arm": false
+        },
+        {
+          "pair": "ningbo|ptbxl",
+          "identity_auroc": 0.9995998173999656,
+          "abs_advantage_diff": 0.0019434883518042677,
+          "cross_arm": false
+        },
+        {
+          "pair": "georgia|sph",
+          "identity_auroc": 0.9709825771611036,
+          "abs_advantage_diff": 0.0019353934428828674,
+          "cross_arm": true
+        },
+        {
+          "pair": "ningbo|sph",
+          "identity_auroc": 0.9777956345459834,
+          "abs_advantage_diff": 0.0007032814543289596,
+          "cross_arm": true
+        }
+      ]
+    },
+    "sph/replication_placebo_xresnet1d101.json": {
+      "n_pairs": 21,
+      "spearman_distance_vs_advantage_diff": -0.14545454545454545,
+      "cross_arm": {
+        "n": 6,
+        "median_abs_advantage_diff": 0.02927723165755565,
+        "max_abs_advantage_diff": 0.06035639161131916,
+        "median_identity_auroc": 0.9743891058535434
+      },
+      "within_arm_all": {
+        "n": 15,
+        "median_abs_advantage_diff": 0.015653366693236123,
+        "max_abs_advantage_diff": 0.041017533531345435,
+        "median_identity_auroc": 0.9361496825376115
+      },
+      "within_arm_matched": {
+        "n": 13,
+        "median_abs_advantage_diff": 0.015653366693236123,
+        "max_abs_advantage_diff": 0.041017533531345435,
+        "median_identity_auroc": 0.9432985422248282
+      },
+      "matched_distance_range": [
+        0.8501693908750517,
+        0.9997566782183923
+      ],
+      "largest_advantage_difference": {
+        "pair": "georgia|sph",
+        "identity_auroc": 0.9709825771611036,
+        "abs_advantage_diff": 0.06035639161131916,
+        "cross_arm": true
+      },
+      "most_distant_pair": {
+        "pair": "ptbxl|sph",
+        "identity_auroc": 0.9997566782183923,
+        "abs_advantage_diff": 0.023918306138633313,
+        "cross_arm": true
+      },
+      "pairs": [
+        {
+          "pair": "georgia|sph",
+          "identity_auroc": 0.9709825771611036,
+          "abs_advantage_diff": 0.06035639161131916,
+          "cross_arm": true
+        },
+        {
+          "pair": "chapman|sph",
+          "identity_auroc": 0.9796621300217571,
+          "abs_advantage_diff": 0.044703024918083034,
+          "cross_arm": true
+        },
+        {
+          "pair": "georgia|ningbo",
+          "identity_auroc": 0.9361496825376115,
+          "abs_advantage_diff": 0.041017533531345435,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|georgia",
+          "identity_auroc": 0.907983628558436,
+          "abs_advantage_diff": 0.03712096689687559,
+          "cross_arm": false
+        },
+        {
+          "pair": "georgia|ptbxl",
+          "identity_auroc": 0.9987497019997374,
+          "abs_advantage_diff": 0.036438085472685844,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc_extra|sph",
+          "identity_auroc": 0.8762084417378846,
+          "abs_advantage_diff": 0.034636157176477986,
+          "cross_arm": true
+        },
+        {
+          "pair": "cpsc_extra|georgia",
+          "identity_auroc": 0.8900615845876296,
+          "abs_advantage_diff": 0.02572023443484117,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|ningbo",
+          "identity_auroc": 0.5626810382928298,
+          "abs_advantage_diff": 0.02536416683810931,
+          "cross_arm": false
+        },
+        {
+          "pair": "ptbxl|sph",
+          "identity_auroc": 0.9997566782183923,
+          "abs_advantage_diff": 0.023918306138633313,
+          "cross_arm": true
+        },
+        {
+          "pair": "cpsc|sph",
+          "identity_auroc": 0.8501693908750517,
+          "abs_advantage_diff": 0.023235424714443564,
+          "cross_arm": true
+        },
+        {
+          "pair": "chapman|cpsc",
+          "identity_auroc": 0.9195437901230901,
+          "abs_advantage_diff": 0.02146760020363947,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|ptbxl",
+          "identity_auroc": 0.9995877548216111,
+          "abs_advantage_diff": 0.02078471877944972,
+          "cross_arm": false
+        },
+        {
+          "pair": "ningbo|sph",
+          "identity_auroc": 0.9777956345459834,
+          "abs_advantage_diff": 0.019338858079973723,
+          "cross_arm": true
+        },
+        {
+          "pair": "chapman|georgia",
+          "identity_auroc": 0.9439063807826389,
+          "abs_advantage_diff": 0.015653366693236123,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc_extra|ningbo",
+          "identity_auroc": 0.9348071298759693,
+          "abs_advantage_diff": 0.015297299096504263,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|cpsc_extra",
+          "identity_auroc": 0.7855449027997268,
+          "abs_advantage_diff": 0.011400732462034421,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc_extra|ptbxl",
+          "identity_auroc": 0.9986245739066643,
+          "abs_advantage_diff": 0.010717851037844672,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|cpsc_extra",
+          "identity_auroc": 0.9432985422248282,
+          "abs_advantage_diff": 0.010066867741605048,
+          "cross_arm": false
+        },
+        {
+          "pair": "ningbo|ptbxl",
+          "identity_auroc": 0.9995998173999656,
+          "abs_advantage_diff": 0.004579448058659591,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|ningbo",
+          "identity_auroc": 0.906377500762686,
+          "abs_advantage_diff": 0.003896566634469842,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|ptbxl",
+          "identity_auroc": 0.9988652855387434,
+          "abs_advantage_diff": 0.0006828814241897491,
+          "cross_arm": false
+        }
+      ]
+    },
+    "corrected(sph/replication.json - sph/replication_placebo.json)": {
+      "n_pairs": 21,
+      "spearman_distance_vs_advantage_diff": -0.2025974025974026,
+      "cross_arm": {
+        "n": 6,
+        "median_abs_advantage_diff": 0.029899775451788,
+        "max_abs_advantage_diff": 0.0698015539054001,
+        "median_identity_auroc": 0.9743891058535434
+      },
+      "within_arm_all": {
+        "n": 15,
+        "median_abs_advantage_diff": 0.023763770483126098,
+        "max_abs_advantage_diff": 0.05472888167525025,
+        "median_identity_auroc": 0.9361496825376115
+      },
+      "within_arm_matched": {
+        "n": 13,
+        "median_abs_advantage_diff": 0.023763770483126098,
+        "max_abs_advantage_diff": 0.05116597727975533,
+        "median_identity_auroc": 0.9432985422248282
+      },
+      "matched_distance_range": [
+        0.8501693908750517,
+        0.9997566782183923
+      ],
+      "largest_advantage_difference": {
+        "pair": "cpsc_extra|sph",
+        "identity_auroc": 0.8762084417378846,
+        "abs_advantage_diff": 0.0698015539054001,
+        "cross_arm": true
+      },
+      "most_distant_pair": {
+        "pair": "ptbxl|sph",
+        "identity_auroc": 0.9997566782183923,
+        "abs_advantage_diff": 0.021271536332500084,
+        "cross_arm": true
+      },
+      "pairs": [
+        {
+          "pair": "cpsc_extra|sph",
+          "identity_auroc": 0.8762084417378846,
+          "abs_advantage_diff": 0.0698015539054001,
+          "cross_arm": true
+        },
+        {
+          "pair": "georgia|sph",
+          "identity_auroc": 0.9709825771611036,
+          "abs_advantage_diff": 0.06229178505420201,
+          "cross_arm": true
+        },
+        {
+          "pair": "cpsc|cpsc_extra",
+          "identity_auroc": 0.7855449027997268,
+          "abs_advantage_diff": 0.05472888167525025,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc_extra|ningbo",
+          "identity_auroc": 0.9348071298759693,
+          "abs_advantage_diff": 0.05116597727975533,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc_extra|ptbxl",
+          "identity_auroc": 0.9986245739066643,
+          "abs_advantage_diff": 0.04853001757290003,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|georgia",
+          "identity_auroc": 0.907983628558436,
+          "abs_advantage_diff": 0.047219112824052153,
+          "cross_arm": false
+        },
+        {
+          "pair": "georgia|ningbo",
+          "identity_auroc": 0.9361496825376115,
+          "abs_advantage_diff": 0.04365620842855723,
+          "cross_arm": false
+        },
+        {
+          "pair": "georgia|ptbxl",
+          "identity_auroc": 0.9987497019997374,
+          "abs_advantage_diff": 0.04102024872170193,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|sph",
+          "identity_auroc": 0.9796621300217571,
+          "abs_advantage_diff": 0.038528014571075915,
+          "cross_arm": true
+        },
+        {
+          "pair": "chapman|cpsc_extra",
+          "identity_auroc": 0.9432985422248282,
+          "abs_advantage_diff": 0.031273539334324196,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|georgia",
+          "identity_auroc": 0.9439063807826389,
+          "abs_advantage_diff": 0.023763770483126098,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|cpsc",
+          "identity_auroc": 0.9195437901230901,
+          "abs_advantage_diff": 0.023455342340926055,
+          "cross_arm": false
+        },
+        {
+          "pair": "ptbxl|sph",
+          "identity_auroc": 0.9997566782183923,
+          "abs_advantage_diff": 0.021271536332500084,
+          "cross_arm": true
+        },
+        {
+          "pair": "chapman|ningbo",
+          "identity_auroc": 0.5626810382928298,
+          "abs_advantage_diff": 0.019892437945431135,
+          "cross_arm": false
+        },
+        {
+          "pair": "ningbo|sph",
+          "identity_auroc": 0.9777956345459834,
+          "abs_advantage_diff": 0.01863557662564478,
+          "cross_arm": true
+        },
+        {
+          "pair": "chapman|ptbxl",
+          "identity_auroc": 0.9995877548216111,
+          "abs_advantage_diff": 0.01725647823857583,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|sph",
+          "identity_auroc": 0.8501693908750517,
+          "abs_advantage_diff": 0.01507267223014986,
+          "cross_arm": true
+        },
+        {
+          "pair": "cpsc_extra|georgia",
+          "identity_auroc": 0.8900615845876296,
+          "abs_advantage_diff": 0.007509768851198098,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|ptbxl",
+          "identity_auroc": 0.9988652855387434,
+          "abs_advantage_diff": 0.006198864102350224,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|ningbo",
+          "identity_auroc": 0.906377500762686,
+          "abs_advantage_diff": 0.0035629043954949202,
+          "cross_arm": false
+        },
+        {
+          "pair": "ningbo|ptbxl",
+          "identity_auroc": 0.9995998173999656,
+          "abs_advantage_diff": 0.0026359597068553037,
+          "cross_arm": false
+        }
+      ]
+    },
+    "corrected(sph/replication_xresnet1d101.json - sph/replication_placebo_xresnet1d101.json)": {
+      "n_pairs": 21,
+      "spearman_distance_vs_advantage_diff": -0.2025974025974026,
+      "cross_arm": {
+        "n": 6,
+        "median_abs_advantage_diff": 0.029899775451787992,
+        "max_abs_advantage_diff": 0.0698015539054001,
+        "median_identity_auroc": 0.9743891058535434
+      },
+      "within_arm_all": {
+        "n": 15,
+        "median_abs_advantage_diff": 0.023763770483126126,
+        "max_abs_advantage_diff": 0.05472888167525025,
+        "median_identity_auroc": 0.9361496825376115
+      },
+      "within_arm_matched": {
+        "n": 13,
+        "median_abs_advantage_diff": 0.023763770483126126,
+        "max_abs_advantage_diff": 0.051165977279755345,
+        "median_identity_auroc": 0.9432985422248282
+      },
+      "matched_distance_range": [
+        0.8501693908750517,
+        0.9997566782183923
+      ],
+      "largest_advantage_difference": {
+        "pair": "cpsc_extra|sph",
+        "identity_auroc": 0.8762084417378846,
+        "abs_advantage_diff": 0.0698015539054001,
+        "cross_arm": true
+      },
+      "most_distant_pair": {
+        "pair": "ptbxl|sph",
+        "identity_auroc": 0.9997566782183923,
+        "abs_advantage_diff": 0.021271536332500084,
+        "cross_arm": true
+      },
+      "pairs": [
+        {
+          "pair": "cpsc_extra|sph",
+          "identity_auroc": 0.8762084417378846,
+          "abs_advantage_diff": 0.0698015539054001,
+          "cross_arm": true
+        },
+        {
+          "pair": "georgia|sph",
+          "identity_auroc": 0.9709825771611036,
+          "abs_advantage_diff": 0.06229178505420203,
+          "cross_arm": true
+        },
+        {
+          "pair": "cpsc|cpsc_extra",
+          "identity_auroc": 0.7855449027997268,
+          "abs_advantage_diff": 0.05472888167525025,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc_extra|ningbo",
+          "identity_auroc": 0.9348071298759693,
+          "abs_advantage_diff": 0.051165977279755345,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc_extra|ptbxl",
+          "identity_auroc": 0.9986245739066643,
+          "abs_advantage_diff": 0.04853001757290003,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|georgia",
+          "identity_auroc": 0.907983628558436,
+          "abs_advantage_diff": 0.04721911282405217,
+          "cross_arm": false
+        },
+        {
+          "pair": "georgia|ningbo",
+          "identity_auroc": 0.9361496825376115,
+          "abs_advantage_diff": 0.04365620842855726,
+          "cross_arm": false
+        },
+        {
+          "pair": "georgia|ptbxl",
+          "identity_auroc": 0.9987497019997374,
+          "abs_advantage_diff": 0.041020248721701943,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|sph",
+          "identity_auroc": 0.9796621300217571,
+          "abs_advantage_diff": 0.0385280145710759,
+          "cross_arm": true
+        },
+        {
+          "pair": "chapman|cpsc_extra",
+          "identity_auroc": 0.9432985422248282,
+          "abs_advantage_diff": 0.03127353933432421,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|georgia",
+          "identity_auroc": 0.9439063807826389,
+          "abs_advantage_diff": 0.023763770483126126,
+          "cross_arm": false
+        },
+        {
+          "pair": "chapman|cpsc",
+          "identity_auroc": 0.9195437901230901,
+          "abs_advantage_diff": 0.02345534234092604,
+          "cross_arm": false
+        },
+        {
+          "pair": "ptbxl|sph",
+          "identity_auroc": 0.9997566782183923,
+          "abs_advantage_diff": 0.021271536332500084,
+          "cross_arm": true
+        },
+        {
+          "pair": "chapman|ningbo",
+          "identity_auroc": 0.5626810382928298,
+          "abs_advantage_diff": 0.019892437945431135,
+          "cross_arm": false
+        },
+        {
+          "pair": "ningbo|sph",
+          "identity_auroc": 0.9777956345459834,
+          "abs_advantage_diff": 0.018635576625644766,
+          "cross_arm": true
+        },
+        {
+          "pair": "chapman|ptbxl",
+          "identity_auroc": 0.9995877548216111,
+          "abs_advantage_diff": 0.017256478238575818,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|sph",
+          "identity_auroc": 0.8501693908750517,
+          "abs_advantage_diff": 0.01507267223014986,
+          "cross_arm": true
+        },
+        {
+          "pair": "cpsc_extra|georgia",
+          "identity_auroc": 0.8900615845876296,
+          "abs_advantage_diff": 0.007509768851198084,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|ptbxl",
+          "identity_auroc": 0.9988652855387434,
+          "abs_advantage_diff": 0.006198864102350224,
+          "cross_arm": false
+        },
+        {
+          "pair": "cpsc|ningbo",
+          "identity_auroc": 0.906377500762686,
+          "abs_advantage_diff": 0.0035629043954949063,
+          "cross_arm": false
+        },
+        {
+          "pair": "ningbo|ptbxl",
+          "identity_auroc": 0.9995998173999656,
+          "abs_advantage_diff": 0.0026359597068553176,
+          "cross_arm": false
+        }
+      ]
+    }
+  }
+}
