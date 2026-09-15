@@ -710,8 +710,38 @@ def test_the_papers_sph_numbers_match_the_artifacts():
         assert abs(sum(rest) / len(rest) - corrected["sph"] - want) < 5e-4, (
             f"leave-one-out dropping {drop}")
 
+    # THE ABSTRACT MUST SURVIVE A READER WITH A CALCULATOR. It quotes the
+    # strong comparator's real arm and placebo; anyone subtracting them gets
+    # +0.0010, so the abstract must not then name a single comparator-free
+    # value of +0.0022, which belongs to a different comparator. It quotes the
+    # range instead, and this pins the range's endpoints to the artifacts.
+    corrected = {}
+    for name, rp, pp in (
+            ("reference", "results/e2/probes.json", "results/e4/placebo.json"),
+            ("small_strong_32", "results/e2/probes_small_strong_b32.json",
+             "results/e4/placebo_small_strong_b32.json"),
+            ("small_strong_128", "results/e2/probes_small_strong_b128.json",
+             "results/e4/placebo_small_strong_b128.json"),
+            ("strong", "results/e2/probes_xresnet1d101.json",
+             "results/e4/placebo_xresnet1d101.json")):
+        if not ((REPO / rp).exists() and (REPO / pp).exists()):
+            continue
+        corrected[name] = (
+            json.loads((REPO / rp).read_text())["models"]["ecg_fm"]["gap"]
+            - json.loads((REPO / pp).read_text())["placebo"]["gap"])
+    if len(corrected) == 4:
+        assert abs(min(corrected.values()) - 0.0010) < 5e-5
+        assert abs(max(corrected.values()) - 0.0034) < 5e-5
+        # The abstract's own arithmetic: strong real minus strong placebo.
+        assert abs(corrected["strong"] - 0.0010) < 5e-5, (
+            "the abstract quotes +0.0066 against +0.0056; their difference "
+            "must be the low end of the range it then states")
+
     text = (REPO / "paper" / "main.tex").read_text()
-    assert "+0.0376" in text and "+0.0022" in text
+    assert "+0.0376" in text
+    assert "$+0.0010$ to $+0.0034$" in text, (
+        "the abstract must give the comparator-free quantity as a range on "
+        "CODE-15%, not a single value belonging to one comparator")
 
 
 def test_the_ningbo_collapse_is_attributed_to_the_recipe_by_an_intervention():

@@ -106,12 +106,13 @@ held-out arm gives a second null, $-0.0062$ \ci{-0.0213}{+0.0089} --- while
 \emph{its} placebo returns $+0.0389$ \ci{+0.0185}{+0.0595}, excluding zero. One
 placebo explains away a large effect and the other manufactures one; both say
 the same thing. We report the pre-registered nulls, and argue that the placebo,
-not the estimand, is the load-bearing part of such a measurement. Because
-$\Delta - \Delta_{\text{placebo}}$ is comparator-free by construction, we can
-also state what it is: $+0.0022$ on the pre-registered held-out corpus, and
-$+0.0376$ on a post-hoc second one whose absence from the pretraining corpus we
-verify at record scope --- a difference a distribution-shift control does not
-account for. We report that too, and do not claim it. Separately, an
+not the estimand, is the load-bearing part of such a measurement. Since
+$\Delta - \Delta_{\text{placebo}}$ cancels the comparator exactly, we can also
+say what it is: $+0.0010$ to $+0.0034$ across four comparators on the
+pre-registered held-out corpus, against $+0.0376$ at every comparator on a
+post-hoc second one whose absence from the pretraining corpus we verify at
+record scope --- an order of magnitude, which a distribution-shift control does
+not account for. We report that too, and do not claim it. Separately, an
 exhaustive record-level search finds $423$ bit-identical record pairs shared
 between nominally distinct sources inside one of these benchmarks, and none
 involving the held-out corpus.
@@ -629,9 +630,13 @@ not move.}
 
 $\Delta - \Delta_{\text{placebo}}$ is $+0.0376$ at both comparators --- the
 agreement that led us to the identity in Section~\ref{sec:decomp}. On CODE-15\%
-the same quantity is $+0.0022$. The reproducibility tolerance of
-Section~\ref{sec:repro} is $\pm 0.0011$, so $+0.0376$ is some thirty-four times
-noise and seventeen times what the pre-registered held-out corpus gives.
+the same quantity is $+0.0022$ at the reference comparator and $+0.0010$ to
+$+0.0034$ across the four of Section~\ref{sec:decomp}; here it does not move at
+all, because SPH's six-class scheme is scorable identically under both arms and
+the residual on CODE-15\% is a class-intersection effect rather than a
+comparator one. The reproducibility tolerance of Section~\ref{sec:repro} is
+$\pm 0.0011$, so $+0.0376$ is some thirty-four times noise and between eleven
+and thirty-eight times what the pre-registered held-out corpus gives.
 \textbf{Taken at face value this points toward contamination, against this
 paper's own headline.}
 
