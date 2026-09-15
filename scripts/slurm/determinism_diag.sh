@@ -78,11 +78,17 @@ nvidia-smi --query-gpu=name --format=csv,noheader || true
 # three passes give a spread rather than a difference of two points.
 if [ "${ECGCONTAM_DETERMINISM_ARM:-both}" != "forced" ]; then
     echo "=========== BASELINE ARM (cuDNN determinism NOT requested) ==========="
+    # --out determinism_diag_replication.json, NOT determinism_diag.json.
+    # The original run is the one the paper's +/-0.0011 tolerance is derived
+    # from; overwriting it would leave that number with no artifact behind it
+    # and would silently replace a committed measurement with a rerun on
+    # different hardware. Both are kept, and the paper reports that they
+    # disagree by a factor of two.
     uv run python scripts/diagnose_determinism.py \
         --model ecg_fm \
         --datasets chapman ptbxl \
         --passes 3 \
-        --out determinism_diag.json
+        --out "${ECGCONTAM_DETERMINISM_BASELINE_OUT:-determinism_diag_replication.json}"
 fi
 
 # THE DISCRIMINATING ARM, added after the paper was caught asserting a cause

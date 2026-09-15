@@ -619,3 +619,56 @@ def test_a_widened_arm_without_sph_is_refused():
         capture_output=True, text=True)
     assert proc.returncode != 0
     assert "does not contain" in proc.stderr, proc.stderr
+
+
+def test_the_determinism_arms_isolate_the_flag_not_the_hardware():
+    """The comparison that reinstated the cuDNN explanation.
+
+    The first attempt ran the two arms as separate submissions and they
+    landed on different GPU models. cuDNN selects kernels per device as well
+    as per shape, so that comparison confounded the flag with the hardware
+    and could not support the conclusion -- which is the same error the paper
+    retracted three times over. This asserts the arms that DO support it
+    share a GPU and differ in the flag.
+
+    The original run is kept separately from the replication: the paper's
+    +/-0.0011 tolerance is derived from the original's Chapman spread, and a
+    rerun overwriting it would leave that number with nothing behind it.
+    """
+    import json
+    root = pathlib.Path(__file__).resolve().parent.parent / "results" / "e4"
+    base = root / "determinism_diag_replication.json"
+    forced = root / "determinism_diag_forced.json"
+    original = root / "determinism_diag.json"
+    if not all(p.exists() for p in (base, forced, original)):
+        pytest.skip("determinism diagnostic artifacts not present")
+
+    b = json.loads(base.read_text())
+    f = json.loads(forced.read_text())
+
+    assert b["environment"]["gpu"] == f["environment"]["gpu"], (
+        "the two arms ran on different GPUs; cuDNN picks kernels per device, "
+        "so this pair cannot isolate the flag")
+    assert b["environment"]["cudnn_deterministic"] is False
+    assert f["environment"]["cudnn_deterministic"] is True
+    # Autotuning must be off in BOTH, or it is a second thing that changed.
+    assert b["environment"]["cudnn_benchmark"] is False
+    assert f["environment"]["cudnn_benchmark"] is False
+
+    assert b["per_dataset"]["chapman"]["bit_identical"] is False
+    assert b["per_dataset"]["chapman"]["n_differing"] == 61500
+    assert f["per_dataset"]["chapman"]["bit_identical"] is True
+    assert f["per_dataset"]["chapman"]["n_differing"] == 0
+    # PTB-XL is the control: exact in both, so the flag is not simply making
+    # everything identical by changing what is computed.
+    assert b["per_dataset"]["ptbxl"]["bit_identical"] is True
+    assert f["per_dataset"]["ptbxl"]["bit_identical"] is True
+    assert (b["per_dataset"]["ptbxl"]["macro_auroc_per_pass"][0]
+            == f["per_dataset"]["ptbxl"]["macro_auroc_per_pass"][0]), (
+        "forcing determinism changed PTB-XL's score, so it is not only "
+        "removing nondeterminism -- it is computing something else")
+
+    # The tolerance's own instability, which the paper now reports.
+    o = json.loads(original.read_text())
+    assert abs(o["per_dataset"]["chapman"]["macro_auroc_spread"] - 0.00661) < 5e-5
+    assert abs(b["per_dataset"]["chapman"]["macro_auroc_spread"] - 0.00309) < 5e-5
