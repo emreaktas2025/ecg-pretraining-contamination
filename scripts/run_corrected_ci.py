@@ -23,6 +23,45 @@ that (see ecgcontam.stats.bootstrap.paired_gap_ci).
 NO NEW MODEL FITS. It reads the stored replicates out of artifacts on disk.
 Arms written before replicate storage existed carry none, and are reported as
 needing a re-run rather than silently skipped.
+
+-------------------------------------------------------------------------
+HOW THESE INTERVALS MAY BE READ, written down BEFORE the first one was seen.
+-------------------------------------------------------------------------
+
+Committing to this in advance because the SPH number is the one result in
+this study pointing toward contamination, an interval that excludes zero is
+the most over-readable object a paper can contain, and the author of this
+comment has retracted three claims today for letting a result choose its own
+interpretation.
+
+WHAT AN INTERVAL EXCLUDING ZERO WOULD MEAN. That the pretrained encoder's
+advantage over its own random-init twin is smaller on the held-out corpus
+than on the in-corpus mean, by more than PATIENT-LEVEL sampling noise within
+the datasets actually used. Nothing else.
+
+WHAT IT WOULD NOT MEAN, and none of these become true at any width:
+
+  - Not that the difference is caused by corpus membership. The bootstrap
+    resamples patients, not corpora, not models, not label schemes.
+  - Not that it generalises to other held-out corpora. This is the
+    limitation corrected in the paper today: arm length does not buy
+    between-corpus variability at any length, and the one time we exchanged
+    the corpus the quantity moved by a factor of seventeen. An interval
+    computed within a corpus cannot speak about the choice of corpus.
+  - Not that SPH's interval and CODE-15%'s are comparable as evidence. SPH
+    was chosen after the primary result was seen; CODE-15% was not. A
+    tighter interval on a post-hoc corpus is a more precise measurement of
+    something we went looking for.
+  - Not a p-value, and not a test. The pre-registration makes every
+    comparison other than the primary estimand descriptive.
+
+WHAT WOULD ACTUALLY CHANGE THE PAPER'S CLAIM. A second post-hoc corpus with
+a record-scope absence claim, a prediction registered before it was scored,
+and a matched placebo. We have not run one, and no interval computed here
+substitutes for it.
+
+If a reader can restate the SPH result without using the word "contamination",
+the paper has reported it correctly.
 """
 from __future__ import annotations
 
