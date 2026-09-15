@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.24 (TeX Live 2022) (preloaded format=pdflatex 2022.9.9)  15 SEP 2026 15:19
+This is pdfTeX, Version 3.141592653-2.6-1.40.24 (TeX Live 2022) (preloaded format=pdflatex 2022.9.9)  15 SEP 2026 15:40
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -437,10 +437,7 @@ Package pdftex.def Info: ../results/figures/figure2.pdf  used on input line 864.
 
 Underfull \vbox (badness 3503) has occurred while \output is active []
 
- [12 <../results/figures/figure2.pdf>] [13]
-Underfull \vbox (badness 3460) has occurred while \output is active []
-
- [14] (./main.bbl [15] [16]) [17] [18] [19] (./main.aux)
+ [12 <../results/figures/figure2.pdf>] [13] [14] [15] (./main.bbl [16]) [17] [18] [19] (./main.aux)
 Package rerunfilecheck Info: File `main.out' has not changed.
 (rerunfilecheck)             Checksum: 0D8DD628088E944C190BE2F600036B18;3843.
  ) 
@@ -451,12 +448,12 @@ Here is how much of TeX's memory you used:
  31785 multiletter control sequences out of 15000+600000
  539250 words of font info for 73 fonts, out of 8000000 for 9000
  14 hyphenation exceptions out of 8191
- 72i,13n,77p,746b,565s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 72i,13n,77p,746b,563s stack positions out of 10000i,1000n,20000p,200000b,200000s
 {/Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-ec.enc}{/Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathsy.enc}{/Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathit.enc}{/Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-rm.enc}{/Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathex.enc}</Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx9.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmcsc10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmex10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi9.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr6.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr7.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr9.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmri10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmssbx10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy7.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy9.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtt10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtt9.pfb>
-Output written on main.pdf (19 pages, 527288 bytes).
+Output written on main.pdf (19 pages, 527764 bytes).
 PDF statistics:
- 601 PDF objects out of 1000 (max. 8388607)
- 471 compressed objects within 5 object streams
+ 602 PDF objects out of 1000 (max. 8388607)
+ 472 compressed objects within 5 object streams
  94 named destinations out of 1000 (max. 500000)
  157 words of extra memory for PDF output out of 10000 (max. 10000000)
 

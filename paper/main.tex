@@ -1008,7 +1008,14 @@ of $0.312$ across five seeds, ranging from $0.193$ to $0.923$ --- seeds landing
 on both sides of chance. The cause is
 in the training loop rather than the data: batches walked in a fixed order every
 epoch, and an unweighted loss on labels a plain all-negative prediction can
-minimise. Under the strong comparator the same dataset scores $0.993$.
+minimise. That is not an inference from the failure's shape --- the
+decomposition of Section~\ref{sec:decomp} contains the intervention that
+isolates it. Holding the architecture at \texttt{SmallResNet1d} and the batch
+size at $32$ and changing \emph{only} the recipe, the same comparator on the
+same data goes from $0.6052$ to $0.9846$. The data did not change, the network
+did not change, and the collapse disappeared. (Under the strong comparator,
+which also changes the architecture, it scores $0.993$; that number is
+confounded and this one is not.)
 
 Because $\Delta$ averages over in-corpus datasets, that single collapse
 propagates: the frozen probe beats a broken comparator on that dataset by a

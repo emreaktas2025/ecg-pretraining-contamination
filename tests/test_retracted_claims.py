@@ -712,3 +712,56 @@ def test_the_papers_sph_numbers_match_the_artifacts():
 
     text = (REPO / "paper" / "main.tex").read_text()
     assert "+0.0376" in text and "+0.0022" in text
+
+
+def test_the_ningbo_collapse_is_attributed_to_the_recipe_by_an_intervention():
+    """The paper says the reference comparator's collapse on Ningbo is caused
+    by the training loop rather than the data, and cites the recipe-only arm
+    as the intervention that isolates it.
+
+    That arm holds the architecture at SmallResNet1d and the batch size at 32
+    and changes only the recipe, so if the collapse survived it the claim
+    would be unsupported -- and the paper would be doing exactly what it was
+    caught doing three times elsewhere: naming a mechanism consistent with a
+    result instead of one tested against it.
+
+    Pinned with the confounded number too. Under the strong comparator the
+    same dataset also recovers, but that arm changes the architecture as well
+    and cannot carry the claim; the paper says so, and this asserts the
+    distinction is real rather than rhetorical.
+    """
+    import json
+    ref = REPO / "results/e2/probes.json"
+    recipe_only = REPO / "results/e2/probes_small_strong_b32.json"
+    strong = REPO / "results/e2/probes_xresnet1d101.json"
+    if not all(p.exists() for p in (ref, recipe_only, strong)):
+        pytest.skip("comparator decomposition artifacts not present")
+
+    def ningbo(path):
+        d = json.loads(path.read_text())
+        node = d["baselines"].get("ecg_fm", d["baselines"])
+        return float(node["ningbo"]["macro"]), d["comparator"]
+
+    collapsed, c_ref = ningbo(ref)
+    recovered, c_rec = ningbo(recipe_only)
+    also, c_str = ningbo(strong)
+
+    # The intervention must change the recipe AND NOTHING ELSE.
+    assert c_ref["arch"] == c_rec["arch"] == "small"
+    assert c_ref["batch_size"] == c_rec["batch_size"] == 32
+    assert c_ref["recipe"] == "original" and c_rec["recipe"] == "strong"
+
+    assert abs(collapsed - 0.6052) < 5e-4, collapsed
+    assert abs(recovered - 0.9846) < 5e-4, recovered
+    assert recovered - collapsed > 0.3, (
+        "the recipe-only arm no longer recovers Ningbo, so the paper's causal "
+        "claim has lost the intervention that supports it")
+
+    # And the confounded arm really is confounded.
+    assert c_str["arch"] != c_ref["arch"] and c_str["batch_size"] != 32
+    assert abs(also - 0.993) < 1e-3
+
+    text = (REPO / "paper" / "main.tex").read_text()
+    assert "0.9846" in text, (
+        "the paper must quote the arm that isolates the claim, not only the "
+        "confounded one")
