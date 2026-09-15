@@ -451,19 +451,39 @@ The headline that this project had to retract was not produced by using a small
 network. It was produced by training it badly, which is both cheaper to do by
 accident and harder to see in a results table.
 
-\textbf{And the difference does not move.} Read the last column of
-Table~\ref{tab:decomp}: $+0.0022$, $+0.0027$, $+0.0034$, $+0.0010$, across a
-tenfold change in the estimand itself. Three of the four are within about three
-times the $\pm 0.0011$ reproducibility tolerance of Section~\ref{sec:repro} and
-the fourth is inside it. The quantity that swings by an order of magnitude with
-the comparator is $\Delta$; the quantity that would have to be nonzero for
-contamination to be inflating anything is $\Delta - \Delta_{\text{placebo}}$,
-and it is flat and small at every comparator we ran --- including the one that
-reports $+0.0737$ with an interval excluding zero. This is a stronger statement
-than ``no effect survives a sound comparator'', and it does not require anyone
-to agree with us about which comparator is sound.
+\textbf{And the difference cannot move, which is better than finding that it
+does not.} Read the last column of Table~\ref{tab:decomp}: $+0.0022$, $+0.0027$,
+$+0.0034$, $+0.0010$, across a tenfold change in the estimand itself. An earlier
+version of this paper offered that as an empirical robustness result. It is not
+one. It is an identity, and stating it as a replication would be the practice
+this paper is about.
+
+The advantage on a dataset is $\text{probe} - \text{comparator}$, and a real arm
+and its placebo share the comparator \emph{exactly} --- that is what makes it a
+control. So in $\Delta - \Delta_{\text{placebo}}$ every comparator term cancels:
+\begin{align*}
+\Delta - \Delta_{\text{placebo}}
+ =\;& \bigl[\operatorname{mean}(p \mid \text{in}) - \operatorname{mean}(p \mid \text{out})\bigr]\\
+ -\;& \bigl[\operatorname{mean}(p^{0} \mid \text{in}) - \operatorname{mean}(p^{0} \mid \text{out})\bigr],
+\end{align*}
+where $p$ and $p^{0}$ are the pretrained and random-init probe scores and the
+comparator appears nowhere. We confirmed this numerically on the arms of
+Section~\ref{sec:sph}, where two comparators give $0.0376001897$ and
+$0.0376001897$ --- identical to sixteen significant figures, with identical
+per-dataset probe differences. The small variation in the four values above is
+not comparator sensitivity either: the advantage is averaged over the classes
+scorable by \emph{both} arms, so a comparator that scores a different class set
+shifts which classes the mean runs over.
+
+The consequence is the point, and it is stronger for being derived rather than
+observed. $\Delta$ --- the quantity a benchmark actually reports --- is a
+property of that benchmark's comparator, and swings by an order of magnitude
+with it. $\Delta - \Delta_{\text{placebo}}$ is free of the comparator by
+construction. A contamination measurement should report the second, and no
+reader has to agree with us about which comparator is sound.
 
 \subsection{A second model, and a placebo that manufactures an effect on its own}
+\label{sec:sph}
 \label{sec:stmem}
 
 Everything above is one model whose held-out arm is one dataset. A patient-level

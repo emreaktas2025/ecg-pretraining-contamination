@@ -54,3 +54,6 @@ data/raw/
 # results/e2 and results/e4 hold the numbers, this holds the arrays they were
 # computed from.
 results/cache/
+
+# E7 (SPH), the post-hoc second held-out corpus: four arms, two comparators.
+!results/sph/replication*.json

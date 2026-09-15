@@ -127,6 +127,37 @@ RETRACTIONS = (
         },
     ),
     Retraction(
+        pattern=r"does not require a reader to agree with us about which\s+comparator is sound",
+        what=(
+            "that the real-minus-placebo difference staying flat across four "
+            "comparators is an empirical robustness result, and a stronger "
+            "statement than 'no effect survives a sound comparator'"
+        ),
+        why=(
+            "It is an ALGEBRAIC IDENTITY, not a finding. advantage = probe - "
+            "comparator, and a real arm and its placebo share the comparator "
+            "EXACTLY -- that is what makes it a control. So in "
+            "gap_real - gap_placebo every comparator term cancels and only the "
+            "two probe arms survive, and the probe is a logistic regression on "
+            "frozen embeddings that no comparator setting reaches. Verified on "
+            "the SPH arms, where the two comparators give 0.037600189786 and "
+            "0.037600189786 -- identical to sixteen significant figures, with "
+            "identical per-dataset probe differences. The small wobble in the "
+            "primary estimand's four values (+0.0022, +0.0027, +0.0034, "
+            "+0.0010) is not comparator sensitivity either: it is "
+            "like_for_like_advantage restricting to the class intersection "
+            "scorable by BOTH arms, so a comparator that can score a different "
+            "class set shifts which classes the mean runs over. Presenting an "
+            "identity as a replication is the exact practice this paper is "
+            "about. The comparator-invariance is still worth stating -- as a "
+            "DERIVED property of the placebo-corrected estimator, which is a "
+            "better argument than four accidental agreements -- but never as "
+            "evidence gathered across comparators."
+        ),
+        retracted_in="HEAD",
+        allowed_in={"tests/test_retracted_claims.py": "this guard"},
+    ),
+    Retraction(
         pattern=r"\b0\.528\b",
         what="the EEG comparator's matched clinical task decoded at 0.528",
         why=(

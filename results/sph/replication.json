@@ -1,0 +1,326 @@
+{
+  "posthoc": true,
+  "provenance": {
+    "dataset": "SPH (Shandong Provincial Hospital 12-lead ECG database), Liu et al. Sci Data 9:272 (2022), figshare collection 5779802",
+    "selected": "2026-08-30, AFTER the pre-registered primary E2 result was observed -- post-hoc external replication only, never part of the primary estimand",
+    "mapping": "AHA 82->1dAVb 106->RBBB 104->LBBB 22->SB 50->AF 21->ST; 105 (incomplete RBBB) unmapped; modifiers ignored; all-negative records retained"
+  },
+  "replication": {
+    "posthoc": true,
+    "in_corpus": {
+      "ptbxl": 0.019556897114901422,
+      "cpsc": 0.00315178674826716,
+      "cpsc_extra": 0.07201224221198492,
+      "chapman": 0.023209715862426743,
+      "ningbo": 0.38855491289268285,
+      "georgia": 0.036768948532073464
+    },
+    "posthoc_held_out": {
+      "sph": 0.02131830076440953
+    },
+    "replication_gap": 0.06922411646264656,
+    "ci": {
+      "point": 0.06922411646264656,
+      "lo": 0.06256008001083557,
+      "hi": 0.07627304505081646,
+      "b": 2000,
+      "valid_replicates": 2000,
+      "level": 0.95,
+      "covers_zero": false
+    }
+  },
+  "scores": {
+    "fm": {
+      "ptbxl": {
+        "1dAVb": 0.9646293188838544,
+        "RBBB": 0.9954993770664998,
+        "LBBB": 0.9973199889654862,
+        "SB": 0.9614025584498265,
+        "AF": 0.9886026207129643,
+        "ST": 0.9905799558500733,
+        "macro": 0.983005636654784
+      },
+      "cpsc": {
+        "1dAVb": 0.9776775407242722,
+        "RBBB": 0.971845466813414,
+        "LBBB": 0.9783624581758414,
+        "SB": null,
+        "AF": 0.9836674063159213,
+        "ST": null,
+        "macro": 0.9778882180073623
+      },
+      "cpsc_extra": {
+        "1dAVb": 0.9276908073126595,
+        "RBBB": 0.9855824046489389,
+        "LBBB": 0.8774986514602758,
+        "SB": 0.8272072248304643,
+        "AF": 0.9420340661517133,
+        "ST": 0.9643318141337942,
+        "macro": 0.9207241614229741
+      },
+      "chapman": {
+        "1dAVb": 0.9754967611336034,
+        "RBBB": 0.985410665984109,
+        "LBBB": 0.962730434613647,
+        "SB": 0.9976627684362481,
+        "AF": 0.9947542209476846,
+        "ST": 0.9963948355871902,
+        "macro": 0.9854082811170803
+      },
+      "ningbo": {
+        "1dAVb": 0.9863603106103667,
+        "RBBB": 0.9951984688513558,
+        "LBBB": 0.9941216170284886,
+        "SB": 0.9960945001458347,
+        "AF": null,
+        "ST": 0.9967535660280088,
+        "macro": 0.9937056925328109
+      },
+      "georgia": {
+        "1dAVb": 0.967716307370272,
+        "RBBB": 0.9676247964326545,
+        "LBBB": 0.9760842849863621,
+        "SB": 0.9894187202777682,
+        "AF": 0.9343423162347586,
+        "ST": 0.9898532561039941,
+        "macro": 0.9708399469009682
+      },
+      "sph": {
+        "1dAVb": 0.993264754593675,
+        "RBBB": 0.9933670458505222,
+        "LBBB": 0.9982659165823147,
+        "SB": 0.9909781011930824,
+        "AF": 0.9981152804527978,
+        "ST": 0.9945696367228644,
+        "macro": 0.9947601225658761
+      }
+    },
+    "baseline": {
+      "ptbxl": {
+        "1dAVb": 0.9329427669358431,
+        "RBBB": 0.987719835843982,
+        "LBBB": 0.9955727610236046,
+        "SB": 0.9263420112373796,
+        "AF": 0.9670809371127822,
+        "ST": 0.9710341250857045,
+        "macro": 0.9634487395398826
+      },
+      "cpsc": {
+        "1dAVb": 0.9675496710188114,
+        "RBBB": 0.9811664334405649,
+        "LBBB": 0.9817350404548811,
+        "SB": null,
+        "AF": 0.9684945801221229,
+        "ST": null,
+        "macro": 0.9747364312590954
+      },
+      "cpsc_extra": {
+        "1dAVb": 0.7489930573318817,
+        "RBBB": 0.9794688334001893,
+        "LBBB": 0.8274469981347901,
+        "SB": 0.7447067357136976,
+        "AF": 0.8956468077206242,
+        "ST": 0.8960090829647536,
+        "macro": 0.8487119192109894
+      },
+      "chapman": {
+        "1dAVb": 0.9169196255565775,
+        "RBBB": 0.9709763861933473,
+        "LBBB": 0.9573571380375899,
+        "SB": 0.9876598647907787,
+        "AF": 0.962220076329473,
+        "ST": 0.9780583006201555,
+        "macro": 0.9621985652546536
+      },
+      "ningbo": {
+        "1dAVb": 0.41183195893074964,
+        "RBBB": 0.6787695211644594,
+        "LBBB": 0.9348557050586852,
+        "SB": 0.2604162513185665,
+        "AF": null,
+        "ST": 0.7398804617281796,
+        "macro": 0.605150779640128
+      },
+      "georgia": {
+        "1dAVb": 0.907394925355241,
+        "RBBB": 0.944847031622783,
+        "LBBB": 0.9766172702763767,
+        "SB": 0.9462886740584355,
+        "AF": 0.8832584773057077,
+        "ST": 0.9460196115948248,
+        "macro": 0.9340709983688947
+      },
+      "sph": {
+        "1dAVb": 0.9507525776074628,
+        "RBBB": 0.9871224579597422,
+        "LBBB": 0.9883121208634297,
+        "SB": 0.9567825030499403,
+        "AF": 0.9848936280025151,
+        "ST": 0.9727876433257092,
+        "macro": 0.9734418218014665
+      }
+    }
+  },
+  "positive_counts": {
+    "1dAVb": {
+      "records": 238,
+      "patients": 233
+    },
+    "RBBB": {
+      "records": 710,
+      "patients": 658
+    },
+    "LBBB": {
+      "records": 84,
+      "patients": 79
+    },
+    "SB": {
+      "records": 2711,
+      "patients": 2640
+    },
+    "AF": {
+      "records": 675,
+      "patients": 634
+    },
+    "ST": {
+      "records": 725,
+      "patients": 705
+    }
+  },
+  "comparator": {
+    "arch": "small",
+    "recipe": "original",
+    "epochs": 30,
+    "batch_size": 32
+  },
+  "arm": "real",
+  "fm_tag": "ecg_fm",
+  "baseline_tag": "ecg_fm",
+  "parity_models": {
+    "included": [
+      "ecg_fm",
+      "hubert_ecg"
+    ],
+    "excluded": [
+      "st_mem"
+    ]
+  },
+  "identity": [
+    {
+      "model": "ecg_fm",
+      "pair": "ptbxl|sph",
+      "pipeline": "pca50",
+      "identity_auroc": 0.9997566782183923
+    },
+    {
+      "model": "ecg_fm",
+      "pair": "cpsc|sph",
+      "pipeline": "pca50",
+      "identity_auroc": 0.8501693908750517
+    },
+    {
+      "model": "ecg_fm",
+      "pair": "cpsc_extra|sph",
+      "pipeline": "pca50",
+      "identity_auroc": 0.8762084417378846
+    },
+    {
+      "model": "ecg_fm",
+      "pair": "chapman|sph",
+      "pipeline": "pca50",
+      "identity_auroc": 0.9796621300217571
+    },
+    {
+      "model": "ecg_fm",
+      "pair": "ningbo|sph",
+      "pipeline": "pca50",
+      "identity_auroc": 0.9777956345459834
+    },
+    {
+      "model": "ecg_fm",
+      "pair": "georgia|sph",
+      "pipeline": "pca50",
+      "identity_auroc": 0.9709825771611036
+    },
+    {
+      "model": "ecg_fm",
+      "pair": "code15|sph",
+      "pipeline": "pca50",
+      "identity_auroc": 0.9182445741171906
+    },
+    {
+      "model": "ecg_fm",
+      "dataset": "sph",
+      "pipeline": "pca50",
+      "diagnosis_auroc": 0.9926294392416195
+    },
+    {
+      "model": "hubert_ecg",
+      "pair": "ptbxl|sph",
+      "pipeline": "pca50",
+      "identity_auroc": 0.9274107148880938
+    },
+    {
+      "model": "hubert_ecg",
+      "pair": "cpsc|sph",
+      "pipeline": "pca50",
+      "identity_auroc": 0.7642756029797716
+    },
+    {
+      "model": "hubert_ecg",
+      "pair": "cpsc_extra|sph",
+      "pipeline": "pca50",
+      "identity_auroc": 0.809388005525949
+    },
+    {
+      "model": "hubert_ecg",
+      "pair": "chapman|sph",
+      "pipeline": "pca50",
+      "identity_auroc": 0.8970935983648582
+    },
+    {
+      "model": "hubert_ecg",
+      "pair": "ningbo|sph",
+      "pipeline": "pca50",
+      "identity_auroc": 0.8893073251559275
+    },
+    {
+      "model": "hubert_ecg",
+      "pair": "georgia|sph",
+      "pipeline": "pca50",
+      "identity_auroc": 0.9067056223297771
+    },
+    {
+      "model": "hubert_ecg",
+      "pair": "code15|sph",
+      "pipeline": "pca50",
+      "identity_auroc": 0.9090068317488035
+    },
+    {
+      "model": "hubert_ecg",
+      "dataset": "sph",
+      "pipeline": "pca50",
+      "diagnosis_auroc": 0.9425540940099429
+    }
+  ],
+  "controls": {
+    "rows": [
+      {
+        "model": "ecg_fm",
+        "dataset": "sph",
+        "real": 0.9947601225658761,
+        "permuted": 0.4827764338955485,
+        "random_init": 0.942905075945318,
+        "patient_level": 0.9949146059944339
+      },
+      {
+        "model": "hubert_ecg",
+        "dataset": "sph",
+        "real": 0.9646644762430389,
+        "permuted": 0.47919312453326857,
+        "random_init": 0.9512839608878751,
+        "patient_level": 0.9650307751632962
+      }
+    ]
+  }
+}

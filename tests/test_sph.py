@@ -477,3 +477,39 @@ def test_parity_rows_cover_only_models_with_sph_embeddings(tmp_path, monkeypatch
     assert "st_mem" in missing, (
         "a model with no random-init twin cannot supply control rows and must "
         "be reported as excluded, not silently dropped")
+
+
+def test_the_placebo_corrected_estimand_is_comparator_free():
+    """An identity, pinned so it is never re-reported as a replication.
+
+    advantage = probe - comparator, and a real arm and its placebo share the
+    comparator exactly. So in gap_real - gap_placebo the comparator cancels and
+    only the probe arms survive -- and the probe is a logistic regression on
+    frozen embeddings that no comparator setting reaches.
+    """
+    import json
+    root = pathlib.Path(__file__).resolve().parent.parent / "results" / "sph"
+    pairs = [("replication.json", "replication_placebo.json"),
+             ("replication_xresnet1d101.json",
+              "replication_placebo_xresnet1d101.json")]
+    if not all((root / f).exists() for p in pairs for f in p):
+        pytest.skip("SPH arms not present in this tree")
+
+    diffs, probe_only = [], []
+    for rf, pf in pairs:
+        R = json.loads((root / rf).read_text())["replication"]
+        P = json.loads((root / pf).read_text())["replication"]
+        diffs.append(R["replication_gap"] - P["replication_gap"])
+        d_in = [R["in_corpus"][k] - P["in_corpus"][k] for k in R["in_corpus"]]
+        d_out = (list(R["posthoc_held_out"].values())[0]
+                 - list(P["posthoc_held_out"].values())[0])
+        probe_only.append(sum(d_in) / len(d_in) - d_out)
+
+    assert abs(diffs[0] - diffs[1]) < 1e-12, (
+        "two comparators give different placebo-corrected gaps; either the "
+        "comparator no longer cancels or an arm was not matched")
+    for d, po in zip(diffs, probe_only):
+        assert abs(d - po) < 1e-12, (
+            "the difference of gaps is not reproduced by the probe arms alone, "
+            "so the comparator did not cancel -- the two arms are not sharing "
+            "one comparator and are not a matched pair")
