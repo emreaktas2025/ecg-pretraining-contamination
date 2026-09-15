@@ -86,8 +86,9 @@ if [ "${ECGCONTAM_DETERMINISM_ARM:-both}" != "forced" ]; then
     # disagree by a factor of two.
     uv run python scripts/diagnose_determinism.py \
         --model ecg_fm \
-        --datasets chapman ptbxl \
+        --datasets ${ECGCONTAM_DETERMINISM_DATASETS:-chapman ptbxl} \
         --passes 3 \
+        ${ECGCONTAM_DETERMINISM_COMPARATOR:-} \
         --out "${ECGCONTAM_DETERMINISM_BASELINE_OUT:-determinism_diag_replication.json}"
 fi
 
@@ -110,6 +111,17 @@ fi
 # Either way the +/-0.0011 tolerance is untouched: it comes from the measured
 # spread, not from the explanation. This decides a sentence in the paper, not
 # a number.
+#
+# ECGCONTAM_DETERMINISM_COMPARATOR selects which comparator is measured. The
+# +/-0.0011 tolerance the paper quotes was measured at the REFERENCE comparator
+# (SmallResNet1d / original / batch 32) on chapman, and chapman was the only
+# dataset of seven that was not bit-reproducible there. But the paper's
+# headline numbers come from the STRONG comparator, and comparing the committed
+# strong-comparator artifacts against values recomputed from one shared
+# comparator fit shows EVERY dataset moving, not just chapman -- up to 0.0094
+# on cpsc_extra, a mean of -0.0018 over the six in-corpus datasets. That is the
+# signature of a comparator that is nondeterministic on more datasets than the
+# reference one, and it means the tolerance was measured on the wrong arm.
 #
 # RUN BOTH ARMS IN ONE JOB unless you have a reason not to. The first attempt
 # ran them as separate submissions and landed on different hardware -- the
