@@ -145,12 +145,25 @@ def assemble_replication_result(model: str,
     acquires a primary one.
 
     ``held_out`` defaults to sph alone, which is the replication proper. A
-    LONGER arm is the widened-arm sensitivity analysis: it exists to let the
-    patient-level bootstrap see BETWEEN-dataset variability, which an arm of
-    size one cannot show it. It is a secondary estimand in a separate artifact
-    and never the pre-registered one -- widening the primary arm with a corpus
-    chosen after the primary result was seen would move the headline toward a
-    post-hoc finding, which is the practice this study is about.
+    LONGER arm is the full held-out column as the E1 map now stands: for
+    ecg_fm, ``held_out_datasets`` is code15 AND sph, and the primary estimand
+    uses only code15 because sph did not exist as an option when the estimand
+    was pre-registered. This reports the other one.
+
+    IT DOES NOT BUY A WIDER INTERVAL, and an earlier version of this docstring
+    said it did. The bootstrap resamples patients WITHIN each dataset and never
+    resamples the datasets, so a longer arm gives no between-corpus
+    variability; averaging two dataset advantages is if anything less variable
+    than taking one. Nothing about a patient-level interval can speak to how
+    the estimand would move under a different held-out corpus.
+
+    Its centre averages two corpora that disagree by a factor of seventeen on
+    the comparator-free quantity, weighting them equally for no reason beyond
+    convenience, so the point estimate should not be read as an estimate of
+    anything. It is a secondary estimand in a separate artifact and never the
+    pre-registered one -- widening the PRIMARY arm with a corpus chosen after
+    the primary result was seen would move the headline toward a post-hoc
+    finding, which is the practice this study is about.
     """
     held = set(held_out or [REPLICATION_DATASET])
     adv_in: dict[str, float] = {}

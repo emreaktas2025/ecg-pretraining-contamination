@@ -880,14 +880,27 @@ capture. A narrow interval here is partly an artefact of that structure and
 should not be read as evidence that the effect would replicate across other
 external corpora. The claim this design supports is ``ECG-FM's advantage over
 the baseline is smaller on CODE-15\% than on its pretraining corpora'', and not
-``smaller on held-out data in general''. ST-MEM (Section~\ref{sec:stmem}) narrows this without closing it: its
-held-out arm is CPSC-Extra \emph{and} Georgia, so its bootstrap does see
-between-dataset variation, and its interval is correspondingly wider
-($[-0.0213, +0.0089]$ against ECG-FM's $[+0.0010, +0.0129]$) --- which is what a
-structurally narrow interval looks like once the structure is relaxed. Two
-datasets is still not a corpus, and a held-out source that no surveyed model
-trained on, evaluated across several models, remains the single most valuable
-extension of this work.
+``smaller on held-out data in general''.
+
+An earlier version of this paper offered ST-MEM (Section~\ref{sec:stmem}) as a
+partial cure, on the grounds that its two-dataset held-out arm lets the
+bootstrap see between-dataset variation and that its wider interval % retracted-ok: this sentence states the withdrawn mechanism on purpose; the next sentence withdraws it
+
+($[-0.0213, +0.0089]$ against ECG-FM's $[+0.0010, +0.0129]$) is what a relaxed
+structure looks like. The observation is right and the mechanism was wrong. A
+patient-level bootstrap resamples patients \emph{within} each dataset and never
+resamples the datasets themselves, so a two-dataset arm buys no between-corpus
+variability either --- and averaging two dataset-level advantages is, if
+anything, less variable than taking one. ST-MEM's interval is wider because
+CPSC-Extra and Georgia are small and class-sparse, not because its arm is
+longer.
+
+The correction matters because it says the limitation is not addressed by
+adding datasets to the arm \emph{at all}. No patient-level interval, at any arm
+length, can speak to how the estimand would move under a different held-out
+corpus; only exchanging the corpus shows that. A held-out source that no
+surveyed model trained on, evaluated across several models, remains the single
+most valuable extension of this work.
 
 SPH (Section~\ref{sec:sph}) makes the same point without changing models, and
 makes it more sharply than we would like. It is a second corpus verifiably

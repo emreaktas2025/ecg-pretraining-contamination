@@ -276,6 +276,28 @@ RETRACTIONS = (
         retracted_in="828ce57, and again in 7d0c127",
         allowed_in={"tests/test_retracted_claims.py": "this guard"},
     ),
+    Retraction(
+        pattern=r"bootstrap (?:does |can )?se(?:e|es) between-dataset|"
+                r"see BETWEEN-dataset variability|"
+                r"sees? between-corpus variability",
+        what=("a two-dataset held-out arm lets the patient-level bootstrap "
+              "see between-dataset variability, so its interval is wider"),
+        why=(
+            "The bootstrap resamples patients WITHIN each dataset and never "
+            "resamples the datasets themselves, so arm length buys no "
+            "between-corpus variability at all. Averaging two dataset-level "
+            "advantages is, if anything, LESS variable than taking one -- "
+            "Var(mean) is (1/k^2) * sum(Var_i), which shrinks in k unless the "
+            "added datasets are far noisier. ST-MEM's interval is wider "
+            "because CPSC-Extra and Georgia are small and class-sparse, not "
+            "because its arm is longer. The observation was right and the "
+            "mechanism was invented; it mattered because it was offered as a "
+            "partial cure for the study's most important limitation, and the "
+            "limitation is in fact not addressed by arm length at any length."
+        ),
+        retracted_in="the commit adding this entry",
+        allowed_in={"tests/test_retracted_claims.py": "this guard"},
+    ),
 )
 
 

@@ -84,17 +84,22 @@ echo "sph strong done $(date -Is)" >> "$STATUS"
 
 # THE WIDENED ARM -- a SECONDARY sensitivity estimand, held out = {code15, sph}.
 #
-# It exists for the WIDTH of its interval, not its centre. The primary
-# estimand's held-out arm is one dataset, so its bootstrap resamples patients
-# within that one dataset and sees no BETWEEN-dataset variability at all; the
-# paper concedes the resulting interval is structurally narrow. With two
-# held-out corpora the bootstrap can show that variability, and since the two
-# corpora disagree it should show a lot of it.
+# CORRECTED before this ran: an earlier version of this comment said the arm
+# exists for the WIDTH of its interval, because a one-dataset arm lets the
+# bootstrap see no between-dataset variability. That is wrong. The bootstrap
+# resamples patients WITHIN each dataset and never resamples the datasets, so a
+# longer arm buys no between-corpus variability either -- averaging two dataset
+# advantages is if anything LESS variable than taking one. No patient-level
+# interval, at any arm length, says how the estimand moves under a different
+# held-out corpus.
 #
-# Its point estimate weights the two corpora equally, which is a choice with no
-# justification beyond convenience -- so the centre of this interval is not an
-# estimate of anything and the driver's provenance block says so. The primary
-# estimand is untouched: results/e2 is not written here.
+# What it actually is: the full held-out column as the E1 map now stands.
+# held_out_datasets("ecg_fm") is code15 AND sph; the primary estimand uses only
+# code15 because sph was not an option when it was pre-registered. Its centre
+# averages two corpora that disagree by a factor of seventeen, weighting them
+# equally for no reason beyond convenience, so it is not an estimate of
+# anything and the driver's provenance block says so. The primary estimand is
+# untouched: results/e2 is not written here.
 echo "=========== WIDENED ARM: held out = code15 + sph ==========="
 uv run python scripts/run_sph_replication.py \
     --held-out code15 sph \
