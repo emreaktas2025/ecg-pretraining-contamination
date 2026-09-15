@@ -10,6 +10,7 @@ from ecgcontam.stats.bootstrap import (
     bootstrap_ci,
     contamination_gap_ci,
     gap_from_predictions,
+    paired_gap_ci,
 )
 from ecgcontam.stats.estimand import contamination_gap, like_for_like_advantage
 
@@ -414,3 +415,113 @@ def test_gap_ci_handles_ragged_seed_coverage_without_crashing_or_faking_a_value(
     assert out["lo"] <= out["point"] <= out["hi"]
     assert out["valid_replicates"] > 0
     assert out["point"] == pytest.approx(gap_from_predictions(in_corpus, held_out))
+
+
+# --------------------------------------------------------------------------
+# The paired interval on gap - gap_placebo.
+#
+# That difference is the comparator-free quantity this project's claims are
+# about, and it was reported everywhere as a bare point estimate. Putting an
+# interval on it is only sound if the two arms are differenced WITHIN each
+# replicate; the tests below are about the two ways that could go wrong --
+# pairing arms that drew different patients, and pretending the arms are
+# independent.
+# --------------------------------------------------------------------------
+
+def _arms(advantage_real, advantage_placebo):
+    """One real arm and one placebo, sharing datasets, patients and seed.
+
+    Only the ``fm`` matrix differs between them, which is exactly how the real
+    pipeline differs: the placebo swaps the encoder and reuses its partner's
+    comparator predictions.
+    """
+    in_real = {"ptbxl": _predictions(advantage=advantage_real, seed=1),
+               "chapman": _predictions(advantage=advantage_real, seed=3)}
+    out_real = {"code15": _predictions(advantage=0.0, seed=2)}
+    in_plac = {"ptbxl": _predictions(advantage=advantage_placebo, seed=1),
+               "chapman": _predictions(advantage=advantage_placebo, seed=3)}
+    out_plac = {"code15": _predictions(advantage=0.0, seed=2)}
+    return (in_real, out_real), (in_plac, out_plac)
+
+
+def test_paired_interval_is_far_tighter_than_subtracting_endpoints():
+    """The reason this function exists rather than a subtraction.
+
+    Both arms are scored on the same resampled patients, so their gaps move
+    together. Differencing the intervals' endpoints assumes independence and
+    inflates the width; pairing within replicate does not.
+    """
+    (ir, orr), (ip, op) = _arms(0.15, 0.12)
+    real = contamination_gap_ci(ir, orr, b=300, seed=0, keep_replicates=True)
+    plac = contamination_gap_ci(ip, op, b=300, seed=0, keep_replicates=True)
+
+    paired = paired_gap_ci(real, plac)
+    naive = (real["hi"] - plac["lo"]) - (real["lo"] - plac["hi"])
+    assert paired["hi"] - paired["lo"] < 0.5 * naive, (
+        f"paired width {paired['hi'] - paired['lo']:.4f} is not meaningfully "
+        f"tighter than the independence-assuming {naive:.4f}; if that ever "
+        f"becomes true the correlation this method relies on has gone")
+    assert paired["point"] == pytest.approx(real["point"] - plac["point"])
+    assert paired["lo"] < paired["point"] < paired["hi"]
+
+
+def test_arms_that_drew_different_patients_are_refused():
+    """The silent corruption: two arms over different dataset sets, or
+    different patients, whose replicate k has nothing to do with each other.
+    Differencing them would produce a confident interval around noise."""
+    (ir, orr), _ = _arms(0.15, 0.12)
+    real = contamination_gap_ci(ir, orr, b=120, seed=0, keep_replicates=True)
+    other = contamination_gap_ci({"ptbxl": ir["ptbxl"]}, orr,
+                                 b=120, seed=0, keep_replicates=True)
+    assert real["draw_fingerprint"] != other["draw_fingerprint"]
+    with pytest.raises(ValueError, match="different patient draws"):
+        paired_gap_ci(real, other)
+
+
+def test_a_different_seed_is_refused_even_at_the_same_datasets():
+    (ir, orr), _ = _arms(0.15, 0.12)
+    a = contamination_gap_ci(ir, orr, b=120, seed=0, keep_replicates=True)
+    b = contamination_gap_ci(ir, orr, b=120, seed=7, keep_replicates=True)
+    with pytest.raises(ValueError, match="different patient draws"):
+        paired_gap_ci(a, b)
+
+
+def test_an_interval_without_replicates_cannot_be_paired():
+    (ir, orr), (ip, op) = _arms(0.15, 0.12)
+    real = contamination_gap_ci(ir, orr, b=120, seed=0)
+    plac = contamination_gap_ci(ip, op, b=120, seed=0, keep_replicates=True)
+    assert "replicates" not in real, "replicates must stay opt-in"
+    with pytest.raises(KeyError, match="carries no replicates"):
+        paired_gap_ci(real, plac)
+
+
+def test_keeping_replicates_changes_nothing_about_the_interval():
+    """The option must be observationally inert -- an artifact recomputed with
+    it on has to report the same numbers as the one already committed."""
+    (ir, orr), _ = _arms(0.15, 0.12)
+    plain = contamination_gap_ci(ir, orr, b=200, seed=0)
+    kept = contamination_gap_ci(ir, orr, b=200, seed=0, keep_replicates=True)
+    for key in ("point", "lo", "hi", "b", "valid_replicates", "covers_zero"):
+        assert plain[key] == kept[key], key
+
+
+def test_replicate_indices_stay_aligned_across_discards():
+    """A discarded replicate is stored as None rather than dropped, so index k
+    means the same draw in both arms. Dropping it instead would shift every
+    later replicate and pair arm A's draw k against arm B's draw k+1."""
+    (ir, orr), _ = _arms(0.15, 0.12)
+    out = contamination_gap_ci(ir, orr, b=150, seed=0, keep_replicates=True)
+    assert len(out["replicates"]) == 150
+    assert sum(1 for v in out["replicates"] if v is not None) == \
+        out["valid_replicates"]
+
+
+def test_the_paired_point_estimate_is_the_algebraic_difference():
+    """gap - gap_placebo must be exactly the two points' difference, not a
+    bootstrap mean -- the identity the paper derives is about the estimates,
+    and a resampled centre would quietly break it."""
+    (ir, orr), (ip, op) = _arms(0.20, 0.05)
+    real = contamination_gap_ci(ir, orr, b=200, seed=0, keep_replicates=True)
+    plac = contamination_gap_ci(ip, op, b=200, seed=0, keep_replicates=True)
+    paired = paired_gap_ci(real, plac)
+    assert paired["point"] == real["point"] - plac["point"]

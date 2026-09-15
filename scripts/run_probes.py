@@ -605,7 +605,8 @@ def leave_one_out_gaps(adv_in: dict[str, float],
 
 
 def estimand_ci(model: str, cached: dict[str, DatasetPredictions],
-                b: int = 2000, seed: int = 0) -> dict:
+                b: int = 2000, seed: int = 0,
+                keep_replicates: bool = True) -> dict:
     """Patient-level bootstrap CI on this model's contamination gap.
 
     The plan's publication-variables section requires the primary estimand be
@@ -614,12 +615,20 @@ def estimand_ci(model: str, cached: dict[str, DatasetPredictions],
     the finding. Splitting the cached predictions by the same
     ``partition_side`` the point estimate uses keeps the two in lockstep --
     including its refusal to sweep an UNSTATED dataset into the held-out arm.
+
+    The replicates are kept by DEFAULT here, and only here. They are what lets
+    an arm and its placebo be differenced replicate-by-replicate into an
+    interval on the comparator-free quantity (``paired_gap_ci``), which is
+    otherwise reportable only as a bare point estimate. They cost ~40 KB per
+    artifact. The leave-one-out intervals below do not keep them: that would
+    multiply the cost by the number of in-corpus datasets to support a pairing
+    nothing asks for.
     """
     sides = {ds: partition_side(model, ds) for ds in cached}
     return contamination_gap_ci(
         {ds: dp for ds, dp in cached.items() if sides[ds] == IN_CORPUS},
         {ds: dp for ds, dp in cached.items() if sides[ds] != IN_CORPUS},
-        b=b, seed=seed)
+        b=b, seed=seed, keep_replicates=keep_replicates)
 
 
 def leave_one_out_ci(model: str, cached: dict[str, DatasetPredictions],

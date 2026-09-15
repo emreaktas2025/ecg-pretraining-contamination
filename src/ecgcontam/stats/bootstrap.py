@@ -5,6 +5,17 @@ Two entry points:
 ``bootstrap_ci``            the plain cluster bootstrap of a statistic over a
                             1-D array of per-record values.
 
+``paired_gap_ci``           an interval on ``gap - gap_placebo``, formed by
+                            differencing two ``contamination_gap_ci`` results
+                            REPLICATE BY REPLICATE. That quantity is
+                            comparator-free by construction and is what this
+                            project's claims turn on, but the two arms are
+                            evaluated on the same resampled patients and are
+                            therefore strongly correlated -- so it cannot be
+                            obtained by subtracting two intervals' endpoints.
+                            Pass ``keep_replicates=True`` to both arms to make
+                            it available.
+
 ``contamination_gap_ci``    the CI the pre-registration actually requires: a
                             patient-level interval on the PRIMARY ESTIMAND,
                             which is a difference of means over datasets where
@@ -22,6 +33,8 @@ standard cluster bootstrap for a fitted-model metric, and it is cheap enough to
 run on the interactive partition.
 """
 from dataclasses import dataclass
+
+import hashlib
 
 import numpy as np
 
@@ -133,7 +146,8 @@ def gap_from_predictions(in_corpus: dict[str, DatasetPredictions],
 def contamination_gap_ci(in_corpus: dict[str, DatasetPredictions],
                          held_out: dict[str, DatasetPredictions],
                          b: int = 2000, seed: int = 0,
-                         min_valid_fraction: float = 0.5) -> dict:
+                         min_valid_fraction: float = 0.5,
+                         keep_replicates: bool = False) -> dict:
     """Patient-level bootstrap CI on the primary estimand (spec section 6).
 
     Each replicate resamples patients WITH REPLACEMENT independently within
@@ -168,6 +182,7 @@ def contamination_gap_ci(in_corpus: dict[str, DatasetPredictions],
 
     rng = np.random.default_rng(seed)
     replicates = []
+    per_replicate: list[float | None] = []
     discarded = 0
     for _ in range(b):
         rows = {}
@@ -175,9 +190,13 @@ def contamination_gap_ci(in_corpus: dict[str, DatasetPredictions],
             drawn = rng.choice(unique, size=len(unique), replace=True)
             rows[ds] = np.concatenate([by_patient[g] for g in drawn])
         try:
-            replicates.append(gap_from_predictions(in_corpus, held_out, rows))
+            value = gap_from_predictions(in_corpus, held_out, rows)
         except ValueError:
             discarded += 1                  # undefined replicate, not a zero
+            per_replicate.append(None)      # index alignment is the point
+        else:
+            replicates.append(value)
+            per_replicate.append(float(value))
 
     if len(replicates) < min_valid_fraction * b:
         raise ValueError(
@@ -188,7 +207,7 @@ def contamination_gap_ci(in_corpus: dict[str, DatasetPredictions],
             "report one.")
 
     lo, hi = np.percentile(replicates, [2.5, 97.5])
-    return {
+    out = {
         "point": float(point),
         "lo": float(lo),
         "hi": float(hi),
@@ -196,4 +215,81 @@ def contamination_gap_ci(in_corpus: dict[str, DatasetPredictions],
         "valid_replicates": len(replicates),
         "level": 0.95,
         "covers_zero": bool(lo <= 0.0 <= hi),
+    }
+    if keep_replicates:
+        out["replicates"] = per_replicate
+        out["draw_fingerprint"] = _draw_fingerprint(index, seed, b)
+    return out
+
+
+def _draw_fingerprint(index: dict, seed: int, b: int) -> str:
+    """Identifies the exact sequence of patient draws this interval used.
+
+    Two arms can only be paired replicate-by-replicate if their bootstraps
+    drew the same patients in the same order. That holds when the seed, the
+    replicate count, the dataset iteration order and every dataset's unique
+    patient array match -- the draws depend on nothing else, and in particular
+    not on which encoder produced the predictions being scored. Rather than
+    assume it, each interval records a fingerprint of those inputs and
+    ``paired_gap_ci`` refuses a pair whose fingerprints differ.
+    """
+    h = hashlib.sha256()
+    h.update(f"seed={seed};b={b};".encode())
+    for ds, (unique, _) in index.items():
+        h.update(ds.encode())
+        h.update(np.asarray(unique).astype("U").tobytes())
+    return h.hexdigest()[:16]
+
+
+def paired_gap_ci(real: dict, placebo: dict, level: float = 0.95) -> dict:
+    """Interval for ``gap - gap_placebo`` from two intervals' stored replicates.
+
+    WHY THIS IS NOT THE DIFFERENCE OF TWO INTERVALS. The real arm and its
+    placebo are evaluated on the SAME resampled patients in every replicate,
+    so their gaps are strongly positively correlated. Subtracting the two
+    intervals' endpoints would assume independence and give something far too
+    wide; pairing within replicate is what makes the interval on the
+    difference correct, and it is why the replicates are stored at all.
+
+    WHY THE QUANTITY DESERVES ONE. ``gap - gap_placebo`` is comparator-free by
+    construction (the comparator cancels exactly), which makes it the quantity
+    this project's claims are actually about -- and until now it was reported
+    everywhere as a point estimate with no uncertainty attached.
+
+    A replicate undefined in EITHER arm is dropped from the pairing, so the
+    difference is never formed from a replicate one side could not score.
+    """
+    for name, node in (("real", real), ("placebo", placebo)):
+        if "replicates" not in node:
+            raise KeyError(
+                f"the {name} interval carries no replicates; recompute it "
+                f"with keep_replicates=True. A paired interval cannot be "
+                f"reconstructed from endpoints.")
+    if real["draw_fingerprint"] != placebo["draw_fingerprint"]:
+        raise ValueError(
+            f"the two arms bootstrapped different patient draws "
+            f"({real['draw_fingerprint']} vs {placebo['draw_fingerprint']}). "
+            "Pairing them replicate-by-replicate would difference unrelated "
+            "resamples; refusing.")
+
+    a, c = real["replicates"], placebo["replicates"]
+    if len(a) != len(c):
+        raise ValueError(f"replicate counts differ: {len(a)} vs {len(c)}")
+    paired = [x - y for x, y in zip(a, c) if x is not None and y is not None]
+    if len(paired) < 0.5 * len(a):
+        raise ValueError(
+            f"only {len(paired)} of {len(a)} replicates were defined in both "
+            "arms; the paired interval is not trustworthy.")
+
+    tail = (1.0 - level) / 2.0 * 100.0
+    lo, hi = np.percentile(paired, [tail, 100.0 - tail])
+    return {
+        "point": float(real["point"] - placebo["point"]),
+        "lo": float(lo),
+        "hi": float(hi),
+        "b": len(a),
+        "paired_replicates": len(paired),
+        "level": level,
+        "covers_zero": bool(lo <= 0.0 <= hi),
+        "draw_fingerprint": real["draw_fingerprint"],
     }

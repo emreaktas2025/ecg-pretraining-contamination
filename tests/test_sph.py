@@ -513,3 +513,109 @@ def test_the_placebo_corrected_estimand_is_comparator_free():
             "the difference of gaps is not reproduced by the probe arms alone, "
             "so the comparator did not cancel -- the two arms are not sharing "
             "one comparator and are not a matched pair")
+
+
+# --------------------------------------------------------------------------
+# The widened held-out arm.
+#
+# A secondary sensitivity estimand: held-out arm = {code15, sph} rather than
+# {sph}. Its purpose is the WIDTH of the bootstrap interval, which an arm of
+# size one structurally cannot show, and it is a separate artifact from both
+# the primary estimand and the replication. The failure that matters is not
+# arithmetic -- it is this arm leaking into the pre-registered one.
+# --------------------------------------------------------------------------
+
+def test_the_widened_arm_holds_both_corpora_and_leaves_the_rest_in_corpus():
+    assemble_replication_result = \
+        _load_script("run_sph_replication").assemble_replication_result
+    datasets = ["ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia",
+                "code15", "sph"]
+    fm = {ds: {"1dAVb": 0.9, "macro": 0.9} for ds in datasets}
+    base = {ds: {"1dAVb": 0.8, "macro": 0.8} for ds in datasets}
+    base["sph"] = {"1dAVb": 0.85, "macro": 0.85}
+    base["code15"] = {"1dAVb": 0.75, "macro": 0.75}
+
+    result = assemble_replication_result("ecg_fm", fm, base,
+                                         ["code15", "sph"])
+    assert set(result["posthoc_held_out"]) == {"code15", "sph"}
+    assert "code15" not in result["in_corpus"]
+    assert result["posthoc"] is True, (
+        "a widened arm is still post-hoc; it contains a corpus chosen after "
+        "the primary result was seen")
+    # mean in-corpus advantage 0.1, held-out arm mean of 0.05 and 0.15.
+    assert result["replication_gap"] == pytest.approx(0.0)
+
+
+def test_a_held_out_arm_short_of_a_requested_corpus_is_refused():
+    """The quiet failure: sph scored, code15 requested but absent. Without
+    this the driver reports a gap against {sph} while its metadata says
+    {code15, sph}, and the artifact is self-inconsistent in a way nothing
+    downstream would catch."""
+    assemble_replication_result = \
+        _load_script("run_sph_replication").assemble_replication_result
+    with pytest.raises(ValueError, match="requested but not"):
+        assemble_replication_result(
+            "ecg_fm",
+            {"ptbxl": {"1dAVb": 0.9}, "sph": {"1dAVb": 0.9}},
+            {"ptbxl": {"1dAVb": 0.8}, "sph": {"1dAVb": 0.8}},
+            ["code15", "sph"])
+
+
+def test_an_in_corpus_dataset_cannot_be_moved_into_the_widened_arm():
+    """The abuse this parameter invites: widen the arm until the gap says
+    something. partition_side is still the authority."""
+    assemble_replication_result = \
+        _load_script("run_sph_replication").assemble_replication_result
+    with pytest.raises(ValueError, match="must be verified held-out"):
+        assemble_replication_result(
+            "ecg_fm",
+            {"ptbxl": {"1dAVb": 0.9}, "ningbo": {"1dAVb": 0.9},
+             "sph": {"1dAVb": 0.9}},
+            {"ptbxl": {"1dAVb": 0.8}, "ningbo": {"1dAVb": 0.8},
+             "sph": {"1dAVb": 0.8}},
+            ["ningbo", "sph"])
+
+
+def test_the_default_arm_is_unchanged_by_the_new_parameter():
+    """Every existing caller passes no held_out and must be unaffected."""
+    assemble_replication_result = \
+        _load_script("run_sph_replication").assemble_replication_result
+    fm = {ds: {"1dAVb": 0.9} for ds in
+          ["ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia", "sph"]}
+    base = {ds: {"1dAVb": 0.8} for ds in fm}
+    a = assemble_replication_result("ecg_fm", fm, base)
+    b = assemble_replication_result("ecg_fm", fm, base, ["sph"])
+    assert a == {k: v for k, v in b.items()}
+
+
+def test_the_widened_arm_cannot_be_written_to_the_replication_artifact():
+    """--out guarding, exercised through the parser rather than described.
+
+    replication.json is the reference-comparator replication. A widened arm
+    landing there would overwrite the result the paper's SPH section quotes.
+    """
+    import subprocess
+    import sys as _sys
+    script = (pathlib.Path(__file__).resolve().parent.parent / "scripts"
+              / "run_sph_replication.py")
+    proc = subprocess.run(
+        [_sys.executable, str(script), "--held-out", "code15", "sph"],
+        capture_output=True, text=True)
+    assert proc.returncode != 0
+    assert "widened held-out arm" in proc.stderr, proc.stderr
+
+
+def test_a_widened_arm_without_sph_is_refused():
+    """An arm of {code15} alone IS the primary estimand. This driver writing
+    it would put a post-hoc namespace's fingerprints on the pre-registered
+    result."""
+    import subprocess
+    import sys as _sys
+    script = (pathlib.Path(__file__).resolve().parent.parent / "scripts"
+              / "run_sph_replication.py")
+    proc = subprocess.run(
+        [_sys.executable, str(script), "--held-out", "code15",
+         "--out", "replication_widened.json"],
+        capture_output=True, text=True)
+    assert proc.returncode != 0
+    assert "does not contain" in proc.stderr, proc.stderr

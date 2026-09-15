@@ -133,37 +133,54 @@ OUT_SUBDIR = "sph"                              # never "e2"
 
 def assemble_replication_result(model: str,
                                 fm_scores: dict[str, dict[str, float]],
-                                baselines: dict[str, dict[str, float]]) -> dict:
+                                baselines: dict[str, dict[str, float]],
+                                held_out: list[str] | None = None) -> dict:
     """Pure assembly of the post-hoc replication table (no I/O), mirroring
     run_probes.assemble_model_result.
 
-    Every non-sph dataset must partition IN_CORPUS and sph must partition
-    HELD_OUT under the E1 map -- ``partition_side`` raises for UNSTATED rows
-    (hubert_ecg), so an unverified model can never acquire a replication gap
-    here, exactly as it never acquires a primary one.
+    Every dataset outside ``held_out`` must partition IN_CORPUS and every
+    dataset inside it must partition HELD_OUT under the E1 map --
+    ``partition_side`` raises for UNSTATED rows (hubert_ecg), so an unverified
+    model can never acquire a replication gap here, exactly as it never
+    acquires a primary one.
+
+    ``held_out`` defaults to sph alone, which is the replication proper. A
+    LONGER arm is the widened-arm sensitivity analysis: it exists to let the
+    patient-level bootstrap see BETWEEN-dataset variability, which an arm of
+    size one cannot show it. It is a secondary estimand in a separate artifact
+    and never the pre-registered one -- widening the primary arm with a corpus
+    chosen after the primary result was seen would move the headline toward a
+    post-hoc finding, which is the practice this study is about.
     """
+    held = set(held_out or [REPLICATION_DATASET])
     adv_in: dict[str, float] = {}
-    adv_sph: dict[str, float] = {}
+    adv_out: dict[str, float] = {}
     for ds, fm in fm_scores.items():
         advantage = like_for_like_advantage(fm, baselines[ds])
         side = partition_side(model, ds)
-        if ds == REPLICATION_DATASET:
+        if ds in held:
             if side != HELD_OUT:
                 raise ValueError(
-                    f"{model!r}/{ds!r} partitions {side!r}; the replication "
+                    f"{model!r}/{ds!r} partitions {side!r}; a replication "
                     "corpus must be verified held-out (NEITHER) in the E1 map")
-            adv_sph[ds] = advantage
+            adv_out[ds] = advantage
         else:
             if side != IN_CORPUS:
                 raise ValueError(
                     f"{model!r}/{ds!r} partitions {side!r}; only in-corpus "
                     "datasets may form the replication's in-corpus arm")
             adv_in[ds] = advantage
+    missing = held - set(adv_out)
+    if missing:
+        raise ValueError(
+            f"held-out datasets {sorted(missing)} were requested but not "
+            f"scored; a held-out arm silently short of a corpus would report "
+            f"a gap against a different arm than the one named")
     return {
         "posthoc": True,
         "in_corpus": adv_in,
-        "posthoc_held_out": adv_sph,
-        "replication_gap": contamination_gap(adv_in, adv_sph),
+        "posthoc_held_out": adv_out,
+        "replication_gap": contamination_gap(adv_in, adv_out),
     }
 
 
@@ -265,6 +282,14 @@ def main() -> None:
     ap.add_argument("--recipe", default="original", choices=("original", "strong"))
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--batch-size", type=int, default=32)
+    # THE WIDENED ARM. Default is sph alone -- the replication proper. Passing
+    # more than one corpus produces the secondary sensitivity estimand whose
+    # purpose is the interval's WIDTH, not its centre: with two held-out
+    # corpora the patient-level bootstrap resamples across them and can show
+    # between-dataset variability that an arm of size one structurally hides.
+    ap.add_argument("--held-out", nargs="+", default=[REPLICATION_DATASET],
+                    help="held-out corpora for this arm. Every one must be "
+                         "NEITHER for the model in the E1 map.")
     ap.add_argument("--out", default="replication.json",
                     help="filename under <results>/sph/. A non-default "
                          "comparator MUST use a distinct name -- both "
@@ -275,13 +300,23 @@ def main() -> None:
     default_comparator = (args.arch, args.recipe, args.epochs, args.batch_size) \
         == ("small", "original", 30, 32)
     is_placebo = args.fm_tag != args.baseline_tag
-    if (not default_comparator or is_placebo) and args.out == "replication.json":
+    held_out = sorted(dict.fromkeys(args.held_out))
+    default_arm = held_out == [REPLICATION_DATASET]
+    if (not default_comparator or is_placebo or not default_arm) \
+            and args.out == "replication.json":
         ap.error(
             "refusing to overwrite replication.json with a non-default "
-            "comparator or with the placebo arm: pass --out (e.g. "
-            "replication_xresnet1d101.json, replication_placebo.json). Both "
-            "comparators and both arms are reported; an artifact that "
-            "silently replaced another would make that impossible to check.")
+            "comparator, a widened held-out arm, or the placebo arm: pass "
+            "--out (e.g. replication_xresnet1d101.json, "
+            "replication_placebo.json, replication_widened.json). Every arm "
+            "is reported; an artifact that silently replaced another would "
+            "make that impossible to check.")
+    if not default_arm and REPLICATION_DATASET not in held_out:
+        ap.error(
+            f"--held-out {held_out} does not contain {REPLICATION_DATASET!r}. "
+            "This driver's whole reason to exist is the post-hoc corpus; an "
+            "arm without it is the primary estimand, which run_probes.py "
+            "owns and this script must never write.")
 
     # --- replication gap ---------------------------------------------------
     # load_placebo_predictions with the two tags EQUAL is exactly
@@ -290,18 +325,21 @@ def main() -> None:
     # arm cannot drift from the placebo it is compared against.
     cached = run_placebo.load_placebo_predictions(
         fm_tag=args.fm_tag, baseline_tag=args.baseline_tag,
-        datasets=IN_CORPUS_DATASETS + [REPLICATION_DATASET],
+        datasets=IN_CORPUS_DATASETS + held_out,
         arch=args.arch, recipe=args.recipe, epochs=args.epochs,
         batch_size=args.batch_size)
     fm_scores = run_probes.scores_from_predictions(cached, "fm")
     baselines = run_probes.scores_from_predictions(cached, "baseline")
 
-    result = assemble_replication_result(GAP_MODEL, fm_scores, baselines)
+    result = assemble_replication_result(GAP_MODEL, fm_scores, baselines,
+                                         held_out)
+    result["held_out_arm"] = held_out
     result["ci"] = contamination_gap_ci(
-        {ds: dp for ds, dp in cached.items() if ds != REPLICATION_DATASET},
-        {REPLICATION_DATASET: cached[REPLICATION_DATASET]})
+        {ds: dp for ds, dp in cached.items() if ds not in set(held_out)},
+        {ds: cached[ds] for ds in held_out},
+        keep_replicates=True)
 
-    sph_dp = cached[REPLICATION_DATASET]
+    sph_dp = cached[REPLICATION_DATASET]  # counts are SPH's, on every arm
     payload = {
         "posthoc": True,
         "provenance": {
@@ -315,8 +353,20 @@ def main() -> None:
             "mapping": "AHA 82->1dAVb 106->RBBB 104->LBBB 22->SB 50->AF "
                        "21->ST; 105 (incomplete RBBB) unmapped; modifiers "
                        "ignored; all-negative records retained",
+            **({} if default_arm else {"widened_arm":
+                "SECONDARY sensitivity estimand, held-out arm = "
+                + ", ".join(held_out) + ". Reported for the WIDTH of its "
+                "interval, which an arm of size one cannot show, and never "
+                "as the primary estimand: run_probes.py's pinned DATASETS "
+                "list is untouched and results/e2 is not written here. Its "
+                "point estimate weights the held-out corpora equally, which "
+                "is a choice with no justification beyond convenience, so "
+                "the centre of this interval should not be read as an "
+                "estimate of anything."}),
         },
         "replication": result,
+        "held_out_arm": held_out,
+        "secondary_widened_arm": not default_arm,
         "scores": {
             "fm": nullify_non_finite(fm_scores),
             "baseline": nullify_non_finite(baselines),
@@ -331,7 +381,8 @@ def main() -> None:
 
     ci = result["ci"]
     print(f"{GAP_MODEL}: POST-HOC replication "
-          f"{'PLACEBO ' if is_placebo else ''}gap (in-corpus minus sph) = "
+          f"{'PLACEBO ' if is_placebo else ''}gap "
+          f"(in-corpus minus {'+'.join(held_out)}) = "
           f"{result['replication_gap']:+.4f} "
           f"[95% CI {ci['lo']:+.4f}, {ci['hi']:+.4f}] "
           f"(b={ci['b']}, valid={ci['valid_replicates']}"
