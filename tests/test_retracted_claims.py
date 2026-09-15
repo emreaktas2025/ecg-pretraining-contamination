@@ -795,3 +795,228 @@ def test_the_ningbo_collapse_is_attributed_to_the_recipe_by_an_intervention():
     assert "0.9846" in text, (
         "the paper must quote the arm that isolates the claim, not only the "
         "confounded one")
+
+
+# --------------------------------------------------------------------------
+# Every four-decimal number the Results and Limitations sections state is
+# either read straight out of an artifact or is a DIFFERENCE of two artifact
+# values. There is no third category, and a number in a third category is
+# either stale or invented.
+#
+# The sweep below establishes that mechanically; the table under it pins the
+# derived ones, which the sweep cannot check because a difference appears in
+# no file by construction. Between them there is no number in the paper's
+# empirical sections that nothing is watching.
+# --------------------------------------------------------------------------
+
+def _results_section(text: str) -> str:
+    start = text.index(r"\section{Results}")
+    end = text.index(r"\section{The contamination map in full}")
+    body = text[start:end]
+    return "\n".join("" if l.strip().startswith("%") else l.split("%")[0]
+                     for l in body.split("\n"))
+
+
+def _artifact_floats() -> set:
+    import json
+    vals = set()
+
+    def walk(o):
+        if isinstance(o, dict):
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+        elif isinstance(o, float) or (isinstance(o, int)
+                                      and not isinstance(o, bool)):
+            vals.add(float(o))
+
+    for path in (REPO / "results").rglob("*.json"):
+        try:
+            walk(json.loads(path.read_text()))
+        except Exception:
+            continue
+    return vals
+
+
+# Each entry names a number the paper states, and the computation over
+# artifacts that produces it. A plain difference of two gaps covers most of
+# them; the SPH per-dataset quantities do not fit that shape, so an entry
+# carries a callable rather than a pair of filenames.
+def _node(rel: str) -> dict:
+    import json
+    d = json.loads((REPO / "results" / rel).read_text())
+    for key in ("placebo", "replication"):
+        if key in d:
+            return d[key]
+    return d["models"]["ecg_fm"]
+
+
+def _gap(rel: str) -> float:
+    node = _node(rel)
+    return float(node.get("gap", node.get("replication_gap")))
+
+
+def _stmem_gap(rel: str) -> float:
+    import json
+    d = json.loads((REPO / "results" / rel).read_text())
+    node = d["placebo"] if "placebo" in d else d["models"]["st_mem"]
+    return float(node["gap"])
+
+
+def _corrected_per_dataset(real_rel: str, placebo_rel: str) -> dict:
+    """Per-dataset real-minus-placebo advantage, which is comparator-free."""
+    r, p = _node(real_rel), _node(placebo_rel)
+    out = {}
+    for arm in ("in_corpus", "held_out", "posthoc_held_out"):
+        for ds in r.get(arm, {}):
+            out[ds] = float(r[arm][ds]) - float(p[arm][ds])
+    return out
+
+
+def _sph_corrected():
+    return _corrected_per_dataset("sph/replication.json",
+                                  "sph/replication_placebo.json")
+
+
+def _sph_leave_one_out(rank: int) -> float:
+    """SPH's gap on the comparator-free arm with the rank-th largest
+    in-corpus dataset dropped. rank 0 is the largest."""
+    c = _sph_corrected()
+    held = c.pop("sph")
+    drop = sorted(c, key=c.get, reverse=True)[rank]
+    rest = [v for k, v in c.items() if k != drop]
+    return sum(rest) / len(rest) - held
+
+
+DERIVED = [
+    # (stated, label, needed artifacts, computation)
+    (-0.0671, "decomposition: total fall",
+     ["e2/probes_xresnet1d101.json", "e2/probes.json"],
+     lambda: _gap("e2/probes_xresnet1d101.json") - _gap("e2/probes.json")),
+    (-0.0643, "decomposition: recipe only",
+     ["e2/probes_small_strong_b32.json", "e2/probes.json"],
+     lambda: _gap("e2/probes_small_strong_b32.json") - _gap("e2/probes.json")),
+    (-0.0082, "decomposition: architecture",
+     ["e2/probes_xresnet1d101.json", "e2/probes_small_strong_b128.json"],
+     lambda: _gap("e2/probes_xresnet1d101.json")
+     - _gap("e2/probes_small_strong_b128.json")),
+    (0.0053, "decomposition: batch size",
+     ["e2/probes_small_strong_b128.json", "e2/probes_small_strong_b32.json"],
+     lambda: _gap("e2/probes_small_strong_b128.json")
+     - _gap("e2/probes_small_strong_b32.json")),
+
+    # The label-budget negative control on our own design: the fractional arms
+    # swing tenfold, the equal-count arms are flat.
+    (-0.0715, "fractional 1%",
+     ["e2/probes_xresnet1d101_lf01.json", "e4/placebo_xresnet1d101_lf01.json"],
+     lambda: _gap("e2/probes_xresnet1d101_lf01.json")
+     - _gap("e4/placebo_xresnet1d101_lf01.json")),
+    (-0.0220, "fractional 5%",
+     ["e2/probes_xresnet1d101_lf05.json", "e4/placebo_xresnet1d101_lf05.json"],
+     lambda: _gap("e2/probes_xresnet1d101_lf05.json")
+     - _gap("e4/placebo_xresnet1d101_lf05.json")),
+    (-0.0070, "fractional 10%",
+     ["e2/probes_xresnet1d101_lf10.json", "e4/placebo_xresnet1d101_lf10.json"],
+     lambda: _gap("e2/probes_xresnet1d101_lf10.json")
+     - _gap("e4/placebo_xresnet1d101_lf10.json")),
+    (-0.0913, "equal count 100",
+     ["e2/probes_xresnet1d101_n100.json", "e4/placebo_xresnet1d101_n100.json"],
+     lambda: _gap("e2/probes_xresnet1d101_n100.json")
+     - _gap("e4/placebo_xresnet1d101_n100.json")),
+    (-0.0876, "equal count 300",
+     ["e2/probes_xresnet1d101_n300.json", "e4/placebo_xresnet1d101_n300.json"],
+     lambda: _gap("e2/probes_xresnet1d101_n300.json")
+     - _gap("e4/placebo_xresnet1d101_n300.json")),
+    (-0.0814, "equal count 1000",
+     ["e2/probes_xresnet1d101_n1000.json", "e4/placebo_xresnet1d101_n1000.json"],
+     lambda: _gap("e2/probes_xresnet1d101_n1000.json")
+     - _gap("e4/placebo_xresnet1d101_n1000.json")),
+
+    # ST-MEM: real minus placebo at two of its three comparators.
+    (-0.0448, "st_mem corrected, small/strong/32",
+     ["e2/probes_small_strong_b32.json",
+      "e4/placebo_st_mem_small_strong_b32.json"],
+     lambda: _stmem_gap("e2/probes_small_strong_b32.json")
+     - _stmem_gap("e4/placebo_st_mem_small_strong_b32.json")),
+    (-0.0451, "st_mem corrected, xresnet1d101/strong/128",
+     ["e2/probes_st_mem_xresnet1d101.json",
+      "e4/placebo_st_mem_xresnet1d101.json"],
+     lambda: _stmem_gap("e2/probes_st_mem_xresnet1d101.json")
+     - _stmem_gap("e4/placebo_st_mem_xresnet1d101.json")),
+
+    # The comparator-free quantity on each held-out corpus, and the SPH
+    # per-dataset numbers the section quotes.
+    (0.0022, "code15 corrected, reference comparator",
+     ["e2/probes.json", "e4/placebo.json"],
+     lambda: _gap("e2/probes.json") - _gap("e4/placebo.json")),
+    (0.0376, "sph corrected, reference comparator",
+     ["sph/replication.json", "sph/replication_placebo.json"],
+     lambda: _gap("sph/replication.json")
+     - _gap("sph/replication_placebo.json")),
+    (0.0669, "sph: smallest in-corpus corrected advantage",
+     ["sph/replication.json", "sph/replication_placebo.json"],
+     lambda: min(v for k, v in _sph_corrected().items() if k != "sph")),
+    (0.1217, "sph: largest in-corpus corrected advantage",
+     ["sph/replication.json", "sph/replication_placebo.json"],
+     lambda: max(v for k, v in _sph_corrected().items() if k != "sph")),
+    (0.0311, "sph: dropping the largest in-corpus dataset",
+     ["sph/replication.json", "sph/replication_placebo.json"],
+     lambda: _sph_leave_one_out(0)),
+    (0.0326, "sph: dropping the second largest",
+     ["sph/replication.json", "sph/replication_placebo.json"],
+     lambda: _sph_leave_one_out(1)),
+]
+
+
+@pytest.mark.parametrize("stated,label,needs,compute", DERIVED,
+                         ids=[row[1] for row in DERIVED])
+def test_each_derived_number_is_the_computation_it_claims_to_be(
+        stated, label, needs, compute):
+    for rel in needs:
+        if not (REPO / "results" / rel).exists():
+            pytest.skip(f"{rel} not present in this tree")
+    actual = compute()
+    assert abs(actual - stated) < 5e-4, (
+        f"{label}: the paper states {stated:+.4f}, the artifacts give "
+        f"{actual:+.4f}")
+    assert f"{abs(stated):.4f}" in _results_section(
+        (REPO / "paper" / "main.tex").read_text()), (
+        f"{label}: {stated:+.4f} is pinned here but no longer appears in the "
+        f"paper. Either the claim was dropped -- in which case drop this "
+        f"entry -- or the number moved and this table went stale.")
+
+
+def test_no_number_in_the_paper_is_unaccounted_for():
+    """The sweep. Every four-decimal number in Results and Limitations must be
+    in an artifact or in the DERIVED table above.
+
+    This is the check that would catch a number that is simply wrong: one
+    copied from an older run, transcribed with a digit flipped, or written
+    from memory. None of the per-claim tests above can catch that, because
+    each of them only looks at the claims someone thought to pin.
+    """
+    import re
+    body = _results_section((REPO / "paper" / "main.tex").read_text())
+    stated = {m.group(0) for m in re.finditer(r"-?\d\.\d{4}\b", body)}
+    if not (REPO / "results" / "e2" / "probes.json").exists():
+        pytest.skip("artifacts not present in this tree")
+    vals = _artifact_floats()
+    derived = {abs(row[0]) for row in DERIVED}
+
+    unaccounted = []
+    for s in sorted(stated):
+        x = abs(float(s))
+        if any(abs(x - abs(v)) < 5e-5 for v in vals):
+            continue
+        if any(abs(x - d) < 5e-4 for d in derived):
+            continue
+        unaccounted.append(s)
+
+    assert not unaccounted, (
+        "these numbers appear in the paper's Results or Limitations but in no "
+        "artifact and in no DERIVED entry:\n  " + "\n  ".join(unaccounted) +
+        "\n\nEither the number is stale or invented, or it is a legitimate "
+        "derived quantity that belongs in DERIVED with the computation that "
+        "produces it. Do not delete the number to make this pass.")
