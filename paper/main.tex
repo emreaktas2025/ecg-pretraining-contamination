@@ -888,6 +888,18 @@ structurally narrow interval looks like once the structure is relaxed. Two
 datasets is still not a corpus, and a held-out source that no surveyed model
 trained on, evaluated across several models, remains the single most valuable
 extension of this work.
+
+SPH (Section~\ref{sec:sph}) makes the same point without changing models, and
+makes it more sharply than we would like. It is a second corpus verifiably
+absent from ECG-FM's pretraining data, run through the identical pipeline, and
+the comparator-free quantity on it is $+0.0376$ against CODE-15\%'s $+0.0022$
+--- a factor of seventeen, and thirty-four times the reproducibility tolerance.
+Whatever is driving that, a held-out arm that can move by a factor of seventeen
+when its single dataset is exchanged is an arm whose narrow interval was never
+measuring between-corpus variability. \textbf{We therefore do not present the
+primary interval's width as a statement about how precisely this effect is
+known}, and a reader should treat the pre-registered null as a result about
+CODE-15\% specifically, which is all the design can support.
 This is also the constraint \citet{holistic} ran into from the other side when
 they judged that avoiding overlap ``was not feasible'' for want of an
 out-of-distribution ECG dataset.
