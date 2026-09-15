@@ -672,3 +672,54 @@ def test_the_determinism_arms_isolate_the_flag_not_the_hardware():
     o = json.loads(original.read_text())
     assert abs(o["per_dataset"]["chapman"]["macro_auroc_spread"] - 0.00661) < 5e-5
     assert abs(b["per_dataset"]["chapman"]["macro_auroc_spread"] - 0.00309) < 5e-5
+
+
+def test_the_cancellation_identity_holds_only_for_a_shared_comparator_fit():
+    """The condition on the paper's central derivation, measured.
+
+    Delta - Delta_placebo is comparator-free because a real arm and its
+    placebo share the comparator -- but "share" means the same FIT, not the
+    same specification. Recomputed from one cached set of comparator
+    predictions, every dataset's corrected advantage is identical under two
+    comparators that differ in architecture, recipe and batch size. The
+    committed primary artifacts were fitted separately and do not satisfy the
+    condition, and their deviation sits on exactly the dataset whose
+    comparator is not bit-reproducible.
+    """
+    import json
+    d = pathlib.Path(__file__).resolve().parent.parent / "results"
+    diag = d / "diagnostics" / "cancellation_diag.json"
+    if not diag.exists():
+        pytest.skip("cancellation diagnostic not present")
+    comp = json.loads(diag.read_text())["comparators"]
+    assert set(comp) == {"reference", "strong"}
+
+    for tag, rows in comp.items():
+        for ds, row in rows.items():
+            assert row["sets_agree"], (
+                f"{tag}/{ds}: the class intersection differs between the real "
+                f"arm and its placebo, which would break the identity for a "
+                f"reason the paper says does not apply")
+            assert abs(row["comparator_residual"]) < 1e-12, (
+                f"{tag}/{ds}: comparator residual {row['comparator_residual']}")
+
+    # The identity itself: same number under two very different comparators.
+    for ds in comp["reference"]:
+        a = comp["reference"][ds]["corrected_from_cache"]
+        b = comp["strong"][ds]["corrected_from_cache"]
+        assert abs(a - b) < 1e-8, f"{ds}: {a!r} vs {b!r}"
+
+    # And the committed artifacts deviate only where the comparator is not
+    # reproducible. Chapman is that dataset; the rest must match exactly.
+    probes = json.loads((d / "e2" / "probes.json").read_text())["models"]["ecg_fm"]
+    placebo = json.loads((d / "e4" / "placebo.json").read_text())["placebo"]
+    for ds, row in comp["reference"].items():
+        committed = probes["in_corpus"][ds] - placebo["in_corpus"][ds]
+        delta = committed - row["corrected_from_cache"]
+        if ds == "chapman":
+            assert abs(delta - (-0.00352311)) < 5e-6, delta
+        else:
+            assert abs(delta) < 1e-8, (
+                f"{ds} deviates from the shared-fit value by {delta}; only "
+                f"chapman should, since only chapman's comparator is "
+                f"nondeterministic")

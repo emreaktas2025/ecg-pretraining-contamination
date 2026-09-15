@@ -477,14 +477,36 @@ comparator appears nowhere. We confirmed this numerically on the arms of
 Section~\ref{sec:sph}, where two comparators give $0.0376001897$ and
 $0.0376001897$ --- identical to sixteen significant figures, with identical
 per-dataset probe differences. The small variation in the four values above is
-not comparator sensitivity either: the advantage is averaged over the classes
-scorable by \emph{both} arms, so a comparator that scores a different class set
-shifts which classes the mean runs over. That explanation is itself checkable,
-and we checked it: on the SPH arms of Section~\ref{sec:sph}, where the scorable
-class set does not move between the two comparators, the per-dataset corrected
-advantages agree to $1.4 \times 10^{-17}$; on the primary arms, where it does
-move, they differ by up to $0.0094$ on a single dataset while the difference of
-their means stays within $0.0012$.
+not comparator sensitivity in the sense the cancellation rules out. It is
+something narrower, and identifying it took us two attempts.
+
+\textbf{The identity has a condition, and it is about the comparator's
+\emph{fit}, not its specification.} The cancellation needs both arms scored
+against the same comparator \emph{predictions}. Where an arm and its placebo
+read one cached set of comparator predictions, that holds exactly:
+recomputing every dataset's corrected advantage from shared cached predictions
+gives values identical to eight decimal places under the reference and the
+strong comparator alike --- two comparators differing in architecture, recipe
+and batch size, producing the same number. Where the two arms were
+\emph{fitted separately}, as the committed primary artifacts were, the
+comparator predictions differ by the run-to-run nondeterminism of
+Section~\ref{sec:repro} and the cancellation is only as exact as that
+comparator is reproducible.
+
+The evidence is as clean as this kind of evidence gets. Against the shared
+cached values, the reference arm's committed artifacts agree \emph{exactly},
+to eight decimal places, on five of the six in-corpus datasets --- and deviate
+by $-0.0035$ on Chapman alone, which is the one dataset whose comparator is not
+bit-reproducible. The residual is comparator refit noise, landing precisely
+where the reproducibility diagnostic says it must.
+
+An earlier version of this paragraph attributed the residual instead to the
+class intersection moving between comparators, and said we had checked it. We
+had checked the SPH half, where the intersection is stable and the values
+agree; we had not checked the primary half, where we asserted it moves. It does
+not: the classes scorable by both arms are identical under both comparators on
+every dataset, and the comparator term the difference leaves behind is exactly
+zero. The explanation fitted the half of the data we looked at.
 
 The consequence is the point, and it is stronger for being derived rather than
 observed. $\Delta$ --- the quantity a benchmark actually reports --- is a
@@ -631,12 +653,15 @@ not move.}
 $\Delta - \Delta_{\text{placebo}}$ is $+0.0376$ at both comparators --- the
 agreement that led us to the identity in Section~\ref{sec:decomp}. On CODE-15\%
 the same quantity is $+0.0022$ at the reference comparator and $+0.0010$ to
-$+0.0034$ across the four of Section~\ref{sec:decomp}; here it does not move at
-all, because SPH's six-class scheme is scorable identically under both arms and
-the residual on CODE-15\% is a class-intersection effect rather than a
-comparator one. The reproducibility tolerance of Section~\ref{sec:repro} is
-$\pm 0.0011$, so $+0.0376$ is some thirty-four times noise and between eleven
-and thirty-eight times what the pre-registered held-out corpus gives.
+$+0.0034$ across the four of Section~\ref{sec:decomp}. Here it does not move at
+all, and the reason is mechanical rather than fortunate: these four arms were
+produced through the shared prediction cache, so each real arm and its placebo
+read one identical set of comparator predictions and the cancellation of
+Section~\ref{sec:decomp} is exact. The primary artifacts were fitted
+separately and carry that section's refit residual instead. Against the
+$\pm 0.0011$ tolerance those separately-fitted values inherit, $+0.0376$ is
+some thirty-four times noise, and it is between eleven and thirty-eight times
+what the pre-registered held-out corpus gives.
 \textbf{Taken at face value this points toward contamination, against this
 paper's own headline.}
 

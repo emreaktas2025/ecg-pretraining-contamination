@@ -1,0 +1,645 @@
+{
+  "model": "ecg_fm",
+  "comparators": {
+    "reference": {
+      "ptbxl": {
+        "advantage_real": 0.019556897114901422,
+        "advantage_placebo": -0.05356968583815669,
+        "corrected_from_cache": 0.07312658295305811,
+        "comparator_scorable_real_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_scorable_placebo_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_arms_identical": true,
+        "probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "randinit_probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_real": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_placebo": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "sets_agree": true,
+        "comparator_residual": 0.0
+      },
+      "cpsc": {
+        "advantage_real": 0.00315178674826716,
+        "advantage_placebo": -0.06377593210244073,
+        "corrected_from_cache": 0.06692771885070789,
+        "comparator_scorable_real_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB"
+        ],
+        "comparator_scorable_placebo_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB"
+        ],
+        "comparator_arms_identical": true,
+        "probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB"
+        ],
+        "randinit_probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB"
+        ],
+        "S_real": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB"
+        ],
+        "S_placebo": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB"
+        ],
+        "sets_agree": true,
+        "comparator_residual": 0.0
+      },
+      "cpsc_extra": {
+        "advantage_real": 0.07201224221198492,
+        "advantage_placebo": -0.049644358313973215,
+        "corrected_from_cache": 0.12165660052595814,
+        "comparator_scorable_real_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_scorable_placebo_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_arms_identical": true,
+        "probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "randinit_probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_real": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_placebo": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "sets_agree": true,
+        "comparator_residual": 0.0
+      },
+      "chapman": {
+        "advantage_real": 0.023209715862426743,
+        "advantage_placebo": -0.0671733453292072,
+        "corrected_from_cache": 0.09038306119163395,
+        "comparator_scorable_real_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_scorable_placebo_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_arms_identical": true,
+        "probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "randinit_probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_real": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_placebo": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "sets_agree": true,
+        "comparator_residual": 0.0
+      },
+      "ningbo": {
+        "advantage_real": 0.38855491289268285,
+        "advantage_placebo": 0.31806428964648004,
+        "corrected_from_cache": 0.07049062324620281,
+        "comparator_scorable_real_arm": [
+          "1dAVb",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_scorable_placebo_arm": [
+          "1dAVb",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_arms_identical": true,
+        "probe_scorable": [
+          "1dAVb",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "randinit_probe_scorable": [
+          "1dAVb",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_real": [
+          "1dAVb",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_placebo": [
+          "1dAVb",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "sets_agree": true,
+        "comparator_residual": 0.0
+      },
+      "georgia": {
+        "advantage_real": 0.036768948532073464,
+        "advantage_placebo": -0.07737788314268658,
+        "corrected_from_cache": 0.11414683167476004,
+        "comparator_scorable_real_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_scorable_placebo_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_arms_identical": true,
+        "probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "randinit_probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_real": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_placebo": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "sets_agree": true,
+        "comparator_residual": 0.0
+      }
+    },
+    "strong": {
+      "ptbxl": {
+        "advantage_real": -0.0013736173141442043,
+        "advantage_placebo": -0.07450020026720232,
+        "corrected_from_cache": 0.07312658295305811,
+        "comparator_scorable_real_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_scorable_placebo_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_arms_identical": true,
+        "probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "randinit_probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_real": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_placebo": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "sets_agree": true,
+        "comparator_residual": 0.0
+      },
+      "cpsc": {
+        "advantage_real": -0.006889599992304679,
+        "advantage_placebo": -0.07381731884301257,
+        "corrected_from_cache": 0.06692771885070789,
+        "comparator_scorable_real_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB"
+        ],
+        "comparator_scorable_placebo_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB"
+        ],
+        "comparator_arms_identical": true,
+        "probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB"
+        ],
+        "randinit_probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB"
+        ],
+        "S_real": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB"
+        ],
+        "S_placebo": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB"
+        ],
+        "sets_agree": true,
+        "comparator_residual": 0.0
+      },
+      "cpsc_extra": {
+        "advantage_real": 0.036438549220911144,
+        "advantage_placebo": -0.08521805130504699,
+        "corrected_from_cache": 0.12165660052595814,
+        "comparator_scorable_real_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_scorable_placebo_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_arms_identical": true,
+        "probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "randinit_probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_real": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_placebo": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "sets_agree": true,
+        "comparator_residual": 0.0
+      },
+      "chapman": {
+        "advantage_real": -0.004901857855018103,
+        "advantage_placebo": -0.09528491904665204,
+        "corrected_from_cache": 0.09038306119163393,
+        "comparator_scorable_real_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_scorable_placebo_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_arms_identical": true,
+        "probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "randinit_probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_real": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_placebo": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "sets_agree": true,
+        "comparator_residual": 0.0
+      },
+      "ningbo": {
+        "advantage_real": 0.0005698710376600636,
+        "advantage_placebo": -0.06992075220854273,
+        "corrected_from_cache": 0.0704906232462028,
+        "comparator_scorable_real_arm": [
+          "1dAVb",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_scorable_placebo_arm": [
+          "1dAVb",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_arms_identical": true,
+        "probe_scorable": [
+          "1dAVb",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "randinit_probe_scorable": [
+          "1dAVb",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_real": [
+          "1dAVb",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_placebo": [
+          "1dAVb",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "sets_agree": true,
+        "comparator_residual": 0.0
+      },
+      "georgia": {
+        "advantage_real": 0.0032085459348718906,
+        "advantage_placebo": -0.11093828573988816,
+        "corrected_from_cache": 0.11414683167476006,
+        "comparator_scorable_real_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_scorable_placebo_arm": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "comparator_arms_identical": true,
+        "probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "randinit_probe_scorable": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_real": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "S_placebo": [
+          "1dAVb",
+          "AF",
+          "LBBB",
+          "RBBB",
+          "SB",
+          "ST"
+        ],
+        "sets_agree": true,
+        "comparator_residual": 0.0
+      }
+    }
+  }
+}

@@ -323,6 +323,36 @@ RETRACTIONS = (
             "tests/test_retracted_claims.py": "this guard",
         },
     ),
+    Retraction(
+        pattern=r"class-intersection effect rather than a comparator|"
+                r"on the primary arms, where it does\s+move",
+        what=("the residual variation in Delta - Delta_placebo across "
+              "comparators is a class-intersection effect -- the advantage "
+              "averages over classes scorable by both arms, and a different "
+              "comparator scores a different class set"),
+        why=(
+            "Measured, and false. The classes scorable by both arms are "
+            "IDENTICAL under the reference and strong comparators on every "
+            "dataset, and the comparator term the difference of advantages "
+            "leaves behind is exactly zero "
+            "(results/diagnostics/cancellation_diag.json). The comparator's "
+            "holdout is GroupShuffleSplit(random_state=seed), which does not "
+            "depend on arch, recipe, epochs or batch size, so the class set "
+            "could not have moved. The real cause is that the identity needs "
+            "both arms scored against the same comparator FIT: recomputed "
+            "from shared cached predictions the corrected advantages are "
+            "identical to 8 d.p. across both comparators, while the "
+            "separately-fitted committed artifacts deviate -- by exactly zero "
+            "on five of six in-corpus datasets and by -0.0035 on Chapman, the "
+            "one dataset whose comparator is not bit-reproducible. "
+            "WHAT MAKES THIS THE WORST OF THE DAY'S FOUR: the paragraph said "
+            "we had checked it. We had checked the SPH half, where the "
+            "explanation holds, and asserted the primary half, where it does "
+            "not."
+        ),
+        retracted_in="the commit adding this entry",
+        allowed_in={"tests/test_retracted_claims.py": "this guard"},
+    ),
 )
 
 
