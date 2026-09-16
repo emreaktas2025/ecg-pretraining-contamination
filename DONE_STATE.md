@@ -1,6 +1,6 @@
 # DONE_STATE — ml4h-contamination
 
-> **Done-state version:** 3 · **Last synchronized:** 2026-09-13
+> **Done-state version:** 4 · **Last synchronized:** 2026-09-16
 > **Plan of record:** `PLAN.md` (v2) · `docs/superpowers/plans/2026-08-26-ecg-pretraining-contamination.md`
 > — both external, read-only.
 
@@ -171,7 +171,7 @@ scripts/              run_probes · run_placebo · run_identity · run_controls 
                       extract_embeddings · make_paper_figures · diagnose_baseline
 scripts/slurm/        staging, embedding, sweeps; every job writes a small status
                       file so monitoring is one `cat`, per CLAUDE.md
-tests/                512 tests, including tests/test_retracted_claims.py
+tests/                723 tests, including tests/test_retracted_claims.py
 paper/                main.tex (jmlr), refs.bib, main.pdf
 results/              e1 map · e2 probes · e3 identity · e4 controls+placebos ·
                       diagnostics · figures
@@ -316,7 +316,7 @@ does not currently pass exactly — see Reconciliation candidates.**
 
 ## 14. Testing and quality control
 
-650 tests `[observed]` (`uv run pytest -q`, 2026-09-13). The suite asserts properties, not
+723 tests `[observed]` (`uv run pytest -q`, 2026-09-16). The suite asserts properties, not
 just outputs — that a count budget is equal across datasets of very different size, that a
 budget a dataset cannot meet is an error rather than a silent cap, that a small budget starves
 the comparator *without* `min_steps`, that the one-cycle schedule uses the realised step
@@ -459,8 +459,18 @@ Every real interval covers zero; **every placebo interval excludes it**. An enco
 never seen an ECG cannot have been contaminated by one, so a placebo reporting an effect is
 the partition and the comparator, not pretraining. ECG-FM's placebo *explains away* a large
 effect; ST-MEM's *manufactures* one. Two models failing in opposite directions, one
-conclusion — and the held-out arm of two gives a correspondingly wider interval than ECG-FM's
-one, which is what a structurally narrow interval looks like once the structure is relaxed.
+conclusion.
+
+<!-- retracted-ok(6): the withdrawn claim is named below on purpose -->
+> **Superseded (2026-09-16):** this entry previously added *"the held-out arm of two gives a
+> correspondingly wider interval than ECG-FM's one, which is what a structurally narrow
+> interval looks like once the structure is relaxed."* The observation is right and the
+> mechanism was invented. A patient-level bootstrap resamples patients **within** each dataset
+> and never resamples the datasets, so arm length buys no between-corpus variability at any
+> length; Var(mean over k) is (1/k²)·ΣVarᵢ, which *shrinks* in k. Measured directly (E12): the
+> same corpus and comparator with one dataset added goes from width 0.0148 to **0.0109** —
+> tighter, not wider `[observed]` (`results/e12/corrected_ci.json`). ST-MEM's interval is
+> wider because CPSC-Extra and Georgia are small and class-sparse.
 
 **E9 — which half of the comparator did it** `[observed]`
 (`results/e2/probes_small_strong_b*.json` and matched placebos, jobs 1887290 / 1890416). One
@@ -511,26 +521,90 @@ of the encoder's crop window: ECG-FM and HuBERT-ECG drop 19 each (byte-identical
 of ST-MEM's are not the window at all — their corruption reaches it through the resampling
 filter, which runs before the crop.
 
+**E7 — SPH, a second held-out corpus** `[observed]` (`results/sph/replication*.json`, jobs
+1911072 / 1912493, landed 2026-09-15). Post-hoc: selected 2026-08-30, *after* the primary
+estimand was observed, and absent from every primary script's pinned dataset list. It is also
+the best-verified absence in the map — every other NEITHER cell is verified at dataset-*name*
+scope, this one at **record** scope against ECG-FM's own shipped split manifests (86,029
+Challenge + 787,677 MIMIC-IV-ECG records, no SPH record), and overlap is impossible in time.
+Six in-corpus datasets against SPH, both comparators, each with a matched placebo:
+
+| comparator | arm | Δ | 95% CI |
+|---|---|---|---|
+| `SmallResNet1d` / original / 32 | real | +0.0692 | [+0.0626, +0.0763] |
+| `SmallResNet1d` / original / 32 | placebo | +0.0316 | [+0.0228, +0.0404] |
+| `xresnet1d101` / strong / 128 | real | +0.0032 | [−0.0027, +0.0094] covers zero |
+| `xresnet1d101` / strong / 128 | placebo | −0.0344 | [−0.0429, −0.0256] |
+
+**E11 extended to SPH** `[observed]` (`results/e11/matched_shift_sph.json`, no new compute —
+the seven `sph|*` identity rows were already inside the replication artifact). On the
+comparator-free arm the rank correlation between separability and |Δadvantage| is **−0.20**
+over 21 pairs; PTB-XL/SPH is the most separable pair in the table (0.9998) and differs by
+0.0213, while Ningbo/PTB-XL at 0.9996 differs by 0.0026, the least of all 21. **Distance does
+not explain the SPH signal.** The control also *separates the two held-out corpora*: on
+CODE-15% the cross-arm pairs are less different than the within-arm pairs matched to them
+(0.0180 against 0.0348) and none reaches the top six; on SPH they are more different (0.0299
+against 0.0238) and hold the top two ranks.
+
+**E12 — an interval for the placebo-corrected estimand** `[observed]`
+(`results/e12/corrected_ci.json`, jobs 1916901 / 1917764 / 1917765 / 1917766). Δ −
+Δ_placebo was reported everywhere as a bare point estimate, which is the wrong gap to leave
+in a paper arguing it is the quantity worth reporting. A real arm and its placebo bootstrap
+the *same* patient draws — the draws depend on the seed, the replicate count and each
+dataset's patient array, and on nothing about the encoder — so the two are differenced
+**replicate by replicate**, not endpoint by endpoint. No new fits; the replicates simply had
+to be stored.
+
+| held-out corpus | comparator | Δ − Δ_placebo | 95% CI | |
+|---|---|---|---|---|
+| CODE-15% (pre-registered) | reference | +0.0028 | [−0.0021, +0.0079] | **covers zero** |
+| CODE-15% (pre-registered) | strong | +0.0028 | [−0.0021, +0.0079] | **covers zero** |
+| SPH (post-hoc) | reference | +0.0376 | [+0.0301, +0.0449] | excludes zero |
+| SPH (post-hoc) | strong | +0.0376 | [+0.0301, +0.0449] | excludes zero |
+| CPSC-Extra + Georgia (ST-MEM) | strong | −0.0447 | [−0.0603, −0.0303] | excludes zero |
+
+**The two comparators now give one number, and that was predicted before it was computed.**
+The residual spread in the tables above (+0.0010 to +0.0034) is comparator *refit*
+nondeterminism, not comparator sensitivity: those artifacts were fitted in separate runs.
+Rescored through one shared comparator fit, CODE-15% returns 0.002752915709489087 at the
+reference comparator and 0.0027529157094890785 at the strong one — agreeing to the last unit
+in the last place. A spread of 0.0024 became a spread of 10⁻¹⁷ `[observed]`.
+
+**Secondary widened arm** `[observed]` (`results/sph/replication_widened*.json`). The full
+held-out column as the map now stands — CODE-15% **and** SPH — gives +0.0202 [+0.0145,
++0.0254]. It is a secondary estimand in its own artifact and **never** the primary one:
+widening a pre-registered arm with a corpus chosen after the primary result was seen would
+move the headline toward a post-hoc finding. Its centre weights two corpora that disagree by
+a factor of thirteen, equally, for no reason beyond convenience, and is not an estimate of
+anything; its *width* is what it was run for.
+
+**Comparator nondeterminism — cause identified** `[observed]`
+(`results/e4/determinism_diag_{replication,forced,strong}.json`, jobs 1917288 / 1917673).
+Both arms in one job on one GPU, changing only the flag: Chapman goes from 61,500 of 61,500
+predictions differing to **bit-identical**. cuBLAS is excluded (it warned it stayed
+nondeterministic and the run was exact anyway) and autotuning is excluded (`cudnn.benchmark`
+was already off in both arms). Not separated: `cudnn.deterministic` from the non-cuDNN half of
+`use_deterministic_algorithms`, changed together. Under the **strong** comparator two of two
+datasets tested are irreproducible where the reference comparator had one of seven, so
+nondeterminism is more widespread under the tuned recipe, not less.
+
 ### Expected
 
-- **E7 (SPH)** is expected to give ECG-FM its second held-out corpus `[expected]`, basis:
-  `corpora.py` records `ecg_fm/sph = NEITHER` at **record** scope against the authors' own
-  split manifests, the strongest absence claim in the map, and 25,770 records / 24,666
-  patients are already staged with all six classes scorable. **It has not been run**
-  `[observed]` — no artifact exists and no job has ever been submitted. Two defects in the
-  driver must be fixed first; see Reconciliation candidates.
 - **E8 (fine-tuning)** may show a contamination effect where the probe arm shows none
   `[hypothesis]`. That would mean the estimand is regime-dependent, which is a result and is
   why the arm is run. It is the last experiment outstanding.
 
 ## 17. Failure modes and limitations
 
-- **A one- and a two-dataset held-out arm.** ECG-FM's held-out arm is still a single corpus,
-  so its bootstrap captures within-dataset sampling error but no between-dataset variability
-  and its narrow interval is partly structural. ST-MEM's arm is two (E6), and its interval is
-  correspondingly wider — which is what that structure looks like relaxed. E7 (SPH) is the
-  remaining half of gate G2 and would give ECG-FM its second `[observed: E6 landed; E7 has
-  not been run]`.
+- **No patient-level interval, at any arm length, speaks to the choice of held-out corpus.**
+  ECG-FM's pre-registered arm is a single corpus and ST-MEM's is two, but arm length is not
+  the axis that matters: the bootstrap resamples patients *within* each dataset and never
+  resamples the datasets, so a longer arm buys no between-corpus variability and in fact
+  *tightens* the interval `[observed]` (E12, 0.0148 → 0.0109). Only exchanging the corpus
+  shows it, and when we did — SPH, E7 — the comparator-free quantity moved by a factor of
+  thirteen. **The primary interval's width is therefore not a statement about how precisely
+  this effect is known**, and the pre-registered null should be read as a result about
+  CODE-15% specifically.
 - **Distribution shift is a competing explanation**, now constrained much harder than it was.
   CODE-15% differs from the in-corpus datasets on continent, care setting and prevalence. E11
   takes this from a comparison of two medians to a statement about all 21 pairs: distance
@@ -549,9 +623,14 @@ filter, which runs before the crop.
   distinct PhysioNet/CinC 2021 sources `[observed]`, all of them inside the in-corpus arm. The
   search sees only *aligned* duplication and provably cannot see the same patient recorded
   twice, so that count is a lower bound.
-- **Nothing reproduces closer than ±0.0011.** The comparator is not bit-reproducible on every
-  dataset, and ECG-FM's headline real-minus-placebo difference of +0.0010 sits inside that
-  tolerance `[observed]`.
+- **Δ reproduces no closer than ±0.0011, and that bound does not apply to Δ − Δ_placebo.**
+  The comparator is not bit-reproducible on every dataset, and the tolerance propagates one
+  dataset's spread through the six-dataset mean. It bounds **Δ**, which contains the
+  comparator. It does *not* bound the comparator-free quantity once both arms share a
+  comparator **fit** — the comparator is then absent from it entirely, and its uncertainty is
+  the paired interval of E12. The tolerance itself is an estimate from three refits and is
+  unstable by a factor of two between two independent runs (±0.0011 and ±0.0005); we keep the
+  larger `[observed]`.
 - **The held-out corpus shares a collection pipeline with SaMi-Trop**, which is named in
   HuBERT-ECG's repository listing.
 
@@ -595,9 +674,12 @@ preprints. The ML4H four-page version stays at tag `ml4h-2026-findings`.
 - [x] **G1a** — ST-MEM encoder loads and embeds `[observed]` 2026-09-08
 - [x] **G1b** — ST-MEM passes the permutation control on real embeddings `[observed]`
       2026-09-10, all five cells in [0.465, 0.512] (`results/e4/controls_st_mem.json`)
-- [ ] **G2** — E6 + E7 land with matched placebos: held-out arm ≥2 datasets for ≥2 models
-      *(the submission bar)*. **E6 landed 2026-09-11**; E7 has never been run, so ECG-FM's
-      held-out arm is still one dataset and this gate is **open**
+- [x] **G2** — E6 + E7 land with matched placebos `[observed]`: **E6 2026-09-11**, **E7
+      2026-09-15**, every arm with its own placebo. ST-MEM's held-out arm is
+      {CPSC-Extra, Georgia}; ECG-FM now has CODE-15% *and* SPH, jointly in the secondary
+      widened arm. **The gate's literal text is met and its stated rationale is not — see
+      the plan-divergence note below.** Whether that is enough to submit on is a judgement
+      for the author, not a box this document may tick on his behalf
 - [x] **G3** — E9 lands; the comparator claim is de-confounded `[observed]` 2026-09-12: the
       recipe carries 96%, with all four arms matched-placeboed
 - [ ] **G4** — E8 fine-tuning arm lands
@@ -610,10 +692,45 @@ preprints. The ML4H four-page version stays at tag `ml4h-2026-findings`.
       `run_placebo.py --self-check-against`. The observed 2.9×10⁻⁴ discrepancy passes; the
       harness was always sound, the "identical by construction" claim was not
 - [x] E10 near-duplicate audit and E11 matched-shift control land `[observed]` 2026-09-09/12
-- [ ] A licence chosen for this repository, and the CC BY-NC constraint on reproducing the
-      ST-MEM and HuBERT-ECG arms stated in the paper's code-availability note
+- [x] A licence chosen `[observed]` 2026-09-15: **MIT** for `scripts/`, `src/`, `tests/`;
+      **CC BY 4.0** for `paper/` and `results/`; no data redistributed, each dataset's own
+      terms recorded per dataset in `LICENSES.md`. Permissive because a restrictive licence
+      on code implementing an argument about auditability is self-defeating. `LICENSE` names
+      a copyright holder, so publishing the repository before acceptance would deanonymize
+      the submission; the repository is private and `LICENSES.md` records the constraint
+- [ ] The CC BY-NC constraint on reproducing the ST-MEM and HuBERT-ECG arms stated in the
+      paper's code-availability note
+
+## Plan divergence — G2's rationale, flagged not fixed
+
+`PLAN.md` is foreign to this skill and has **not** been modified.
+
+`PLAN.md` §8 makes G2 the submission bar and §10 gives its rationale: *"Reviewers read the
+null as uninformative → Power is the answer: ≥2 models, ≥2 held-out datasets."* The
+literal requirement is now met. **The rationale behind it is measurably wrong.**
+
+A patient-level bootstrap resamples patients within each dataset and never resamples the
+datasets, so adding a dataset to the held-out arm buys no between-corpus variability —
+Var(mean over k) is (1/k²)·ΣVarᵢ, which shrinks in k. Measured: the same corpus and
+comparator with one dataset added goes from interval width 0.0148 to 0.0109 `[observed]`
+(`results/e12/corrected_ci.json`). A longer arm makes the null look **more** precise, which
+is the opposite of the power G2 was asking for.
+
+What actually answers the reviewer G2 anticipates is *exchanging* the corpus, not
+lengthening the arm — and doing so moved the comparator-free quantity by a factor of
+thirteen (E7). That is a genuine statement about how far the null generalises, and it is
+less flattering than the one the plan expected.
+
+This is a `PLAN.md` change and belongs to its author. Recommended: restate G2's rationale
+in terms of corpus *exchange*, and decide explicitly whether the submission bar is the
+literal gate (met) or the power it was meant to buy (partly met, in a direction that weakens
+the null). Recorded here meanwhile.
 
 ## Reconciliation candidates
+
+**RESOLVED 2026-09-15 — E7 landed.** Four arms (both comparators, each with a matched
+placebo) plus the secondary widened arm. The driver defects noted below were fixed before it
+ran, and the arm produced the study's only non-null comparator-free quantity.
 
 **RESOLVED 2026-09-13 — E7's two defects are fixed and the arm is running (job 1905932).**
 The comparator is now selectable and BOTH are run, because the freeze was against *selecting*
