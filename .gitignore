@@ -30,6 +30,14 @@ results/figures/*
 # The measured reproducibility tolerance, which the paper quotes and
 # run_placebo.py's self-check gate is derived from.
 !results/e4/determinism_diag.json
+# The determinism comparison the paper's Table (cuDNN) is built from. The
+# original run stays under its own name because the +/-0.0011 tolerance is
+# derived from it; the replication and the forced arm are the two halves of
+# the comparison that isolates the flag, and the strong arm is the one that
+# measures the comparator the paper actually leads with.
+!results/e4/determinism_diag_replication.json
+!results/e4/determinism_diag_forced.json
+!results/e4/determinism_diag_strong.json
 # E9, the comparator decomposition. Four arms, each with its placebo.
 !results/e2/probes_small_strong_b*.json
 !results/e4/placebo_small_strong_b*.json

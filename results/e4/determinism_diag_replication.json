@@ -1,0 +1,57 @@
+{
+  "environment": {
+    "torch": "2.2.2+cu121",
+    "cuda": "12.1",
+    "device": "cuda",
+    "gpu": "NVIDIA H100 NVL",
+    "cudnn_enabled": true,
+    "cudnn_deterministic": false,
+    "cudnn_benchmark": false,
+    "forced_deterministic": false,
+    "deterministic_algorithms": false
+  },
+  "comparator": {
+    "arch": "small",
+    "recipe": "original",
+    "epochs": 30,
+    "batch_size": 32
+  },
+  "model": "ecg_fm",
+  "per_dataset": {
+    "chapman": {
+      "bit_identical": false,
+      "nan_pattern_changed": false,
+      "n_finite": 61500,
+      "n_differing": 61500,
+      "max_abs_diff": 28.177958488464355,
+      "mean_abs_diff": 1.7153228111488183,
+      "n_passes": 3,
+      "macro_auroc_per_pass": [
+        0.9614791931131883,
+        0.9620947217903906,
+        0.9645642500726485
+      ],
+      "macro_auroc_spread": 0.003085056959460153,
+      "implied_estimand_spread": 0.0005141761599100255,
+      "forced_deterministic": false
+    },
+    "ptbxl": {
+      "bit_identical": true,
+      "nan_pattern_changed": false,
+      "n_finite": 130758,
+      "n_differing": 0,
+      "max_abs_diff": 0.0,
+      "mean_abs_diff": 0.0,
+      "n_passes": 3,
+      "macro_auroc_per_pass": [
+        0.9634487395398826,
+        0.9634487395398826,
+        0.9634487395398826
+      ],
+      "macro_auroc_spread": 0.0,
+      "implied_estimand_spread": 0.0,
+      "forced_deterministic": false
+    }
+  },
+  "implied_estimand_tolerance": 0.0005141761599100255
+}
