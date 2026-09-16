@@ -353,6 +353,36 @@ def fm_cache_key(*, fm_tag: str, baseline_tag: str, dataset: str,
                 embeddings_root() / baseline_tag / dataset / "labels.npy")}
 
 
+def finetune_cache_key(*, fm_tag: str, baseline_tag: str, dataset: str,
+                       epochs: int, batch_size: int, lr: float,
+                       n_splits: int, seed: int) -> dict:
+    """Everything the FINE-TUNED arm depends on (E8).
+
+    ``arm`` is "finetune", not "fm", and that single field is what stops this
+    arm from silently overwriting the probe arm's cached predictions. The two
+    would otherwise collide exactly: same fm_tag, same baseline_tag, same
+    dataset, and therefore the same digest and the same filename -- a
+    fine-tuning run would return the probe's predictions, or worse, replace
+    them, and results/e2 would quietly become a mixture of two regimes with
+    nothing in the artifact saying so.
+
+    The contents differ too, which is the deeper reason the keys must not be
+    shared. The probe depends on a frozen EMBEDDING file and on no training
+    settings; fine-tuning never reads that file, depends on the PREPARED
+    SIGNALS instead, and depends on every one of its own training settings.
+    A key that named the embeddings here would be describing an input this
+    arm does not have.
+    """
+    return {"version": 1, "arm": "finetune",
+            "fm_tag": fm_tag, "baseline_tag": baseline_tag, "dataset": dataset,
+            "epochs": epochs, "batch_size": batch_size, "lr": lr,
+            "n_splits": n_splits, "seed": seed,
+            "signals": _file_signature(
+                prepared_signals_path(fm_tag, dataset)),
+            "labels": _file_signature(
+                embeddings_root() / baseline_tag / dataset / "labels.npy")}
+
+
 def _cache_path(key: dict) -> pathlib.Path:
     digest = hashlib.sha256(
         json.dumps(key, sort_keys=True).encode()).hexdigest()[:32]

@@ -1,0 +1,196 @@
+"""E8 -- the fine-tuning arm. The encoder moves; everything else does not.
+
+WHY THIS ARM EXISTS. Every number in this study so far comes from a linear
+probe on frozen embeddings. The benchmarks under audit mostly FINE-TUNE. A
+contamination effect could live in the fine-tuning regime and be invisible to
+a frozen probe, which would mean the estimand answers a question adjacent to
+the one the field asks. This arm is what lets the paper claim its null is
+about pretraining contamination rather than about linear probes.
+
+WHAT IS HELD FIXED, so that the only thing that changes is the regime:
+
+  * the partition (``corpora.partition_side``),
+  * the comparator -- PRE-COMMITTED in PLAN.md section 6 as the same
+    ``xresnet1d101`` under the strong recipe at the same budget, already
+    cached, not retrained here,
+  * the folds -- the probe's own ``GroupKFold(5)`` over patient ids, which is
+    deterministic in ``groups`` alone and does not depend on the labels or on
+    any seed, so the two regimes are scored on exactly the same held-out
+    records,
+  * the estimand, the like-for-like class intersection, and the patient-level
+    bootstrap, all of which consume an ``(n_records, n_classes)`` array of
+    out-of-fold predictions and neither know nor care how it was produced,
+  * the placebo: a random-init encoder fine-tuned under this identical recipe.
+    A fine-tuned random encoder is still a valid control, and it is the only
+    thing that can say whether a fine-tuned effect is pretraining or the
+    partition.
+
+THE RECIPE, PRE-COMMITTED HERE BEFORE THE FIRST RUN. This project has spent
+its history discovering that a comparator chosen after seeing the data is not
+a comparator, so the fine-tuning hyperparameters are fixed in this docstring
+and in the defaults below, chosen a priori from standard practice and NOT
+tuned against any outcome:
+
+  * head: one linear layer, ``embed_dim -> len(CLASSES)``, on the pooled
+    representation -- functionally identical to the probe's, so the ONLY
+    difference between the two regimes is whether the encoder's weights move,
+  * loss: ``BCEWithLogitsLoss`` with per-class ``pos_weight``, as in the
+    strong comparator recipe,
+  * optimiser: AdamW with a one-cycle schedule and DISCRIMINATIVE learning
+    rates -- the head at ``lr``, the encoder at ``lr / 10``. Fine-tuning a
+    pretrained encoder at the head's rate destroys it in the first epochs,
+    which would turn this arm into an expensive way to measure catastrophic
+    forgetting,
+  * 10 epochs, batch 32. Ten rather than the comparator's thirty because
+    fine-tuning a pretrained encoder converges far faster than training a CNN
+    from scratch, and because 30 would triple an arm that already costs
+    5 folds x 7 datasets x 2 encoders.
+
+The same recipe runs on the pretrained and the random-init arm. That is what
+makes the comparison fair whatever the recipe's absolute merits: a recipe that
+flatters pretrained encoders flatters the placebo equally, and the estimand is
+a difference of differences.
+
+FIDELITY TO THE PROBE'S NaN SEMANTICS. ``probes.linear._probe`` leaves a
+class's prediction NaN for a fold whose training split is single-valued in
+that class, and NaN for a class that is degenerate overall. This reproduces
+both. Getting it wrong would let the fine-tuned arm score classes the probe
+arm could not, silently changing the class intersection that
+``like_for_like_advantage`` averages over -- and the two regimes would then be
+compared over different classes while appearing to be compared over the same
+ones.
+"""
+from __future__ import annotations
+
+import numpy as np
+import torch
+from sklearn.model_selection import GroupKFold
+from torch import nn
+
+from ..labels import CLASSES
+from .embed import _call_model
+from .registry import ModelSpec, pool_output, to_model_input
+
+# The pre-committed recipe. Changing any of these after an E8 artifact exists
+# is a new experiment, not a better one, and must be reported as such.
+EPOCHS = 10
+BATCH_SIZE = 32
+HEAD_LR = 1e-3
+ENCODER_LR_DIVISOR = 10.0
+N_SPLITS = 5
+
+
+class _Finetunable(nn.Module):
+    """Encoder + linear head, pooled exactly as the frozen path pools.
+
+    ``pool_output`` is the same function ``extract_embeddings`` uses, so the
+    representation the head sees is the representation the probe would have
+    seen had the encoder not moved. Any divergence here would make the two
+    regimes incomparable for a reason that has nothing to do with fine-tuning.
+    """
+
+    def __init__(self, encoder: nn.Module, spec: ModelSpec, n_classes: int):
+        super().__init__()
+        self.encoder = encoder
+        self.spec = spec
+        self.head = nn.Linear(spec.embed_dim, n_classes)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.head(pool_output(_call_model(self.encoder, self.spec, x)))
+
+
+def _pos_weight(target: np.ndarray, device: str) -> torch.Tensor:
+    """Per-class negative/positive ratio, clamped. A class with no positives
+    in this fold gets weight 1.0 -- it contributes no gradient signal either
+    way, and its prediction is discarded below."""
+    pos = target.sum(axis=0)
+    neg = len(target) - pos
+    with np.errstate(divide="ignore", invalid="ignore"):
+        w = np.where(pos > 0, neg / np.maximum(pos, 1), 1.0)
+    return torch.tensor(np.clip(w, 1.0, 100.0), dtype=torch.float32, device=device)
+
+
+def finetune_oof_predictions(signals: np.ndarray, y: np.ndarray,
+                             groups: np.ndarray, *,
+                             encoder_factory,
+                             spec: ModelSpec,
+                             epochs: int = EPOCHS,
+                             batch_size: int = BATCH_SIZE,
+                             lr: float = HEAD_LR,
+                             n_splits: int = N_SPLITS,
+                             seed: int = 0,
+                             device: str = "cuda") -> np.ndarray:
+    """Out-of-fold predictions from end-to-end fine-tuning.
+
+    Returns ``(n_records, n_classes)`` with NaN wherever no prediction exists,
+    which is the same contract ``probe_auroc(..., return_oof=True)`` returns
+    and what every downstream consumer already expects.
+
+    ``encoder_factory`` is called once per fold and must return a FRESH
+    encoder. Reusing one instance across folds would leak the held-out records
+    of fold k into fold k+1 through the weights -- the exact failure
+    cross-validation exists to prevent, and one that would be invisible in the
+    output shape.
+    """
+    n_splits = min(n_splits, len(np.unique(groups)))
+    oof = np.full((len(y), len(CLASSES)), np.nan, dtype=np.float64)
+
+    # Degenerate overall -> NaN column, exactly as the probe does. Computed
+    # once, before any training, so a class that cannot be scored never costs
+    # a fold of GPU time.
+    scorable = np.array([len(np.unique(y[:, j])) >= 2 for j in range(len(CLASSES))])
+    if not scorable.any():
+        return oof
+
+    for train, test in GroupKFold(n_splits=n_splits).split(signals, y[:, 0], groups):
+        torch.manual_seed(seed)
+        model = _Finetunable(encoder_factory(), spec, len(CLASSES)).to(device)
+
+        encoder_params = list(model.encoder.parameters())
+        head_params = list(model.head.parameters())
+        opt = torch.optim.AdamW([
+            {"params": encoder_params, "lr": lr / ENCODER_LR_DIVISOR},
+            {"params": head_params, "lr": lr},
+        ])
+        steps = max(1, int(np.ceil(len(train) / batch_size))) * epochs
+        sched = torch.optim.lr_scheduler.OneCycleLR(
+            opt, max_lr=[lr / ENCODER_LR_DIVISOR, lr], total_steps=steps)
+        loss_fn = nn.BCEWithLogitsLoss(
+            pos_weight=_pos_weight(y[train], device))
+
+        rng = np.random.default_rng(seed)
+        model.train()
+        for _ in range(epochs):
+            order = rng.permutation(len(train))
+            for start in range(0, len(order), batch_size):
+                idx = train[order[start:start + batch_size]]
+                xb = to_model_input(spec, signals[idx]).to(device)
+                yb = torch.tensor(y[idx], dtype=torch.float32, device=device)
+                opt.zero_grad(set_to_none=True)
+                loss_fn(model(xb), yb).backward()
+                opt.step()
+                sched.step()
+
+        model.eval()
+        preds = []
+        with torch.no_grad():
+            for start in range(0, len(test), batch_size):
+                idx = test[start:start + batch_size]
+                xb = to_model_input(spec, signals[idx]).to(device)
+                preds.append(model(xb).float().cpu().numpy())
+        fold_pred = np.concatenate(preds) if preds else np.zeros((0, len(CLASSES)))
+
+        # A class single-valued in THIS fold's training split gets no
+        # prediction from this fold, matching probes.linear._probe. Writing a
+        # number here would let the fine-tuned arm score a class the probe arm
+        # could not, and the two regimes would silently stop sharing a class
+        # intersection.
+        for j in range(len(CLASSES)):
+            if scorable[j] and len(np.unique(y[train][:, j])) >= 2:
+                oof[test, j] = fold_pred[:, j]
+
+        del model, opt, sched
+        if device.startswith("cuda"):
+            torch.cuda.empty_cache()
+
+    return oof
