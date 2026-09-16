@@ -377,8 +377,11 @@ def finetune_cache_key(*, fm_tag: str, baseline_tag: str, dataset: str,
             "fm_tag": fm_tag, "baseline_tag": baseline_tag, "dataset": dataset,
             "epochs": epochs, "batch_size": batch_size, "lr": lr,
             "n_splits": n_splits, "seed": seed,
+            # baseline_tag: prepared signals do not depend on the encoder's
+            # weights and are saved only under the pretrained tag, so this is
+            # the file the fine-tuning arm actually opens for BOTH arms.
             "signals": _file_signature(
-                prepared_signals_path(fm_tag, dataset)),
+                prepared_signals_path(baseline_tag, dataset)),
             "labels": _file_signature(
                 embeddings_root() / baseline_tag / dataset / "labels.npy")}
 
@@ -438,15 +441,24 @@ def cached_dataset_predictions(*, fm_tag: str, baseline_tag: str, dataset: str,
                                batch_size: int, label_fraction: float,
                                label_patients: int | None,
                                min_steps: int | None,
-                               load_labels, build_fm, build_baseline
+                               load_labels, build_fm, build_baseline,
+                               fm_key: dict | None = None
                                ) -> DatasetPredictions:
-    """One dataset's predictions, with the two arms cached independently."""
+    """One dataset's predictions, with the two arms cached independently.
+
+    ``fm_key`` overrides the key the FM arm is cached under. It exists for E8:
+    the fine-tuned arm depends on its training settings and on the prepared
+    signals, where the probe arm depends on neither and on a frozen embeddings
+    file instead, so the two cannot share a key without the fine-tuned run
+    reading back -- or overwriting -- the probe's predictions. Defaulting to
+    None keeps every existing caller on ``fm_cache_key`` untouched.
+    """
     bkey = baseline_cache_key(
         baseline_tag=baseline_tag, dataset=dataset, arch=arch, recipe=recipe,
         epochs=epochs, batch_size=batch_size, label_fraction=label_fraction,
         label_patients=label_patients, min_steps=min_steps,
         seeds=BASELINE_SEEDS)
-    fkey = fm_cache_key(
+    fkey = fm_key if fm_key is not None else fm_cache_key(
         fm_tag=fm_tag, baseline_tag=baseline_tag, dataset=dataset,
         label_fraction=label_fraction, label_patients=label_patients)
 

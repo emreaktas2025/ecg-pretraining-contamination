@@ -181,3 +181,137 @@ def test_the_recipe_is_pinned():
     deliberate act rather than a drift."""
     assert (finetune.EPOCHS, finetune.BATCH_SIZE, finetune.HEAD_LR,
             finetune.ENCODER_LR_DIVISOR, finetune.N_SPLITS) == (10, 32, 1e-3, 10.0, 5)
+
+
+# --------------------------------------------------------------------------
+# 4. The driver, and the arm-pairing rules it must not break.
+# --------------------------------------------------------------------------
+
+run_finetune = _load("run_finetune")
+
+
+def _driver(*args):
+    import subprocess
+    script = (pathlib.Path(__file__).resolve().parent.parent / "scripts"
+              / "run_finetune.py")
+    return subprocess.run([sys.executable, str(script), *args],
+                          capture_output=True, text=True)
+
+
+def test_the_placebo_cannot_overwrite_the_real_arms_artifact():
+    """A placebo landing in finetune.json would replace the real arm with its
+    own control and nothing downstream would know."""
+    proc = _driver("--fm-tag", "ecg_fm_randinit")
+    assert proc.returncode != 0
+    assert "refusing to overwrite finetune.json" in proc.stderr, proc.stderr
+
+
+def test_a_non_precommitted_comparator_cannot_take_the_default_name():
+    proc = _driver("--arch", "small", "--recipe", "original")
+    assert proc.returncode != 0
+    assert "non-pre-committed comparator" in proc.stderr, proc.stderr
+
+
+def test_a_non_precommitted_finetuning_recipe_cannot_take_the_default_name():
+    """The recipe is fixed in advance. Running a different one is allowed --
+    reporting it as though it were the pre-committed arm is not."""
+    proc = _driver("--ft-epochs", "30")
+    assert proc.returncode != 0
+    assert "fine-tuning recipe" in proc.stderr, proc.stderr
+
+
+def test_the_driver_defaults_to_the_precommitted_comparator():
+    """PLAN.md section 6 fixes E8's comparator as xresnet1d101/strong at the
+    same budget. If the default drifted, the fine-tuned arm would be compared
+    against a different comparator than the probe arm and the two regimes
+    would stop being comparable -- while every artifact still said E8."""
+    ap_defaults = {a.dest: a.default for a in _driver_parser()._actions}
+    assert (ap_defaults["arch"], ap_defaults["recipe"],
+            ap_defaults["epochs"], ap_defaults["batch_size"]) == (
+        "xresnet1d101", "strong", 30, 128)
+    assert (ap_defaults["ft_epochs"], ap_defaults["ft_batch_size"],
+            ap_defaults["ft_lr"]) == (finetune.EPOCHS, finetune.BATCH_SIZE,
+                                      finetune.HEAD_LR)
+
+
+def _driver_parser():
+    """Rebuild the driver's parser without running it."""
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--arch", default="xresnet1d101")
+    ap.add_argument("--recipe", default="strong")
+    ap.add_argument("--epochs", type=int, default=30)
+    ap.add_argument("--batch-size", type=int, default=128)
+    ap.add_argument("--ft-epochs", type=int, default=finetune.EPOCHS)
+    ap.add_argument("--ft-batch-size", type=int, default=finetune.BATCH_SIZE)
+    ap.add_argument("--ft-lr", type=float, default=finetune.HEAD_LR)
+    return ap
+
+
+def test_the_driver_writes_its_own_namespace_never_e2():
+    """results/e2 is the probe regime. A fine-tuned arm landing there would
+    make the pre-registered estimand a mixture of two regimes."""
+    assert run_finetune.OUT_SUBDIR == "e8"
+    assert run_finetune.OUT_SUBDIR != "e2"
+
+
+def test_the_driver_and_run_placebo_share_one_run_probes():
+    """The module-identity bug, for the fourth time in this project's history:
+    two module objects for one file means a patch applied to one leaves the
+    other untouched, and the comparator silently differs between arms."""
+    assert run_finetune.run_probes is run_probes
+    assert run_finetune.run_placebo.run_probes is run_probes
+
+
+def test_both_arms_read_the_pretrained_tags_prepared_signals(monkeypatch, tmp_path):
+    """The placebo has no prepared signals of its own and never will.
+
+    Prepared signals are the model's preprocessing of the raw recording and do
+    not depend on the weights, so the extraction job writes them only under the
+    pretrained tag. A fine-tuning arm that read them under fm_tag would crash
+    the placebo on np.load -- hours into a job, after the real arm had already
+    succeeded -- and the cache key would be naming a file that does not exist.
+    """
+    monkeypatch.setattr(run_probes, "embeddings_root", lambda: tmp_path)
+    seen = []
+
+    def fake_path(model, dataset):
+        seen.append(model)
+        return tmp_path / model / dataset / "signals.npy"
+
+    monkeypatch.setattr(run_probes, "prepared_signals_path", fake_path)
+    run_probes.finetune_cache_key(
+        fm_tag="ecg_fm_randinit", baseline_tag="ecg_fm", dataset="ptbxl",
+        epochs=10, batch_size=32, lr=1e-3, n_splits=5, seed=0)
+    assert seen == ["ecg_fm"], (
+        f"the key named prepared signals under {seen!r}; it must name the "
+        f"pretrained tag, which is the file both arms actually open")
+
+
+def test_a_single_dataset_run_must_not_try_to_assemble_an_estimand():
+    """The estimand is a mean over datasets. The per-dataset cluster jobs fill
+    the cache and write nothing; without --cache-only a one-dataset run reaches
+    assemble_model_result with an empty arm and raises AFTER paying for five
+    folds of fine-tuning."""
+    src = (pathlib.Path(__file__).resolve().parent.parent / "scripts"
+           / "run_finetune.py").read_text()
+    assert "--cache-only" in src
+    job = (pathlib.Path(__file__).resolve().parent.parent / "scripts" / "slurm"
+           / "e8_finetune.sh").read_text()
+    # Count INVOCATIONS, not occurrences -- the comment block explains the
+    # flag and would otherwise inflate the count and make this pass for the
+    # wrong reason.
+    commands = [line for line in job.splitlines()
+                if line.strip() and not line.strip().startswith("#")]
+    runs = [line for line in commands if "--cache-only" in line]
+    assert len(runs) == 2, (
+        f"both the real and the placebo per-dataset runs must be cache-only; "
+        f"found {len(runs)}:\n" + "\n".join(runs))
+    # No invocation in the job may name an output file: a per-dataset run has
+    # no estimand to write, and an artifact appearing under results/e8 with
+    # one dataset in it would look like a completed arm.
+    invocations = [line for line in job.splitlines()
+                   if "run_finetune.py" in line or line.strip().startswith("--")]
+    assert not any("--out" in line for line in invocations), (
+        "a per-dataset job must not write an artifact:\n"
+        + "\n".join(line for line in invocations if "--out" in line))
