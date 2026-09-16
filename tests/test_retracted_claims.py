@@ -1050,3 +1050,103 @@ def test_no_number_in_the_paper_is_unaccounted_for():
         "\n\nEither the number is stale or invented, or it is a legitimate "
         "derived quantity that belongs in DERIVED with the computation that "
         "produces it. Do not delete the number to make this pass.")
+
+
+# --------------------------------------------------------------------------
+# E12: the paired intervals, and the two predictions they tested.
+# --------------------------------------------------------------------------
+
+E12 = REPO / "results" / "e12" / "corrected_ci.json"
+
+CORRECTED = {
+    "code15 / reference comparator": (+0.002753, -0.002056, +0.007864, True),
+    "code15 / strong comparator":    (+0.002753, -0.002056, +0.007864, True),
+    "sph / reference comparator":    (+0.037600, +0.030106, +0.044936, False),
+    "sph / strong comparator":       (+0.037600, +0.030106, +0.044936, False),
+    "st_mem / strong comparator":    (-0.044658, -0.060291, -0.030340, False),
+    "sph widened / strong comparator": (+0.020177, +0.014508, +0.025402, False),
+}
+
+
+@pytest.mark.parametrize("name", sorted(CORRECTED))
+def test_the_paired_intervals_match_the_artifact(name):
+    import json
+    if not E12.exists():
+        pytest.skip("results/e12/corrected_ci.json not generated")
+    got = json.loads(E12.read_text())["pairs"][name]
+    point, lo, hi, covers = CORRECTED[name]
+    assert abs(got["point"] - point) < 5e-6, got["point"]
+    assert abs(got["lo"] - lo) < 5e-6 and abs(got["hi"] - hi) < 5e-6
+    assert got["covers_zero"] is covers
+    assert got["paired_replicates"] == got["b"] == 2000, (
+        "a replicate undefined in either arm would mean the interval is not "
+        "over the full bootstrap, and the paper does not say so")
+
+
+def test_the_comparator_collapse_prediction_was_confirmed():
+    """The prediction recorded before this result existed.
+
+    The committed artifacts' corrected values spread across comparators --
+    +0.0010, +0.0022, +0.0027, +0.0034 -- and the paper attributes that to
+    comparator REFIT nondeterminism rather than to anything about the
+    comparator's specification. The test is to rescore every arm through the
+    shared prediction cache and see whether the spread survives.
+
+    It must not. Two comparators differing in architecture, recipe and batch
+    size must now produce the same number, because the comparator is gone
+    from the quantity. A surviving spread of order 0.0024 would mean the
+    explanation is wrong and needs retracting in its turn.
+    """
+    import json
+    if not E12.exists():
+        pytest.skip("results/e12/corrected_ci.json not generated")
+    pairs = json.loads(E12.read_text())["pairs"]
+    for corpus in ("code15", "sph"):
+        a = pairs[f"{corpus} / reference comparator"]["point"]
+        b = pairs[f"{corpus} / strong comparator"]["point"]
+        assert abs(a - b) < 1e-15, (
+            f"{corpus}: {a!r} vs {b!r}. The comparator has not cancelled, so "
+            f"the refit explanation in the decomposition section is wrong.")
+
+
+def test_a_longer_held_out_arm_tightens_the_interval():
+    """The withdrawn claim, settled by measurement.
+
+    An earlier version said a two-dataset held-out arm WIDENS the interval by
+    letting the bootstrap see between-dataset variability. The bootstrap
+    resamples patients, never datasets, and Var(mean over k) shrinks in k --
+    so it should tighten. The widened arm shares a comparator and a corpus
+    with the single-corpus SPH arm, which makes it the clean comparison.
+    """
+    import json
+    if not E12.exists():
+        pytest.skip("results/e12/corrected_ci.json not generated")
+    pairs = json.loads(E12.read_text())["pairs"]
+    one = pairs["sph / strong comparator"]
+    two = pairs["sph widened / strong comparator"]
+    w1, w2 = one["hi"] - one["lo"], two["hi"] - two["lo"]
+    assert w2 < w1, (
+        f"the two-corpus arm's interval ({w2:.4f}) is not tighter than the "
+        f"one-corpus arm's ({w1:.4f}); the correction in the limitations "
+        f"section predicted it would be")
+    assert abs(w1 - 0.0148) < 5e-4 and abs(w2 - 0.0109) < 5e-4
+
+
+def test_the_strong_comparator_reproducibility_was_measured():
+    """The tolerance was derived at the reference comparator and applied to
+    results from the strong one. Under the tuned recipe nondeterminism is MORE
+    widespread, not less: two of two datasets tested are irreproducible, where
+    the reference comparator had one of seven."""
+    import json
+    path = REPO / "results" / "e4" / "determinism_diag_strong.json"
+    if not path.exists():
+        pytest.skip("strong-comparator determinism artifact not present")
+    d = json.loads(path.read_text())
+    assert d["comparator"]["arch"] == "xresnet1d101"
+    assert d["comparator"]["recipe"] == "strong"
+    for ds in ("cpsc_extra", "cpsc"):
+        assert d["per_dataset"][ds]["bit_identical"] is False, ds
+    assert abs(d["per_dataset"]["cpsc_extra"]["macro_auroc_spread"]
+               - 0.00684) < 5e-5
+    # The paper says +/-0.0011 survives as the right order for this arm.
+    assert abs(d["implied_estimand_tolerance"] - 0.00114) < 5e-5

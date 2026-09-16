@@ -1,0 +1,83 @@
+{
+  "pairs": {
+    "code15 / reference comparator": {
+      "real": "e2/probes.json",
+      "placebo": "e4/placebo.json",
+      "model": "ecg_fm",
+      "point": 0.002752915709489087,
+      "lo": -0.002055672662915248,
+      "hi": 0.007864108138749765,
+      "b": 2000,
+      "paired_replicates": 2000,
+      "level": 0.95,
+      "covers_zero": true,
+      "draw_fingerprint": "af649585c2fe2e64"
+    },
+    "code15 / strong comparator": {
+      "real": "e2/probes_xresnet1d101.json",
+      "placebo": "e4/placebo_xresnet1d101.json",
+      "model": "ecg_fm",
+      "point": 0.0027529157094890785,
+      "lo": -0.002055672662915238,
+      "hi": 0.007864108138749765,
+      "b": 2000,
+      "paired_replicates": 2000,
+      "level": 0.95,
+      "covers_zero": true,
+      "draw_fingerprint": "af649585c2fe2e64"
+    },
+    "sph / reference comparator": {
+      "real": "sph/replication.json",
+      "placebo": "sph/replication_placebo.json",
+      "model": null,
+      "point": 0.03760018978649546,
+      "lo": 0.03010574641996724,
+      "hi": 0.044936343971032744,
+      "b": 2000,
+      "paired_replicates": 2000,
+      "level": 0.95,
+      "covers_zero": false,
+      "draw_fingerprint": "3dcac9d5b1211931"
+    },
+    "sph / strong comparator": {
+      "real": "sph/replication_xresnet1d101.json",
+      "placebo": "sph/replication_placebo_xresnet1d101.json",
+      "model": null,
+      "point": 0.037600189786495465,
+      "lo": 0.030105746419967223,
+      "hi": 0.04493634397103275,
+      "b": 2000,
+      "paired_replicates": 2000,
+      "level": 0.95,
+      "covers_zero": false,
+      "draw_fingerprint": "3dcac9d5b1211931"
+    },
+    "st_mem / strong comparator": {
+      "real": "e2/probes_st_mem_xresnet1d101.json",
+      "placebo": "e4/placebo_st_mem_xresnet1d101.json",
+      "model": "st_mem",
+      "point": -0.044658144751053376,
+      "lo": -0.06029113699410693,
+      "hi": -0.030340386982902482,
+      "b": 2000,
+      "paired_replicates": 2000,
+      "level": 0.95,
+      "covers_zero": false,
+      "draw_fingerprint": "4b865138b85e5259"
+    },
+    "sph widened / strong comparator": {
+      "real": "sph/replication_widened.json",
+      "placebo": "sph/replication_widened_placebo.json",
+      "model": null,
+      "point": 0.020176552747992266,
+      "lo": 0.014507721271593561,
+      "hi": 0.025402053300045652,
+      "b": 2000,
+      "paired_replicates": 2000,
+      "level": 0.95,
+      "covers_zero": false,
+      "draw_fingerprint": "04c565a6729d7e03"
+    }
+  },
+  "needs_rerun": []
+}

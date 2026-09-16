@@ -108,11 +108,12 @@ placebo explains away a large effect and the other manufactures one; both say
 the same thing. We report the pre-registered nulls, and argue that the placebo,
 not the estimand, is the load-bearing part of such a measurement. Since
 $\Delta - \Delta_{\text{placebo}}$ cancels the comparator exactly, we can also
-say what it is: $+0.0010$ to $+0.0034$ across four comparators on the
-pre-registered held-out corpus, against $+0.0376$ at every comparator on a
+say what it is, with an interval: $+0.0028$ \ci{-0.0021}{+0.0079} on the
+pre-registered held-out corpus, and $+0.0376$ \ci{+0.0301}{+0.0449} on a
 post-hoc second one whose absence from the pretraining corpus we verify at
-record scope --- an order of magnitude, which a distribution-shift control does
-not account for. We report that too, and do not claim it. Separately, an
+record scope --- a factor of thirteen, on intervals that do not overlap, which
+a distribution-shift control does not account for. We report that too, and do
+not claim it. Separately, an
 exhaustive record-level search finds $423$ bit-identical record pairs shared
 between nominally distinct sources inside one of these benchmarks, and none
 involving the held-out corpus.
@@ -409,13 +410,15 @@ collapse --- $\ge 0.9666$ on six of seven datasets --- and the estimand falls by
 an order of magnitude to $+0.0066$ \ci{+0.0010}{+0.0129}. That excludes zero,
 but the matched placebo is $+0.0056$ \ci{-0.0015}{+0.0128}: a difference of
 $+0.0010$. Dropping CPSC-Extra, the only dataset where the comparator retains
-headroom, takes it to $+0.0001$. That difference must not be read as a measured
-quantity, and we say so rather than let its three digits imply otherwise: the
-supervised comparator is not bit-reproducible, and the estimand's run-to-run
-tolerance is $\pm 0.0011$ (Section~\ref{sec:repro}). $+0.0010$ is inside it.
-The conclusion is unaffected --- it is a null, and a difference indistinguishable
-from run-to-run noise is what a null looks like --- but a reader is entitled to
-know that this particular number is noise rather than signal. We report the pre-registered null: \textbf{we
+headroom, takes it to $+0.0001$. That $+0.0010$ is an artifact of how these two
+files were produced, not a measurement: they were fitted in separate runs, so
+their comparators are not bit-identical and the cancellation of
+Section~\ref{sec:decomp} is incomplete. Rescored through one shared comparator
+fit the difference is $+0.0028$ \ci{-0.0021}{+0.0079}
+(Section~\ref{sec:corrected}), an interval on the comparator-free quantity that
+covers zero. That is the null, and it is now stated as an interval rather than
+as a comparison against a reproducibility tolerance --- which was never the
+right yardstick for a quantity the comparator cancels out of. We report the pre-registered null: \textbf{we
 find no evidence that pretraining contamination inflates ECG-FM's measured
 advantage on the datasets it was pretrained on}.
 
@@ -586,9 +589,11 @@ is flat at $\approx -0.045$. The two models fail in opposite directions and make
 the same point: \textbf{a $\Delta$ with an interval excluding zero is not
 evidence of contamination unless a matched random-init control says it is}.
 
-On the sign, we are careful. ST-MEM's $-0.045$ is some forty times the
-$\pm 0.0011$ reproducibility tolerance, so unlike ECG-FM's $+0.0010$ it is not
-noise, and taken at face value it says the pretrained encoder does relatively
+On the sign, we are careful. ST-MEM's $-0.045$ carries an interval that
+excludes zero --- $-0.0447$ \ci{-0.0603}{-0.0303} on the comparator-free
+quantity (Section~\ref{sec:corrected}) --- so unlike ECG-FM's it is not
+sampling noise, and taken at face value it says the pretrained encoder does
+relatively
 \emph{worse} on its own pretraining corpora than outside them. We do not claim
 that as a finding. It is a difference of two differences over five datasets with
 three in one arm, and the direction that would matter for this paper's question
@@ -657,11 +662,9 @@ $+0.0034$ across the four of Section~\ref{sec:decomp}. Here it does not move at
 all, and the reason is mechanical rather than fortunate: these four arms were
 produced through the shared prediction cache, so each real arm and its placebo
 read one identical set of comparator predictions and the cancellation of
-Section~\ref{sec:decomp} is exact. The primary artifacts were fitted
-separately and carry that section's refit residual instead. Against the
-$\pm 0.0011$ tolerance those separately-fitted values inherit, $+0.0376$ is
-some thirty-four times noise, and it is between eleven and thirty-eight times
-what the pre-registered held-out corpus gives.
+Section~\ref{sec:decomp} is exact. Rescored the same way, the
+pre-registered corpus gives $+0.0028$, so SPH is some thirteen times it, and
+the two intervals do not overlap (Section~\ref{sec:corrected}).
 \textbf{Taken at face value this points toward contamination, against this
 paper's own headline.}
 
@@ -701,6 +704,88 @@ We report it because the alternative is to publish only the arms that came out
 null, and that is the practice this paper exists to criticise. Settling it needs
 a second post-hoc corpus with a record-scope absence claim and a pre-registered
 prediction; we have not run one.
+
+\subsection{The placebo-corrected estimand, with an interval}
+\label{sec:corrected}
+
+Everything above reports $\Delta - \Delta_{\text{placebo}}$ as a point
+estimate. That is the quantity Section~\ref{sec:decomp} shows is free of the
+comparator, and the one this paper argues a contamination measurement should
+report --- so leaving it without uncertainty was the wrong gap to leave.
+
+It costs no new fits. A real arm and its placebo bootstrap the \emph{same}
+patient draws: the draws depend on the seed, the replicate count and each
+dataset's patient array, and on nothing about the encoder. So the two can be
+differenced replicate by replicate. This is not the difference of the two
+intervals, which would assume independence --- the arms are strongly
+positively correlated by construction, and subtracting endpoints inflates the
+width badly. Each arm records a fingerprint of its draws and a pair whose
+fingerprints disagree is refused rather than silently differenced.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{llrr}
+\toprule
+held-out corpus & comparator & $\Delta - \Delta_{\text{placebo}}$ & 95\% CI \\
+\midrule
+CODE-15\% (pre-registered) & reference & $+0.0028$ & $[-0.0021,\ +0.0079]$ \\
+CODE-15\% (pre-registered) & strong    & $+0.0028$ & $[-0.0021,\ +0.0079]$ \\
+SPH (post-hoc)             & reference & $+0.0376$ & $[+0.0301,\ +0.0449]$ \\
+SPH (post-hoc)             & strong    & $+0.0376$ & $[+0.0301,\ +0.0449]$ \\
+CPSC-Extra + Georgia (ST-MEM) & strong & $-0.0447$ & $[-0.0603,\ -0.0303]$ \\
+\bottomrule
+\end{tabular}
+\caption{Patient-level paired bootstrap, $b = 2{,}000$, all replicates defined
+in both arms. Every arm here was scored through the shared prediction cache,
+so each real arm and its placebo read one identical set of comparator
+predictions and the cancellation of Section~\ref{sec:decomp} is exact.}
+\label{tab:corrected}
+\end{table}
+
+\textbf{The two comparators now give one number, and that was predicted before
+it was computed.} Section~\ref{sec:decomp} attributes the residual spread in
+the separately-fitted artifacts ($+0.0010$ to $+0.0034$) to comparator refit
+nondeterminism rather than to anything about the comparator's specification.
+The test of that is to rescore every arm through the shared cache and see
+whether the spread disappears. It does: CODE-15\% returns
+$0.002752915709489087$ at the reference comparator and
+$0.0027529157094890785$ at the strong one, agreeing to the last unit in the
+last place, and SPH likewise. A spread of $0.0024$ became a spread of
+$10^{-17}$.
+
+\textbf{On the pre-registered corpus the interval covers zero.} $+0.0028$
+\ci{-0.0021}{+0.0079} is the null this paper reports, now stated as an
+interval on the comparator-free quantity rather than as a comparison against a
+reproducibility tolerance --- which was never the right yardstick for a
+quantity the comparator cancels out of.
+
+\textbf{On the post-hoc corpus it does not}, and the two intervals do not
+overlap. We said in Section~\ref{sec:sph} what we do and do not take that to
+mean, and an interval does not change it. What an interval excluding zero
+establishes here is that the pretrained encoder's advantage over its own
+random-init twin is smaller on SPH than on the in-corpus mean by more than
+patient-level sampling noise \emph{within the datasets actually used}. It does
+not establish that corpus membership caused the difference: the bootstrap
+resamples patients, not corpora. It does not establish that the result extends
+to other held-out corpora, which is the limitation of
+Section~\ref{sec:limitations} and is untouched by any interval computed within
+a corpus. And it does not put SPH and CODE-15\% on the same evidential
+footing, because one corpus was chosen after the primary result was seen. A
+tighter interval on a post-hoc corpus is a more precise measurement of
+something we went looking for.
+
+\textbf{A longer held-out arm tightens the interval, which settles a claim we
+withdrew.} Running the estimand over the full held-out column as the map now
+stands --- CODE-15\% \emph{and} SPH, a secondary arm reported in its own
+artifact and never as the primary estimand --- gives $+0.0202$
+\ci{+0.0145}{+0.0254}. Its width is $0.0109$ against the single-corpus SPH
+arm's $0.0148$. An earlier version of this paper claimed a two-dataset arm
+widens the interval by letting the bootstrap see between-dataset variability; % retracted-ok: the withdrawn claim is restated here so the measurement that settles it is legible
+Section~\ref{sec:limitations} withdraws that on the arithmetic, and this
+measures it. Its centre weights two corpora that disagree by a factor of
+thirteen, equally, for no reason beyond convenience, and is not an estimate of
+anything.
 
 \subsection{How much of this reproduces}
 \label{sec:repro}
@@ -759,9 +844,27 @@ how unstable that makes it.} A second independent three-refit run gives a
 Chapman spread of $0.00309$ rather than $0.00661$, implying $\pm 0.0005$ rather
 than $\pm 0.0011$ --- a factor of two. We keep the larger, which is the
 conservative choice for its intended use of refusing to interpret small
-differences in $\Delta$. A reader should treat it as an order of magnitude and
-not as a threshold with two significant figures, and we flag below where we
-previously leaned on it as though it were one.
+differences in $\Delta$, and a reader should treat it as an order of magnitude
+rather than a threshold with two significant figures.
+
+\textbf{It was also measured on the wrong comparator, and we have since
+measured the right one.} The figures above come from the reference comparator,
+where Chapman was the only one of seven datasets that was not bit-reproducible.
+The results this paper leads with come from the strong comparator, whose
+reproducibility we had never tested. Three refits there make CPSC-Extra and
+CPSC \emph{both} irreproducible --- spreads of $0.00684$ and $0.00190$,
+implying $\pm 0.00114$ and $\pm 0.00032$. So $\pm 0.0011$ survives as the
+right order for the arm that matters, by coincidence rather than by design,
+and nondeterminism is more widespread under the tuned recipe than under the
+untuned one rather than less.
+
+\textbf{Where it applies, and where we wrongly applied it.} This tolerance
+bounds $\Delta$, which contains the comparator. It does \emph{not} bound
+$\Delta - \Delta_{\text{placebo}}$ when both arms share a comparator fit,
+because the comparator is then gone from the quantity entirely; the uncertainty
+there is the paired interval of Section~\ref{sec:corrected}. Earlier versions
+of this paper compared the comparator-free quantity against this tolerance in
+three places. They now quote intervals.
 
 \subsection{Comparator headroom}
 \label{sec:ceiling}
@@ -975,8 +1078,9 @@ most valuable extension of this work.
 SPH (Section~\ref{sec:sph}) makes the same point without changing models, and
 makes it more sharply than we would like. It is a second corpus verifiably
 absent from ECG-FM's pretraining data, run through the identical pipeline, and
-the comparator-free quantity on it is $+0.0376$ against CODE-15\%'s $+0.0022$
---- a factor of seventeen, and thirty-four times the reproducibility tolerance.
+the comparator-free quantity on it is $+0.0376$ \ci{+0.0301}{+0.0449} against
+CODE-15\%'s $+0.0028$ \ci{-0.0021}{+0.0079} --- a factor of thirteen, on
+intervals that do not overlap.
 Whatever is driving that, a held-out arm that can move by a factor of seventeen
 when its single dataset is exchanged is an arm whose narrow interval was never
 measuring between-corpus variability. \textbf{We therefore do not present the
