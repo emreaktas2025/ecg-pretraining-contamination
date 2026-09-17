@@ -164,7 +164,13 @@ def main() -> None:
                           args.batch_size) == ("xresnet1d101", "strong", 30, 128)
     default_recipe = (args.ft_epochs, args.ft_batch_size, args.ft_lr) == (
         ft.EPOCHS, ft.BATCH_SIZE, ft.HEAD_LR)
-    if (is_placebo or not default_comparator or not default_recipe) \
+    # --cache-only writes NO artifact, so an artifact-name guard cannot apply
+    # to it. The smoke test found this in 23 seconds: it refused a one-epoch
+    # cache-only run over a filename that run would never have touched. Worse,
+    # the real job's PLACEBO arms are cache-only with the default --out, so
+    # every one of them would have been refused four days into the queue.
+    if not args.cache_only \
+            and (is_placebo or not default_comparator or not default_recipe) \
             and args.out == "finetune.json":
         ap.error(
             "refusing to overwrite finetune.json with the placebo arm, a "

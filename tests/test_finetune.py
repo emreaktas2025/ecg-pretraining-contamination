@@ -315,3 +315,26 @@ def test_a_single_dataset_run_must_not_try_to_assemble_an_estimand():
     assert not any("--out" in line for line in invocations), (
         "a per-dataset job must not write an artifact:\n"
         + "\n".join(line for line in invocations if "--out" in line))
+
+
+def test_cache_only_is_not_blocked_by_the_artifact_name_guard():
+    """The guard protects ARTIFACTS. --cache-only produces none.
+
+    Found by the smoke test in 23 seconds and for no GPU time: a one-epoch
+    cache-only run was refused over a filename it would never have written.
+    The expensive version of the same bug was already in the job script --
+    every placebo arm there is cache-only with the default --out, so all seven
+    would have been refused after the real arms had run.
+    """
+    proc = _driver("--fm-tag", "ecg_fm_randinit", "--datasets", "cpsc",
+                   "--ft-epochs", "1", "--cache-only", "--device", "cpu")
+    assert "refusing to overwrite" not in proc.stderr, proc.stderr
+
+
+def test_the_guard_still_fires_when_an_artifact_would_be_written():
+    """The fix must not disarm the guard for runs that do write."""
+    for extra in (["--fm-tag", "ecg_fm_randinit"], ["--ft-epochs", "1"],
+                  ["--arch", "small", "--recipe", "original"]):
+        proc = _driver(*extra)
+        assert proc.returncode != 0, extra
+        assert "refusing to overwrite finetune.json" in proc.stderr, extra
