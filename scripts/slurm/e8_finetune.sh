@@ -47,25 +47,69 @@ mkdir -p "$UV_CACHE_DIR" "$HF_HOME" "$TMPDIR"
 
 DS="${ECGCONTAM_E8_DATASET:?set ECGCONTAM_E8_DATASET to one dataset name}"
 MODEL="${ECGCONTAM_E8_MODEL:-ecg_fm}"
+
+# ONE ARM PER JOB IS AN ESCAPE HATCH, NOT THE DEFAULT. Both arms in one job is
+# right for six of the seven datasets and keeps the pairing inside one unit of
+# scheduling. CODE-15% is the exception: 102,385 patients against CPSC's ~6,900
+# means ~10 h per arm at EPOCHS=10, and both arms would sit exactly on this
+# job's 20 h wall -- on a preemptible partition that restarts the dataset from
+# zero, since the cache is per (arm, tag, dataset) and nothing checkpoints
+# mid-dataset.
+#
+# SPLIT WITH A DEPENDENCY, NEVER CONCURRENTLY. Run the placebo as
+# afterok:<real job>, which preserves the ordering the whole-job version gets
+# for free: a failure can leave a real arm with no placebo, which
+# tests/test_arm_pairing.py can see, but never a placebo with no real arm,
+# which reads like a control nobody ran an experiment for.
+ARM="${ECGCONTAM_E8_ARM:-both}"
+case "$ARM" in
+    both|real|placebo) ;;
+    *) echo "ECGCONTAM_E8_ARM must be both, real or placebo (got '$ARM')" >&2
+       exit 1 ;;
+esac
 STATUS="$ECGCONTAM_RESULTS/e8_status.txt"
 mkdir -p "$(dirname "$STATUS")"
 echo "ds=$DS model=$MODEL start $(date -Is) job=${SLURM_JOB_ID:-none}" >> "$STATUS"
 nvidia-smi --query-gpu=name --format=csv,noheader || true
+
+# PREFLIGHT: fairseq_signals, before the GPU is touched. It is a cluster-only
+# editable install and is NOT a declared dependency -- it cannot be, since pip
+# cannot build it off the cluster -- so `uv run` treats it as extraneous and
+# prunes it whenever it re-syncs the venv against a changed lockfile. That is
+# not hypothetical: a pyproject edit on 2026-09-15 removed it silently, and
+# job 1930036 discovered it on 2026-09-17 by failing 35 s into an H100
+# allocation. Seven jobs submitted that day would have failed seven times.
+#
+# The checkpoint load is deep inside the first fold, so without this the error
+# arrives AFTER the scheduler has handed out a GPU and the cache lookups have
+# run. Fail here instead, with the fix in the message.
+if ! uv run python -c "import fairseq_signals" 2>/dev/null; then
+    echo "FATAL: fairseq_signals is not importable in this venv." >&2
+    echo "  ECG-FM cannot load without it. Repair it in an allocation:" >&2
+    echo "    srun -p interactive -c 8 --mem=32G -t 02:00:00 \\" >&2
+    echo "      bash scripts/slurm/setup_ecgfm.sh" >&2
+    echo "ds=$DS PREFLIGHT FAILED (fairseq_signals) $(date -Is)" >> "$STATUS"
+    exit 1
+fi
 
 # --cache-only: these jobs FILL THE CACHE and write no artifact. The estimand
 # is a mean over datasets and cannot be computed from one, so a per-dataset run
 # that tried to assemble it would raise on an empty held-out arm -- after
 # paying for five folds of fine-tuning. The final assembly pass over all seven
 # datasets is cheap and runs once they are all cached.
-echo "=========== E8 REAL ARM: $MODEL fine-tuned, $DS ==========="
-uv run python scripts/run_finetune.py \
-    --model "$MODEL" --datasets "$DS" --cache-only
-echo "ds=$DS real done $(date -Is)" >> "$STATUS"
+if [[ "$ARM" == "both" || "$ARM" == "real" ]]; then
+    echo "=========== E8 REAL ARM: $MODEL fine-tuned, $DS ==========="
+    uv run python scripts/run_finetune.py \
+        --model "$MODEL" --datasets "$DS" --cache-only
+    echo "ds=$DS real done $(date -Is)" >> "$STATUS"
+fi
 
-echo "=========== E8 PLACEBO: random-init $MODEL, identical recipe ==========="
-uv run python scripts/run_finetune.py \
-    --model "$MODEL" --fm-tag "${MODEL}_randinit" --baseline-tag "$MODEL" \
-    --datasets "$DS" --cache-only
-echo "ds=$DS placebo done $(date -Is)" >> "$STATUS"
+if [[ "$ARM" == "both" || "$ARM" == "placebo" ]]; then
+    echo "=========== E8 PLACEBO: random-init $MODEL, identical recipe ==========="
+    uv run python scripts/run_finetune.py \
+        --model "$MODEL" --fm-tag "${MODEL}_randinit" --baseline-tag "$MODEL" \
+        --datasets "$DS" --cache-only
+    echo "ds=$DS placebo done $(date -Is)" >> "$STATUS"
+fi
 
-echo "=========== DONE ==========="
+echo "=========== DONE ($ARM) ==========="
