@@ -55,8 +55,42 @@ from ecgcontam.serialize import nullify_non_finite, write_json  # noqa: E402
 logger = logging.getLogger("diag_finetune_collapse")
 
 
+def gate_a1(losses: list[float], epochs: int) -> dict:
+    """PLAN.md section 6, amendment A1's gate, as code rather than as a
+    judgement: no post-peak epoch above 1.25x the run's minimum, and a final
+    epoch within 1.10x it. Post-peak starts at OneCycleLR's pct_start=0.3,
+    which is where every divergence in the unamended run began.
+
+    The gate is on TRAINING STABILITY ONLY. It deliberately says nothing
+    about AUROC or about the estimand: a recipe that trains stably and still
+    scores below the probe arm is a result, not a failure."""
+    peak = int(0.3 * epochs)
+    lo = min(losses)
+
+    # AGAINST THE RUNNING MINIMUM, not the global one. The first version of this
+    # gate compared post-peak epochs to min(losses) and therefore FAILED cpsc,
+    # whose loss descends monotonically to 0.019 -- for a healthy run the global
+    # minimum is the last epoch, so every earlier epoch looks like a blow-up.
+    # Fixed before any amended run, and validated against all four unamended
+    # curves, whose healthy/diverged labels are not in dispute. The gate still
+    # says nothing about AUROC or about the estimand.
+    worst_ratio, worst_at = 0.0, None
+    for i in range(1, len(losses)):
+        ratio = losses[i] / max(min(losses[:i]), 1e-12)
+        if ratio > worst_ratio:
+            worst_ratio, worst_at = ratio, i
+    no_blowup = worst_ratio <= 1.25
+    settled = losses[-1] <= 1.10 * lo
+    return {"peak_epoch_index": peak, "min_loss": lo,
+            "worst_rise_ratio": worst_ratio, "worst_rise_epoch": worst_at,
+            "final_loss": losses[-1], "final_over_min": losses[-1] / max(lo, 1e-12),
+            "no_blowup": bool(no_blowup), "settled": bool(settled),
+            "passes": bool(no_blowup and settled)}
+
+
 def curve_for(model: str, dataset: str, *, random_init: bool, epochs: int,
-              batch_size: int, lr: float, seed: int, device: str) -> dict:
+              batch_size: int, lr: float, seed: int, device: str,
+              clip_grad_norm: float | None = None) -> dict:
     spec = MODELS[model]
     signals = np.load(run_probes.prepared_signals_path(model, dataset))
     y, groups = run_probes._labels_and_groups(model, dataset)
@@ -74,7 +108,8 @@ def curve_for(model: str, dataset: str, *, random_init: bool, epochs: int,
         encoder_factory=lambda: load_model(spec, random_init=random_init,
                                            seed=seed),
         spec=spec, epochs=epochs, batch_size=batch_size, lr=lr, seed=seed,
-        device=device, on_epoch=on_epoch, max_folds=1)
+        device=device, on_epoch=on_epoch, max_folds=1,
+        clip_grad_norm=clip_grad_norm)
 
     # Records this one fold actually predicted, so the summary cannot be read
     # as covering the dataset.
@@ -96,6 +131,9 @@ def curve_for(model: str, dataset: str, *, random_init: bool, epochs: int,
         "loss_min": min((r["mean_loss"] for r in losses), default=None),
         "any_non_finite_loss": any(not np.isfinite(r["mean_loss"])
                                    for r in losses),
+        "clip_grad_norm": clip_grad_norm,
+        "gate_a1": gate_a1([r["mean_loss"] for r in losses], epochs)
+                   if losses else None,
     }
 
 
@@ -113,6 +151,10 @@ def main() -> None:
     ap.add_argument("--epochs", type=int, default=ft.EPOCHS)
     ap.add_argument("--batch-size", type=int, default=ft.BATCH_SIZE)
     ap.add_argument("--lr", type=float, default=ft.HEAD_LR)
+    ap.add_argument("--clip", type=float, default=None,
+                    help="gradient clip norm; amendment A1 is "
+                         f"{ft.CLIP_GRAD_NORM}. Omitted = the unamended "
+                         "recipe that diverged")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--out", default="finetune_collapse.json")
@@ -120,7 +162,8 @@ def main() -> None:
 
     rows = [curve_for(args.model, ds, random_init=args.random_init,
                       epochs=args.epochs, batch_size=args.batch_size,
-                      lr=args.lr, seed=args.seed, device=args.device)
+                      lr=args.lr, seed=args.seed, device=args.device,
+                      clip_grad_norm=args.clip)
             for ds in args.datasets]
 
     payload = {
@@ -129,13 +172,22 @@ def main() -> None:
         "model": args.model,
         "arm": "placebo" if args.random_init else "real",
         "recipe": {"epochs": args.epochs, "batch_size": args.batch_size,
-                   "lr": args.lr, "encoder_lr_divisor": ft.ENCODER_LR_DIVISOR,
+                   "lr": args.lr, "clip_grad_norm": args.clip,
+                   "amendment": "A1" if args.clip is not None else None,
+                   "encoder_lr_divisor": ft.ENCODER_LR_DIVISOR,
                    "n_splits": ft.N_SPLITS, "folds_run": 1, "seed": args.seed},
         "datasets": rows,
     }
     out = results_root() / "diagnostics"
     out.mkdir(parents=True, exist_ok=True)
     write_json(out / args.out, nullify_non_finite(payload))
+    for r in rows:
+        g = r.get("gate_a1") or {}
+        logger.info("GATE %s %s: passes=%s (min %.4f, post-peak max %.4f, "
+                    "final %.4f)", r["dataset"], r["arm"],
+                    g.get("passes"), g.get("min_loss", float("nan")),
+                    g.get("post_peak_max", float("nan")),
+                    g.get("final_loss", float("nan")))
     logger.info("wrote %s", out / args.out)
 
 

@@ -235,6 +235,71 @@ the permutation control, no ST-MEM number is reported.
 strong recipe at the same budget. If fine-tuning changes the estimand's sign relative to
 the probe arm, that is the finding and it leads.
 
+### Amendment A1 — the fine-tuning recipe, after E8's first run diverged
+
+*Committed 2026-09-28, before the amended run. E8's original artifacts
+(`results/e8/finetune.json`, `finetune_placebo.json`) already exist and are not touched by
+this amendment.*
+
+**What the original recipe produced.** Δ = +0.3346 [+0.3268, +0.3425] with a placebo of
++0.4124 [+0.4040, +0.4207]. The estimand is entirely one cell: CODE-15%'s advantage is
+−0.3517 because the fine-tuned encoder returns macro-AUROC 0.6388 there against the
+comparator's 0.9905, uniformly across all six classes. This is the +0.0737 with the arms
+swapped — a single dataset's failure carried the whole number, and this time there was no
+mean over six in-corpus datasets to dilute it.
+
+**Why, measured not guessed** (`results/diagnostics/finetune_collapse*.json`, one fold per
+dataset, instrumented through the real training loop): training loss falls for two or three
+epochs and then explodes and flatlines. CODE-15% goes 0.369 → 1.479 in both arms; Ningbo
+goes 0.360 → 0.917 in the placebo. Onset is epoch 3 of 10 in all three divergent runs,
+which is exactly `OneCycleLR`'s default `pct_start=0.3` peak. CPSC (1,720 steps) and
+Chapman (2,570) descend cleanly; Ningbo (8,730) diverges only from random init; CODE-15%
+(30,000) diverges from both. The defect scales with schedule length, not with anything
+about the data.
+
+**A1, in full:** gradient clipping at total norm **1.0**, applied after `backward` and
+before `step`. Every other value — epochs 10, batch 32, head LR 1e-3, encoder LR divisor
+10, 5 folds, seed 0 — is unchanged, and the comparator is unchanged.
+
+**A step cap was considered and rejected.** It would also stop the divergence, but the
+comparator is not step-capped (`xresnet1d101` trains ~19,200 steps on CODE-15%), so capping
+only the FM arm would bias the advantage against it on precisely the largest datasets —
+the same artifact direction this experiment exists to remove.
+
+**The gate, pre-committed before the run.** One fold of CODE-15% under A1, both arms, must
+show **no divergence**, by two criteria that are code (`gate_a1` in
+`scripts/diag_finetune_collapse.py`) and not a judgement:
+
+1. **No blow-up:** no epoch's mean loss exceeds **1.25 ×** the minimum of all epochs
+   *preceding it* — the running minimum, not the global one.
+2. **Settled:** the final epoch is within **1.10 ×** the run's minimum.
+
+*The first criterion was initially written against the global minimum and was wrong: for a
+healthy run the global minimum is the last epoch, so every earlier epoch reads as a
+blow-up, and CPSC's known-healthy curve failed its own gate. Corrected before any amended
+run was submitted, and validated against all eight unamended curves — the five healthy ones
+pass, the three divergent ones fail, and the margin is wide (healthy runs rise at most
+1.07 ×, divergent ones at least 2.54 ×), so 1.25 is not a threshold tuned to a knife-edge.*
+
+The gate is on *training stability only*. It is deliberately **not** a gate on AUROC or on
+the estimand's value, because a recipe that trains stably and still scores below the probe
+arm is a legitimate result, and a gate that demanded a good answer would be a filter for
+the answer we want.
+
+**Escalation, also pre-committed.** If A1 fails the gate: **A2** halves the peak learning
+rates (head 5e-4, encoder LR divisor 20) with clipping retained, and faces the same gate.
+If A2 fails, **no amended arm is reported at all** — E8 stands as the original artifact plus
+the documented divergence, and the paper says the fine-tuning regime could not be measured
+with a recipe this project was willing to defend.
+
+**Reporting rules, unchanged from the four above and binding here.** The amended arm carries
+its own matched placebo at identical settings. It is reported **as post-hoc**, alongside the
+original run and never in place of it; the original's failure is part of the finding, since a
+pre-registered recipe diverging on the largest corpus is itself evidence about fine-tuning
+benchmarks. The amended arm may not become the headline, and if A1's estimand contradicts
+the probe arm's null, the contradiction is reported rather than resolved in the amendment's
+favour.
+
 ## 7. Paper shape (TMLR — no page limit)
 
 The four-page ML4H body was 38% shorter than the material warranted; the cut is recorded

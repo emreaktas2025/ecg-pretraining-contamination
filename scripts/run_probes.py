@@ -355,7 +355,8 @@ def fm_cache_key(*, fm_tag: str, baseline_tag: str, dataset: str,
 
 def finetune_cache_key(*, fm_tag: str, baseline_tag: str, dataset: str,
                        epochs: int, batch_size: int, lr: float,
-                       n_splits: int, seed: int) -> dict:
+                       n_splits: int, seed: int,
+                       clip_grad_norm: float | None = None) -> dict:
     """Everything the FINE-TUNED arm depends on (E8).
 
     ``arm`` is "finetune", not "fm", and that single field is what stops this
@@ -372,18 +373,31 @@ def finetune_cache_key(*, fm_tag: str, baseline_tag: str, dataset: str,
     SIGNALS instead, and depends on every one of its own training settings.
     A key that named the embeddings here would be describing an input this
     arm does not have.
+
+    ``clip_grad_norm`` IS OMITTED FROM THE KEY WHEN None, and that is not a
+    style choice. The digest is sha256 over this whole dict, so adding a field
+    unconditionally would change every existing digest -- which would orphan
+    the 70 fine-tuning runs behind results/e8/finetune.json, make that artifact
+    unreproducible from cache, and silently re-spend ~14 GPU-hours to rebuild
+    predictions that already exist. The amended recipe (PLAN.md section 6, A1)
+    must therefore be a NEW key, not a changed one, and the unamended key must
+    hash exactly as it did before the amendment existed. Pinned in
+    tests/test_finetune.py.
     """
-    return {"version": 1, "arm": "finetune",
-            "fm_tag": fm_tag, "baseline_tag": baseline_tag, "dataset": dataset,
-            "epochs": epochs, "batch_size": batch_size, "lr": lr,
-            "n_splits": n_splits, "seed": seed,
-            # baseline_tag: prepared signals do not depend on the encoder's
-            # weights and are saved only under the pretrained tag, so this is
-            # the file the fine-tuning arm actually opens for BOTH arms.
-            "signals": _file_signature(
-                prepared_signals_path(baseline_tag, dataset)),
-            "labels": _file_signature(
-                embeddings_root() / baseline_tag / dataset / "labels.npy")}
+    key = {"version": 1, "arm": "finetune",
+           "fm_tag": fm_tag, "baseline_tag": baseline_tag, "dataset": dataset,
+           "epochs": epochs, "batch_size": batch_size, "lr": lr,
+           "n_splits": n_splits, "seed": seed,
+           # baseline_tag: prepared signals do not depend on the encoder's
+           # weights and are saved only under the pretrained tag, so this is
+           # the file the fine-tuning arm actually opens for BOTH arms.
+           "signals": _file_signature(
+               prepared_signals_path(baseline_tag, dataset)),
+           "labels": _file_signature(
+               embeddings_root() / baseline_tag / dataset / "labels.npy")}
+    if clip_grad_norm is not None:
+        key["clip_grad_norm"] = clip_grad_norm
+    return key
 
 
 def _cache_path(key: dict) -> pathlib.Path:

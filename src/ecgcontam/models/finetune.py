@@ -79,6 +79,30 @@ HEAD_LR = 1e-3
 ENCODER_LR_DIVISOR = 10.0
 N_SPLITS = 5
 
+# THE AMENDED RECIPE (PLAN.md section 6, amendment A1). Separate constants, not
+# an edit to the five above, because the pre-committed recipe's artifact exists
+# and must stay reproducible: results/e8/finetune.json and its placebo were
+# produced by the values above and are reported as what a pre-registered recipe
+# delivered. An amendment that overwrote them would erase the failure it exists
+# to answer.
+#
+# WHAT THE DIAGNOSTIC FOUND (results/diagnostics/finetune_collapse*.json).
+# Training loss falls for two or three epochs and then explodes and flatlines:
+# code15 0.369 -> 1.479 in both arms, ningbo 0.360 -> 0.917 in the placebo.
+# Onset is epoch 3 of 10 in all three divergent runs, which is exactly
+# OneCycleLR's default pct_start=0.3 LR peak. It bites only where the schedule
+# is long, because the number of updates spent near max_lr scales with the
+# training set: ~500 for chapman, ~5,000 for code15. cpsc and chapman descend
+# cleanly on the same recipe. This is LR-peak divergence, not a data path.
+#
+# CLIPPING IS THE TARGETED REMEDY: it bounds the update at the peak without
+# reducing supervision. A step cap would also stop the divergence and was
+# rejected -- the comparator is not step-capped (xresnet1d101 trains ~19,200
+# steps on code15), so capping only the FM arm would bias the advantage against
+# it on exactly the largest datasets, which is the artifact direction this
+# whole experiment is trying to remove.
+CLIP_GRAD_NORM = 1.0
+
 
 class _Finetunable(nn.Module):
     """Encoder + linear head, pooled exactly as the frozen path pools.
@@ -121,7 +145,8 @@ def finetune_oof_predictions(signals: np.ndarray, y: np.ndarray,
                              seed: int = 0,
                              device: str = "cuda",
                              on_epoch=None,
-                             max_folds: int | None = None) -> np.ndarray:
+                             max_folds: int | None = None,
+                             clip_grad_norm: float | None = None) -> np.ndarray:
     """Out-of-fold predictions from end-to-end fine-tuning.
 
     Returns ``(n_records, n_classes)`` with NaN wherever no prediction exists,
@@ -192,6 +217,13 @@ def finetune_oof_predictions(signals: np.ndarray, y: np.ndarray,
                 opt.zero_grad(set_to_none=True)
                 loss = loss_fn(model(xb), yb)
                 loss.backward()
+                # None means the pre-committed recipe, unclipped, exactly as
+                # results/e8/finetune.json was produced. A default of
+                # CLIP_GRAD_NORM here would silently re-specify that artifact's
+                # recipe from underneath it.
+                if clip_grad_norm is not None:
+                    torch.nn.utils.clip_grad_norm_(model.parameters(),
+                                                   clip_grad_norm)
                 opt.step()
                 sched.step()
                 if on_epoch is not None:

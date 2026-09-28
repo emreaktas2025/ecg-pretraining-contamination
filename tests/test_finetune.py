@@ -436,3 +436,126 @@ def test_the_collapse_diagnostic_cannot_write_the_prediction_cache():
     # explaining why.
     assert "cached_dataset_predictions(" not in src
     assert "max_folds=1" in src, "the diagnostic must cap itself at one fold"
+
+
+# --------------------------------------------------------------------------
+# 6. Amendment A1 -- gradient clipping (PLAN.md section 6).
+#
+# The amendment exists because E8's pre-committed recipe diverged on the two
+# largest datasets. Its danger is the opposite of the divergence: an amendment
+# that quietly re-specified the ORIGINAL artifact, or that invalidated its
+# cache, would destroy the evidence the amendment is answering.
+# --------------------------------------------------------------------------
+
+def test_the_unamended_key_hashes_exactly_as_it_did_before_a1_existed(monkeypatch, tmp_path):
+    """The digest is sha256 over the whole key dict. If clip_grad_norm were
+    added unconditionally, every existing digest would move: the 70 fine-tuning
+    runs behind results/e8/finetune.json would be orphaned, that artifact could
+    no longer be reproduced from cache, and ~14 GPU-hours would be re-spent
+    rebuilding predictions that already exist on disk."""
+    monkeypatch.setattr(run_probes, "embeddings_root", lambda: tmp_path)
+    monkeypatch.setattr(run_probes, "prepared_signals_path",
+                        lambda m, d: tmp_path / m / d / "signals.npy")
+    base = dict(fm_tag="ecg_fm", baseline_tag="ecg_fm", dataset="code15",
+                epochs=10, batch_size=32, lr=1e-3, n_splits=5, seed=0)
+
+    unamended = run_probes.finetune_cache_key(**base)
+    assert "clip_grad_norm" not in unamended, \
+        "the pre-committed recipe's key must not gain a field"
+    assert unamended == run_probes.finetune_cache_key(**base,
+                                                      clip_grad_norm=None)
+
+    amended = run_probes.finetune_cache_key(**base, clip_grad_norm=1.0)
+    assert amended["clip_grad_norm"] == 1.0
+    assert run_probes._cache_path(amended) != run_probes._cache_path(unamended), \
+        "the amended arm must be a NEW cache entry, never a changed one"
+
+
+def test_clipping_is_off_unless_asked_for_and_on_when_asked(monkeypatch):
+    """None is the pre-committed recipe. A default of CLIP_GRAD_NORM here would
+    silently re-specify the recipe results/e8/finetune.json was produced under,
+    from underneath the artifact."""
+    signals, y, groups = _trainable_fixture()
+    kw = dict(encoder_factory=_TinyEncoder, spec=_DummySpec(), device="cpu",
+              epochs=1, batch_size=8, n_splits=3)
+
+    seen = []
+    real_clip = torch.nn.utils.clip_grad_norm_
+
+    def spy(params, max_norm, *a, **k):
+        seen.append(max_norm)
+        return real_clip(params, max_norm, *a, **k)
+
+    monkeypatch.setattr(torch.nn.utils, "clip_grad_norm_", spy)
+
+    finetune.finetune_oof_predictions(signals, y, groups, **kw)
+    assert not seen, "the unamended recipe must not clip"
+
+    finetune.finetune_oof_predictions(signals, y, groups,
+                                      clip_grad_norm=finetune.CLIP_GRAD_NORM,
+                                      **kw)
+    assert seen and set(seen) == {finetune.CLIP_GRAD_NORM}, \
+        "A1 must clip every step at exactly the pre-registered norm"
+
+
+def test_a1_cannot_overwrite_the_precommitted_artifact():
+    """The artifact-name guard must see the clip setting. Without it an amended
+    run would write finetune.json -- the filename the pre-registered recipe's
+    result already occupies, and the one the paper cites for the divergence."""
+    import subprocess
+    out = subprocess.run(
+        [sys.executable, str(pathlib.Path(__file__).resolve().parent.parent
+                             / "scripts" / "run_finetune.py"),
+         "--model", "ecg_fm", "--ft-clip", "1.0"],
+        capture_output=True, text=True, check=False)
+    assert out.returncode != 0
+    assert "refusing to overwrite finetune.json" in out.stderr, out.stderr
+
+
+def test_the_amended_recipe_is_pinned():
+    """A1's value is pre-registered in PLAN.md. Changing it after the amended
+    artifact exists is a third experiment, not a better second one."""
+    assert finetune.CLIP_GRAD_NORM == 1.0
+    plan = (pathlib.Path(__file__).resolve().parent.parent / "PLAN.md").read_text()
+    assert "Amendment A1" in plan, "A1 must be pre-registered in the plan"
+    assert "gradient clipping at total norm **1.0**" in plan
+
+
+def test_the_a1_gate_classifies_every_unamended_curve_correctly():
+    """The gate decides whether ~14 GPU-hours go out. It is pinned against all
+    eight curves the unamended run produced, whose healthy/diverged labels are
+    not in dispute -- three divergences (code15 both arms, ningbo placebo) and
+    five healthy runs. An earlier version of criterion 1 compared against the
+    GLOBAL minimum and failed cpsc, because a monotone run's global minimum is
+    its last epoch."""
+    diag = _load("diag_finetune_collapse")
+    curves = {
+        "cpsc real": ([0.885, 0.244, 0.214, 0.230, 0.127, 0.092, 0.062, 0.035,
+                       0.024, 0.019], True),
+        "chapman real": ([1.020, 0.448, 0.398, 0.274, 0.223, 0.141, 0.097,
+                          0.054, 0.034, 0.027], True),
+        "ningbo real": ([0.451, 0.282, 0.301, 0.201, 0.157, 0.165, 0.100,
+                         0.079, 0.052, 0.039], True),
+        "code15 real": ([0.404, 0.369, 0.426, 1.479, 1.441, 1.419, 1.398,
+                         1.378, 1.368, 1.360], False),
+        "cpsc placebo": ([0.589, 0.515, 0.490, 0.360, 0.261, 0.206, 0.139,
+                          0.090, 0.062, 0.050], True),
+        "chapman placebo": ([0.895, 0.725, 0.668, 0.542, 0.428, 0.299, 0.192,
+                             0.133, 0.077, 0.061], True),
+        "ningbo placebo": ([0.587, 0.461, 0.360, 0.509, 0.917, 0.886, 0.887,
+                            0.876, 0.875, 0.873], False),
+        "code15 placebo": ([0.839, 0.540, 0.679, 1.364, 1.369, 1.365, 1.363,
+                            1.361, 1.359, 1.359], False),
+    }
+    for name, (curve, healthy) in curves.items():
+        assert diag.gate_a1(curve, 10)["passes"] is healthy, name
+
+    # The threshold is not a knife edge: healthy runs stay far below it and
+    # divergent ones far above. If this margin ever narrows, the gate has
+    # stopped measuring divergence and started measuring noise.
+    rises = {n: diag.gate_a1(c, 10)["worst_rise_ratio"]
+             for n, (c, h) in curves.items()}
+    healthy_max = max(r for n, r in rises.items() if curves[n][1])
+    diverged_min = min(r for n, r in rises.items() if not curves[n][1])
+    assert healthy_max < 1.25 < diverged_min
+    assert diverged_min / healthy_max > 2.0
