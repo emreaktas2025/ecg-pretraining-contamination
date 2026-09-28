@@ -67,9 +67,23 @@ case "$ARM" in
     *) echo "ECGCONTAM_E8_ARM must be both, real or placebo (got '$ARM')" >&2
        exit 1 ;;
 esac
+# AMENDMENT A1 (PLAN.md section 6), off unless asked for. Empty means the
+# pre-committed recipe, which is what results/e8/finetune.json was produced
+# under and must stay reproducible from cache; ECGCONTAM_E8_CLIP=1.0 selects the
+# amended arm, which lands in DIFFERENT cache keys because the clip setting
+# joins the key when it is not None. The two runs therefore coexist rather than
+# one overwriting the other -- the original's divergence is part of the finding.
+CLIP="${ECGCONTAM_E8_CLIP:-}"
+CLIP_ARGS=()
+CLIP_TAG="unamended"
+if [[ -n "$CLIP" ]]; then
+    CLIP_ARGS=(--ft-clip "$CLIP")
+    CLIP_TAG="a1_clip$CLIP"
+fi
+
 STATUS="$ECGCONTAM_RESULTS/e8_status.txt"
 mkdir -p "$(dirname "$STATUS")"
-echo "ds=$DS model=$MODEL start $(date -Is) job=${SLURM_JOB_ID:-none}" >> "$STATUS"
+echo "ds=$DS model=$MODEL recipe=$CLIP_TAG start $(date -Is) job=${SLURM_JOB_ID:-none}" >> "$STATUS"
 nvidia-smi --query-gpu=name --format=csv,noheader || true
 
 # PREFLIGHT: fairseq_signals, before the GPU is touched. It is a cluster-only
@@ -100,16 +114,16 @@ fi
 if [[ "$ARM" == "both" || "$ARM" == "real" ]]; then
     echo "=========== E8 REAL ARM: $MODEL fine-tuned, $DS ==========="
     uv run python scripts/run_finetune.py \
-        --model "$MODEL" --datasets "$DS" --cache-only
-    echo "ds=$DS real done $(date -Is)" >> "$STATUS"
+        --model "$MODEL" --datasets "$DS" "${CLIP_ARGS[@]}" --cache-only
+    echo "ds=$DS recipe=$CLIP_TAG real done $(date -Is)" >> "$STATUS"
 fi
 
 if [[ "$ARM" == "both" || "$ARM" == "placebo" ]]; then
     echo "=========== E8 PLACEBO: random-init $MODEL, identical recipe ==========="
     uv run python scripts/run_finetune.py \
         --model "$MODEL" --fm-tag "${MODEL}_randinit" --baseline-tag "$MODEL" \
-        --datasets "$DS" --cache-only
-    echo "ds=$DS placebo done $(date -Is)" >> "$STATUS"
+        --datasets "$DS" "${CLIP_ARGS[@]}" --cache-only
+    echo "ds=$DS recipe=$CLIP_TAG placebo done $(date -Is)" >> "$STATUS"
 fi
 
-echo "=========== DONE ($ARM) ==========="
+echo "=========== DONE ($ARM, $CLIP_TAG) ==========="
