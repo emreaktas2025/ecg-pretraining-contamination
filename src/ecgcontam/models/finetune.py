@@ -119,7 +119,9 @@ def finetune_oof_predictions(signals: np.ndarray, y: np.ndarray,
                              lr: float = HEAD_LR,
                              n_splits: int = N_SPLITS,
                              seed: int = 0,
-                             device: str = "cuda") -> np.ndarray:
+                             device: str = "cuda",
+                             on_epoch=None,
+                             max_folds: int | None = None) -> np.ndarray:
     """Out-of-fold predictions from end-to-end fine-tuning.
 
     Returns ``(n_records, n_classes)`` with NaN wherever no prediction exists,
@@ -131,6 +133,23 @@ def finetune_oof_predictions(signals: np.ndarray, y: np.ndarray,
     of fold k into fold k+1 through the weights -- the exact failure
     cross-validation exists to prevent, and one that would be invisible in the
     output shape.
+
+    ``on_epoch`` and ``max_folds`` ARE INSTRUMENTATION AND CHANGE NOTHING. They
+    exist because E8's first artifact reported a fine-tuned macro-AUROC of
+    0.6388 on CODE-15% against a from-scratch comparator's 0.9905, uniformly
+    across all six classes, and nothing in this loop recorded enough to say
+    whether that run never learned or learned and then diverged. The
+    alternative was a second copy of the recipe inside a diagnostic script,
+    which would have diagnosed a training run that never happened.
+
+    ``on_epoch(fold, epoch, mean_loss)`` is called after each epoch and its
+    return value is discarded; the default is None and the call is skipped
+    entirely. Reading ``loss.item()`` forces a device sync but does not touch
+    the RNG, the optimiser or the schedule, so an instrumented run returns the
+    same array as an uninstrumented one -- asserted in tests, not assumed.
+    ``max_folds`` caps the fold loop for diagnostics where one fold answers the
+    question; it must stay None for any reported artifact, because an estimand
+    computed over fewer folds than the contract claims is a different estimand.
     """
     n_splits = min(n_splits, len(np.unique(groups)))
     oof = np.full((len(y), len(CLASSES)), np.nan, dtype=np.float64)
@@ -142,7 +161,10 @@ def finetune_oof_predictions(signals: np.ndarray, y: np.ndarray,
     if not scorable.any():
         return oof
 
-    for train, test in GroupKFold(n_splits=n_splits).split(signals, y[:, 0], groups):
+    splits = list(GroupKFold(n_splits=n_splits).split(signals, y[:, 0], groups))
+    if max_folds is not None:
+        splits = splits[:max_folds]
+    for fold, (train, test) in enumerate(splits):
         torch.manual_seed(seed)
         model = _Finetunable(encoder_factory(), spec, len(CLASSES)).to(device)
 
@@ -160,16 +182,23 @@ def finetune_oof_predictions(signals: np.ndarray, y: np.ndarray,
 
         rng = np.random.default_rng(seed)
         model.train()
-        for _ in range(epochs):
+        for epoch in range(epochs):
             order = rng.permutation(len(train))
+            running, n_batches = 0.0, 0
             for start in range(0, len(order), batch_size):
                 idx = train[order[start:start + batch_size]]
                 xb = to_model_input(spec, signals[idx]).to(device)
                 yb = torch.tensor(y[idx], dtype=torch.float32, device=device)
                 opt.zero_grad(set_to_none=True)
-                loss_fn(model(xb), yb).backward()
+                loss = loss_fn(model(xb), yb)
+                loss.backward()
                 opt.step()
                 sched.step()
+                if on_epoch is not None:
+                    running += float(loss.item())
+                    n_batches += 1
+            if on_epoch is not None:
+                on_epoch(fold, epoch, running / max(1, n_batches))
 
         model.eval()
         preds = []

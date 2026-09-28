@@ -14,6 +14,7 @@ import sys
 
 import numpy as np
 import pytest
+import torch
 from sklearn.model_selection import GroupKFold
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
@@ -338,3 +339,100 @@ def test_the_guard_still_fires_when_an_artifact_would_be_written():
         proc = _driver(*extra)
         assert proc.returncode != 0, extra
         assert "refusing to overwrite finetune.json" in proc.stderr, extra
+
+
+# --------------------------------------------------------------------------
+# 5. The instrumentation added for the CODE-15% collapse diagnostic.
+#
+# results/e8/finetune.json reports a fine-tuned macro-AUROC of 0.6388 on
+# CODE-15% against the comparator's 0.9905, and nothing in the training loop
+# recorded enough to say why. `on_epoch` and `max_folds` exist for that. They
+# are only safe if they change nothing, which is what these pin.
+# --------------------------------------------------------------------------
+
+class _TinyEncoder(torch.nn.Module):
+    """(b, 12, t) -> (b, 4). Trainable, tiny, and seeded by the loop's own
+    torch.manual_seed, so two runs are comparable by construction."""
+
+    def __init__(self):
+        super().__init__()
+        self.lin = torch.nn.Linear(12, _DummySpec.embed_dim)
+
+    def forward(self, x):
+        return self.lin(x.mean(dim=2))
+
+
+def _trainable_fixture():
+    groups = np.repeat(np.arange(20), 2)
+    n = len(groups)
+    rng = np.random.default_rng(0)
+    signals = rng.normal(size=(n, 12, 16)).astype(np.float32)
+    y = np.zeros((n, len(CLASSES)), dtype=np.float32)
+    y[groups < 10, 0] = 1.0                       # one scorable class
+    return signals, y, groups
+
+
+def test_instrumentation_does_not_change_what_the_arm_returns():
+    """The diagnostic instruments the real loop instead of copying the recipe,
+    which is only defensible if an instrumented run and an uninstrumented one
+    return the same array. loss.item() forces a device sync; it must not touch
+    the RNG, the optimiser or the schedule."""
+    signals, y, groups = _trainable_fixture()
+    kw = dict(encoder_factory=_TinyEncoder, spec=_DummySpec(), device="cpu",
+              epochs=2, batch_size=8, n_splits=3)
+
+    plain = finetune.finetune_oof_predictions(signals, y, groups, **kw)
+
+    seen = []
+    instrumented = finetune.finetune_oof_predictions(
+        signals, y, groups, on_epoch=lambda f, e, l: seen.append((f, e, l)),
+        **kw)
+
+    np.testing.assert_array_equal(plain, instrumented)
+    assert [(f, e) for f, e, _ in seen] == [(0, 0), (0, 1), (1, 0), (1, 1),
+                                            (2, 0), (2, 1)], \
+        "on_epoch must fire once per (fold, epoch), in order"
+    assert all(np.isfinite(loss) for _, _, loss in seen)
+
+
+def test_max_folds_is_a_diagnostic_knob_that_defaults_to_every_fold():
+    """One fold answers 'did the loss fall'. It cannot answer an estimand, so
+    the cap must be explicit and must default to off -- an artifact computed
+    over fewer folds than the contract claims is a different estimand."""
+    signals, y, groups = _trainable_fixture()
+    kw = dict(spec=_DummySpec(), device="cpu", epochs=1, batch_size=8,
+              n_splits=3)
+
+    built = []
+
+    def factory():
+        built.append(1)
+        return _TinyEncoder()
+
+    full = finetune.finetune_oof_predictions(
+        signals, y, groups, encoder_factory=factory, **kw)
+    assert len(built) == 3, "the default must train every fold"
+
+    built.clear()
+    capped = finetune.finetune_oof_predictions(
+        signals, y, groups, encoder_factory=factory, max_folds=1, **kw)
+    assert len(built) == 1, "max_folds=1 must build exactly one encoder"
+
+    scored_full = np.isfinite(full).any(axis=1).sum()
+    scored_capped = np.isfinite(capped).any(axis=1).sum()
+    assert scored_full == len(y), "every record is predicted once across folds"
+    assert 0 < scored_capped < scored_full, \
+        "one fold must predict some records and not all of them"
+
+
+def test_the_collapse_diagnostic_cannot_write_the_prediction_cache():
+    """The diagnostic re-trains a fold of the same recipe. If it reached
+    cached_dataset_predictions it could overwrite the very predictions
+    results/e8/finetune.json was assembled from -- with a one-fold run."""
+    src = (pathlib.Path(__file__).resolve().parent.parent
+           / "scripts" / "diag_finetune_collapse.py").read_text()
+    # The CALL form, not the name: the docstring names the function to say it
+    # is deliberately not used, and a test that forbade the name would forbid
+    # explaining why.
+    assert "cached_dataset_predictions(" not in src
+    assert "max_folds=1" in src, "the diagnostic must cap itself at one fold"
