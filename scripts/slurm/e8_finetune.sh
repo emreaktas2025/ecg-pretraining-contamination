@@ -73,17 +73,30 @@ esac
 # amended arm, which lands in DIFFERENT cache keys because the clip setting
 # joins the key when it is not None. The two runs therefore coexist rather than
 # one overwriting the other -- the original's divergence is part of the finding.
+# A2 needs three of these where A1 needed one, so they are built generically.
+# All empty means the pre-committed recipe and the same cache keys as the run
+# that produced results/e8/finetune.json.
 CLIP="${ECGCONTAM_E8_CLIP:-}"
-CLIP_ARGS=()
-CLIP_TAG="unamended"
+LR="${ECGCONTAM_E8_LR:-}"
+EDIV="${ECGCONTAM_E8_ENCODER_DIV:-}"
+RECIPE_ARGS=()
+RECIPE_TAG="unamended"
 if [[ -n "$CLIP" ]]; then
-    CLIP_ARGS=(--ft-clip "$CLIP")
-    CLIP_TAG="a1_clip$CLIP"
+    RECIPE_ARGS+=(--ft-clip "$CLIP")
+    RECIPE_TAG="a1_clip$CLIP"
+fi
+if [[ -n "$LR" ]]; then
+    RECIPE_ARGS+=(--ft-lr "$LR")
+    RECIPE_TAG="${RECIPE_TAG}_lr$LR"
+fi
+if [[ -n "$EDIV" ]]; then
+    RECIPE_ARGS+=(--ft-encoder-div "$EDIV")
+    RECIPE_TAG="a2_clip${CLIP}_lr${LR}_ediv${EDIV}"
 fi
 
 STATUS="$ECGCONTAM_RESULTS/e8_status.txt"
 mkdir -p "$(dirname "$STATUS")"
-echo "ds=$DS model=$MODEL recipe=$CLIP_TAG start $(date -Is) job=${SLURM_JOB_ID:-none}" >> "$STATUS"
+echo "ds=$DS model=$MODEL recipe=$RECIPE_TAG start $(date -Is) job=${SLURM_JOB_ID:-none}" >> "$STATUS"
 nvidia-smi --query-gpu=name --format=csv,noheader || true
 
 # PREFLIGHT: fairseq_signals, before the GPU is touched. It is a cluster-only
@@ -114,16 +127,16 @@ fi
 if [[ "$ARM" == "both" || "$ARM" == "real" ]]; then
     echo "=========== E8 REAL ARM: $MODEL fine-tuned, $DS ==========="
     uv run python scripts/run_finetune.py \
-        --model "$MODEL" --datasets "$DS" "${CLIP_ARGS[@]}" --cache-only
-    echo "ds=$DS recipe=$CLIP_TAG real done $(date -Is)" >> "$STATUS"
+        --model "$MODEL" --datasets "$DS" "${RECIPE_ARGS[@]}" --cache-only
+    echo "ds=$DS recipe=$RECIPE_TAG real done $(date -Is)" >> "$STATUS"
 fi
 
 if [[ "$ARM" == "both" || "$ARM" == "placebo" ]]; then
     echo "=========== E8 PLACEBO: random-init $MODEL, identical recipe ==========="
     uv run python scripts/run_finetune.py \
         --model "$MODEL" --fm-tag "${MODEL}_randinit" --baseline-tag "$MODEL" \
-        --datasets "$DS" "${CLIP_ARGS[@]}" --cache-only
-    echo "ds=$DS recipe=$CLIP_TAG placebo done $(date -Is)" >> "$STATUS"
+        --datasets "$DS" "${RECIPE_ARGS[@]}" --cache-only
+    echo "ds=$DS recipe=$RECIPE_TAG placebo done $(date -Is)" >> "$STATUS"
 fi
 
-echo "=========== DONE ($ARM, $CLIP_TAG) ==========="
+echo "=========== DONE ($ARM, $RECIPE_TAG) ==========="
