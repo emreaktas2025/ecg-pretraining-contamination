@@ -103,6 +103,23 @@ N_SPLITS = 5
 # whole experiment is trying to remove.
 CLIP_GRAD_NORM = 1.0
 
+# A1 FAILED ITS OWN GATE, so A2 (PLAN.md section 6). Clipping at 1.0 rescued
+# Ningbo's 8,730-step schedule -- its placebo went from diverging at 0.360 ->
+# 0.873 to settling at 0.0654 -- and did not rescue CODE-15%'s 30,000. code15
+# still blows up at epoch 3, rise ratio 2.63 real and 2.40 placebo against the
+# gate's 1.25 (unclipped it was 4.01 and 2.54, so clipping bounded the blow-up
+# without preventing it). Both arms failed, the evaluator exited nonzero, and
+# the amended fleet never ran.
+#
+# A2 KEEPS THE CLIPPING AND LOWERS THE PEAK the schedule spends thousands of
+# updates near. Head 1e-3 -> 5e-4, encoder divisor 10 -> 20, so the encoder's
+# peak goes 1e-4 -> 2.5e-5. PLAN.md's prose called this "halves the peak
+# learning rates", which is true of the head and wrong about the encoder; the
+# numbers are the specification and the sentence has been corrected rather than
+# reinterpreted after the gate failed.
+A2_HEAD_LR = 5e-4
+A2_ENCODER_LR_DIVISOR = 20.0
+
 
 class _Finetunable(nn.Module):
     """Encoder + linear head, pooled exactly as the frozen path pools.
@@ -146,7 +163,9 @@ def finetune_oof_predictions(signals: np.ndarray, y: np.ndarray,
                              device: str = "cuda",
                              on_epoch=None,
                              max_folds: int | None = None,
-                             clip_grad_norm: float | None = None) -> np.ndarray:
+                             clip_grad_norm: float | None = None,
+                             encoder_lr_divisor: float = ENCODER_LR_DIVISOR
+                             ) -> np.ndarray:
     """Out-of-fold predictions from end-to-end fine-tuning.
 
     Returns ``(n_records, n_classes)`` with NaN wherever no prediction exists,
@@ -195,13 +214,16 @@ def finetune_oof_predictions(signals: np.ndarray, y: np.ndarray,
 
         encoder_params = list(model.encoder.parameters())
         head_params = list(model.head.parameters())
+        # encoder_lr_divisor, not the module constant: A2 raises it to 20 and
+        # the pre-committed recipe's 10 must remain the default, so a run that
+        # does not ask for A2 is bit-identical to the one already cached.
         opt = torch.optim.AdamW([
-            {"params": encoder_params, "lr": lr / ENCODER_LR_DIVISOR},
+            {"params": encoder_params, "lr": lr / encoder_lr_divisor},
             {"params": head_params, "lr": lr},
         ])
         steps = max(1, int(np.ceil(len(train) / batch_size))) * epochs
         sched = torch.optim.lr_scheduler.OneCycleLR(
-            opt, max_lr=[lr / ENCODER_LR_DIVISOR, lr], total_steps=steps)
+            opt, max_lr=[lr / encoder_lr_divisor, lr], total_steps=steps)
         loss_fn = nn.BCEWithLogitsLoss(
             pos_weight=_pos_weight(y[train], device))
 

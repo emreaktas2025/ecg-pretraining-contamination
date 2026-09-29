@@ -559,3 +559,74 @@ def test_the_a1_gate_classifies_every_unamended_curve_correctly():
     diverged_min = min(r for n, r in rises.items() if not curves[n][1])
     assert healthy_max < 1.25 < diverged_min
     assert diverged_min / healthy_max > 2.0
+
+
+# --------------------------------------------------------------------------
+# 7. Amendment A2 -- A1 failed its own gate on code15, both arms.
+# --------------------------------------------------------------------------
+
+def test_a2_is_a_new_key_and_the_unamended_one_still_does_not_move(monkeypatch, tmp_path):
+    """Three recipes now exist: pre-committed, A1, A2. Only the first has a
+    cached artifact, and its digest must be untouched by the existence of the
+    other two."""
+    monkeypatch.setattr(run_probes, "embeddings_root", lambda: tmp_path)
+    monkeypatch.setattr(run_probes, "prepared_signals_path",
+                        lambda m, d: tmp_path / m / d / "signals.npy")
+    base = dict(fm_tag="ecg_fm", baseline_tag="ecg_fm", dataset="code15",
+                epochs=10, batch_size=32, lr=1e-3, n_splits=5, seed=0)
+
+    pre = run_probes.finetune_cache_key(**base)
+    assert "clip_grad_norm" not in pre and "encoder_lr_divisor" not in pre
+
+    a1 = run_probes.finetune_cache_key(**base, clip_grad_norm=1.0)
+    a2 = run_probes.finetune_cache_key(**{**base, "lr": finetune.A2_HEAD_LR},
+                                       clip_grad_norm=1.0,
+                                       encoder_lr_divisor=finetune.A2_ENCODER_LR_DIVISOR)
+    paths = {run_probes._cache_path(k) for k in (pre, a1, a2)}
+    assert len(paths) == 3, "all three recipes must occupy distinct cache entries"
+
+
+def test_the_encoder_divisor_reaches_the_optimiser(monkeypatch):
+    """A2's whole content is the peak the long schedule sits near. If the loop
+    kept reading the module constant, A2 would be A1 under a different name and
+    would fail the gate for a reason no artifact recorded."""
+    signals, y, groups = _trainable_fixture()
+    seen = []
+    real_adamw = torch.optim.AdamW
+
+    def spy(groups_arg, *a, **k):
+        seen.append([g["lr"] for g in groups_arg])
+        return real_adamw(groups_arg, *a, **k)
+
+    monkeypatch.setattr(torch.optim, "AdamW", spy)
+    finetune.finetune_oof_predictions(
+        signals, y, groups, encoder_factory=_TinyEncoder, spec=_DummySpec(),
+        device="cpu", epochs=1, batch_size=8, n_splits=2,
+        lr=finetune.A2_HEAD_LR,
+        encoder_lr_divisor=finetune.A2_ENCODER_LR_DIVISOR)
+
+    assert seen, "the optimiser was never built"
+    for encoder_lr, head_lr in seen:
+        assert head_lr == finetune.A2_HEAD_LR
+        assert encoder_lr == finetune.A2_HEAD_LR / finetune.A2_ENCODER_LR_DIVISOR
+
+
+def test_a2_is_pinned_and_its_plan_prose_matches_its_numbers():
+    """PLAN.md first glossed A2 as halving both peak LRs, which is true of the
+    head (1e-3 -> 5e-4) and wrong about the encoder (1e-4 -> 2.5e-5, a
+    quartering). The numbers are the specification; this pins that the document
+    no longer contradicts them."""
+    assert finetune.A2_HEAD_LR == 5e-4
+    assert finetune.A2_ENCODER_LR_DIVISOR == 20.0
+    plan = (pathlib.Path(__file__).resolve().parent.parent / "PLAN.md").read_text()
+    assert "Amendment A2" in plan
+
+    # The gloss may appear ONLY inside the note that retracts it. A blunt
+    # "not in plan" cannot tell a live specification from a quoted correction,
+    # and this project records its corrections rather than deleting them --
+    # see tests/test_retracted_claims.py, which exists to quote wrong claims.
+    live = [ln for ln in plan.splitlines()
+            if "halves the peak learning rates" in ln
+            and "originally read" not in ln]
+    assert not live, \
+        f"the imprecise gloss survives as live text: {live}"

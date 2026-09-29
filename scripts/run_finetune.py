@@ -73,7 +73,8 @@ def load_finetune_predictions(*, fm_tag: str, baseline_tag: str,
                               batch_size: int,
                               ft_epochs: int, ft_batch_size: int, ft_lr: float,
                               seed: int, device: str,
-                              clip_grad_norm: float | None = None
+                              clip_grad_norm: float | None = None,
+                              encoder_lr_divisor: float | None = None
                               ) -> dict[str, DatasetPredictions]:
     """Same shape as run_probes.load_dataset_predictions, FM arm fine-tuned."""
     spec = MODELS[baseline_tag.replace("_randinit", "")]
@@ -99,7 +100,10 @@ def load_finetune_predictions(*, fm_tag: str, baseline_tag: str,
                     spec, random_init=random_init, seed=seed),
                 spec=spec, epochs=ft_epochs, batch_size=ft_batch_size,
                 lr=ft_lr, seed=seed, device=device,
-                clip_grad_norm=clip_grad_norm)
+                clip_grad_norm=clip_grad_norm,
+                encoder_lr_divisor=(encoder_lr_divisor
+                                    if encoder_lr_divisor is not None
+                                    else ft.ENCODER_LR_DIVISOR))
 
         def _baseline(y, g, ds=ds):
             # baseline_tag, never fm_tag -- the comparator trains on the
@@ -122,7 +126,8 @@ def load_finetune_predictions(*, fm_tag: str, baseline_tag: str,
                 fm_tag=fm_tag, baseline_tag=baseline_tag, dataset=ds,
                 epochs=ft_epochs, batch_size=ft_batch_size, lr=ft_lr,
                 n_splits=ft.N_SPLITS, seed=seed,
-                clip_grad_norm=clip_grad_norm))
+                clip_grad_norm=clip_grad_norm,
+                encoder_lr_divisor=encoder_lr_divisor))
     return cached
 
 
@@ -148,6 +153,12 @@ def main() -> None:
     # Amendment A1 (PLAN.md section 6). Default None = the pre-committed
     # recipe, so an unflagged run still reproduces results/e8/finetune.json
     # from cache. Pass --ft-clip 1.0 for the amended arm.
+    # A2 (PLAN.md section 6). None = the pre-committed divisor of 10, so an
+    # unflagged run keeps hashing to the cached predictions.
+    ap.add_argument("--ft-encoder-div", type=float, default=None,
+                    help="encoder LR divisor; amendment A2 is "
+                         f"{ft.A2_ENCODER_LR_DIVISOR}. Omitted = "
+                         f"{ft.ENCODER_LR_DIVISOR}, pre-committed")
     ap.add_argument("--ft-clip", type=float, default=None,
                     help="clip gradients to this norm (amendment A1: "
                          f"{ft.CLIP_GRAD_NORM}); omitted = unclipped, the "
@@ -173,8 +184,8 @@ def main() -> None:
     default_comparator = (args.arch, args.recipe, args.epochs,
                           args.batch_size) == ("xresnet1d101", "strong", 30, 128)
     default_recipe = (args.ft_epochs, args.ft_batch_size, args.ft_lr,
-                      args.ft_clip) == (
-        ft.EPOCHS, ft.BATCH_SIZE, ft.HEAD_LR, None)
+                      args.ft_clip, args.ft_encoder_div) == (
+        ft.EPOCHS, ft.BATCH_SIZE, ft.HEAD_LR, None, None)
     # --cache-only writes NO artifact, so an artifact-name guard cannot apply
     # to it. The smoke test found this in 23 seconds: it refused a one-epoch
     # cache-only run over a filename that run would never have touched. Worse,
@@ -194,7 +205,8 @@ def main() -> None:
         arch=args.arch, recipe=args.recipe, epochs=args.epochs,
         batch_size=args.batch_size, ft_epochs=args.ft_epochs,
         ft_batch_size=args.ft_batch_size, ft_lr=args.ft_lr,
-        seed=args.seed, device=args.device, clip_grad_norm=args.ft_clip)
+        seed=args.seed, device=args.device, clip_grad_norm=args.ft_clip,
+        encoder_lr_divisor=args.ft_encoder_div)
 
     if args.cache_only:
         logger.info("cache-only: predictions for %s are cached; no estimand "
@@ -218,9 +230,14 @@ def main() -> None:
                             "batch_size": args.ft_batch_size,
                             "lr": args.ft_lr,
                             "clip_grad_norm": args.ft_clip,
-                            "amendment": "A1" if args.ft_clip is not None
-                                         else None,
-                            "encoder_lr_divisor": ft.ENCODER_LR_DIVISOR,
+                            "amendment": (
+                                "A2" if args.ft_encoder_div is not None
+                                else "A1" if args.ft_clip is not None
+                                else None),
+                            "encoder_lr_divisor": (
+                                args.ft_encoder_div
+                                if args.ft_encoder_div is not None
+                                else ft.ENCODER_LR_DIVISOR),
                             "n_splits": ft.N_SPLITS, "seed": args.seed},
         "models": {args.model: result},
         "scores": {"fm": nullify_non_finite(fm_scores),

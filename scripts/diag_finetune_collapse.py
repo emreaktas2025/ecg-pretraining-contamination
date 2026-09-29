@@ -90,7 +90,8 @@ def gate_a1(losses: list[float], epochs: int) -> dict:
 
 def curve_for(model: str, dataset: str, *, random_init: bool, epochs: int,
               batch_size: int, lr: float, seed: int, device: str,
-              clip_grad_norm: float | None = None) -> dict:
+              clip_grad_norm: float | None = None,
+              encoder_lr_divisor: float = ft.ENCODER_LR_DIVISOR) -> dict:
     spec = MODELS[model]
     signals = np.load(run_probes.prepared_signals_path(model, dataset))
     y, groups = run_probes._labels_and_groups(model, dataset)
@@ -109,7 +110,8 @@ def curve_for(model: str, dataset: str, *, random_init: bool, epochs: int,
                                            seed=seed),
         spec=spec, epochs=epochs, batch_size=batch_size, lr=lr, seed=seed,
         device=device, on_epoch=on_epoch, max_folds=1,
-        clip_grad_norm=clip_grad_norm)
+        clip_grad_norm=clip_grad_norm,
+        encoder_lr_divisor=encoder_lr_divisor)
 
     # Records this one fold actually predicted, so the summary cannot be read
     # as covering the dataset.
@@ -132,6 +134,7 @@ def curve_for(model: str, dataset: str, *, random_init: bool, epochs: int,
         "any_non_finite_loss": any(not np.isfinite(r["mean_loss"])
                                    for r in losses),
         "clip_grad_norm": clip_grad_norm,
+        "encoder_lr_divisor": encoder_lr_divisor,
         "gate_a1": gate_a1([r["mean_loss"] for r in losses], epochs)
                    if losses else None,
     }
@@ -151,6 +154,10 @@ def main() -> None:
     ap.add_argument("--epochs", type=int, default=ft.EPOCHS)
     ap.add_argument("--batch-size", type=int, default=ft.BATCH_SIZE)
     ap.add_argument("--lr", type=float, default=ft.HEAD_LR)
+    ap.add_argument("--encoder-div", type=float,
+                    default=ft.ENCODER_LR_DIVISOR,
+                    help=f"encoder LR divisor; A2 is "
+                         f"{ft.A2_ENCODER_LR_DIVISOR}")
     ap.add_argument("--clip", type=float, default=None,
                     help="gradient clip norm; amendment A1 is "
                          f"{ft.CLIP_GRAD_NORM}. Omitted = the unamended "
@@ -163,7 +170,8 @@ def main() -> None:
     rows = [curve_for(args.model, ds, random_init=args.random_init,
                       epochs=args.epochs, batch_size=args.batch_size,
                       lr=args.lr, seed=args.seed, device=args.device,
-                      clip_grad_norm=args.clip)
+                      clip_grad_norm=args.clip,
+                      encoder_lr_divisor=args.encoder_div)
             for ds in args.datasets]
 
     payload = {
@@ -173,8 +181,10 @@ def main() -> None:
         "arm": "placebo" if args.random_init else "real",
         "recipe": {"epochs": args.epochs, "batch_size": args.batch_size,
                    "lr": args.lr, "clip_grad_norm": args.clip,
-                   "amendment": "A1" if args.clip is not None else None,
-                   "encoder_lr_divisor": ft.ENCODER_LR_DIVISOR,
+                   "amendment": (
+                       "A2" if args.encoder_div != ft.ENCODER_LR_DIVISOR
+                       else "A1" if args.clip is not None else None),
+                   "encoder_lr_divisor": args.encoder_div,
                    "n_splits": ft.N_SPLITS, "folds_run": 1, "seed": args.seed},
         "datasets": rows,
     }
@@ -183,10 +193,16 @@ def main() -> None:
     write_json(out / args.out, nullify_non_finite(payload))
     for r in rows:
         g = r.get("gate_a1") or {}
-        logger.info("GATE %s %s: passes=%s (min %.4f, post-peak max %.4f, "
-                    "final %.4f)", r["dataset"], r["arm"],
-                    g.get("passes"), g.get("min_loss", float("nan")),
-                    g.get("post_peak_max", float("nan")),
+        # worst_rise_ratio, not post_peak_max: the latter was the FIRST,
+        # wrong gate criterion and this line kept printing it as nan after
+        # the criterion was corrected.
+        logger.info("GATE %s %s: passes=%s (rise %.2f at epoch %s, "
+                    "final/min %.2f, min %.4f -> final %.4f)",
+                    r["dataset"], r["arm"], g.get("passes"),
+                    g.get("worst_rise_ratio", float("nan")),
+                    g.get("worst_rise_epoch"),
+                    g.get("final_over_min", float("nan")),
+                    g.get("min_loss", float("nan")),
                     g.get("final_loss", float("nan")))
     logger.info("wrote %s", out / args.out)
 

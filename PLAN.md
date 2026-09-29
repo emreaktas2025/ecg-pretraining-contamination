@@ -286,11 +286,54 @@ the estimand's value, because a recipe that trains stably and still scores below
 arm is a legitimate result, and a gate that demanded a good answer would be a filter for
 the answer we want.
 
-**Escalation, also pre-committed.** If A1 fails the gate: **A2** halves the peak learning
+**Escalation, also pre-committed.** If A1 fails the gate: **A2** lowers the peak learning
 rates (head 5e-4, encoder LR divisor 20) with clipping retained, and faces the same gate.
 If A2 fails, **no amended arm is reported at all** — E8 stands as the original artifact plus
 the documented divergence, and the paper says the fine-tuning regime could not be measured
 with a recipe this project was willing to defend.
+
+### A1's gate result — FAILED, 2026-09-28
+
+Recorded here because a pre-registration that only records its successes is a marketing
+document. Job `2008549`, one fold, both arms, clipping at 1.0:
+
+| | rise ratio (gate: ≤ 1.25) | final / min (≤ 1.10) | verdict |
+|---|---|---|---|
+| Ningbo, real | 1.07 @ epoch 3 | 1.00 | pass |
+| Ningbo, placebo | 0.92 @ epoch 5 | 1.00 | **pass** — was diverging, 0.360 → 0.873 |
+| CODE-15%, real | **2.63** @ epoch 3 | 2.44 | fail |
+| CODE-15%, placebo | **2.40** @ epoch 5 | 2.38 | fail |
+
+Clipping rescued Ningbo's 8,730-step schedule completely — its placebo now settles at
+0.0654 — and did not rescue CODE-15%'s 30,000. Unclipped, code15's rise ratios were 4.01
+and 2.54; clipped they are 2.63 and 2.40, so **clipping bounded the blow-up without
+preventing it**, which is consistent with a peak that is simply too high for a schedule
+this long rather than with an occasional exploding batch.
+
+The evaluator exited non-zero and all eight amended fleet jobs ended as
+`DependencyNeverSatisfied`. **Nothing trained at scale under a recipe that fails its own
+gate**, which is what the gate was for; ~14 GPU-hours were not spent.
+
+### Amendment A2 — the peak itself, after A1 bounded the blow-up but did not stop it
+
+*Committed 2026-09-28, before the A2 gate run. A1's artifacts are the gate result above; it
+produced no estimand, so there is nothing of A1's to preserve beyond that record.*
+
+**A2, in full:** head LR **5e-4** (from 1e-3), encoder LR divisor **20** (from 10), so the
+encoder's peak goes 1e-4 → **2.5e-5**. Clipping at 1.0 is **retained** — it demonstrably
+fixed Ningbo and the gate is not a place to remove a working control. Epochs 10, batch 32,
+5 folds, seed 0 and the comparator are all unchanged.
+
+*A correction to this document, made before the A2 run and not after it:* the escalation
+above originally read "halves the peak learning rates (head 5e-4, encoder LR divisor 20)".
+Those clauses disagree — head 1e-3 → 5e-4 is a halving, but encoder 1e-4 → 2.5e-5 is a
+quartering. The numbers are the specification and the prose was the loose part, so the word
+"halves" is gone and the parameters stand as written. Recorded rather than silently fixed,
+because "pick the reading you prefer once you have seen the gate fail" is the exact freedom
+a pre-registration is supposed to remove.
+
+**A2 faces the identical gate**, on CODE-15%, both arms, by the same two coded criteria. If
+A2 fails, no amended arm is reported, per the escalation rule above — there is no A3.
 
 **Reporting rules, unchanged from the four above and binding here.** The amended arm carries
 its own matched placebo at identical settings. It is reported **as post-hoc**, alongside the

@@ -356,7 +356,8 @@ def fm_cache_key(*, fm_tag: str, baseline_tag: str, dataset: str,
 def finetune_cache_key(*, fm_tag: str, baseline_tag: str, dataset: str,
                        epochs: int, batch_size: int, lr: float,
                        n_splits: int, seed: int,
-                       clip_grad_norm: float | None = None) -> dict:
+                       clip_grad_norm: float | None = None,
+                       encoder_lr_divisor: float | None = None) -> dict:
     """Everything the FINE-TUNED arm depends on (E8).
 
     ``arm`` is "finetune", not "fm", and that single field is what stops this
@@ -395,8 +396,13 @@ def finetune_cache_key(*, fm_tag: str, baseline_tag: str, dataset: str,
                prepared_signals_path(baseline_tag, dataset)),
            "labels": _file_signature(
                embeddings_root() / baseline_tag / dataset / "labels.npy")}
+    # Both amendment fields are omitted when None, for the reason above:
+    # every existing digest must keep hashing as it did before amendments
+    # existed, or results/e8/finetune.json stops being reproducible.
     if clip_grad_norm is not None:
         key["clip_grad_norm"] = clip_grad_norm
+    if encoder_lr_divisor is not None:
+        key["encoder_lr_divisor"] = encoder_lr_divisor
     return key
 
 
