@@ -335,6 +335,34 @@ a pre-registration is supposed to remove.
 **A2 faces the identical gate**, on CODE-15%, both arms, by the same two coded criteria. If
 A2 fails, no amended arm is reported, per the escalation rule above — there is no A3.
 
+### A2's gate result — PASSED, 2026-09-29
+
+Job `2009808`, one fold, both arms, A2's recipe:
+
+| | rise ratio (≤ 1.25) | final / min (≤ 1.10) | min → final | verdict |
+|---|---|---|---|---|
+| Ningbo, real | 0.94 | 1.00 | 0.0112 → 0.0112 | pass |
+| Ningbo, placebo | 0.91 | 1.00 | 0.0316 → 0.0316 | pass |
+| CODE-15%, real | 0.96 | 1.00 | 0.1160 → 0.1160 | **pass** — was 0.5582 → 1.3642 |
+| CODE-15%, placebo | 0.86 | 1.00 | 0.1189 → 0.1189 | **pass** — was 0.5727 → 1.3627 |
+
+Every run descends monotonically and ends *at* its minimum. Lowering the peak fixed what
+clipping alone could only bound, which is what the A1 result predicted it would.
+
+The amended fleet was cleared and ran: jobs `2009810`–`2009817`, then assembly `2009818`
+writing `results/e8/finetune_a2.json` and `finetune_a2_placebo.json`.
+
+**What the gate does not license.** It says the recipe trains. It says nothing about AUROC or
+about Δ, deliberately, and no reading of A2's estimand may cite the gate as support for it.
+The amended arm remains post-hoc and is reported alongside the original — whose divergence is
+part of E8's finding, not a defect that the amendment erases.
+
+*One recording error, for the record: the evaluator's pass message printed "trains stably
+under A1" for this A2 run, because the amendment name was hardcoded while the artifact stem
+was parameterised. The verdict and every number above are A2's — the run read `a2_gate.json`
+— and the string is now derived from the stem. Noted rather than quietly fixed, because the
+log it appears in is evidence.*
+
 **Reporting rules, unchanged from the four above and binding here.** The amended arm carries
 its own matched placebo at identical settings. It is reported **as post-hoc**, alongside the
 original run and never in place of it; the original's failure is part of the finding, since a
