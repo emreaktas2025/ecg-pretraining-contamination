@@ -357,7 +357,9 @@ def finetune_cache_key(*, fm_tag: str, baseline_tag: str, dataset: str,
                        epochs: int, batch_size: int, lr: float,
                        n_splits: int, seed: int,
                        clip_grad_norm: float | None = None,
-                       encoder_lr_divisor: float | None = None) -> dict:
+                       encoder_lr_divisor: float | None = None,
+                       label_patients: int | None = None,
+                       ft_min_steps: int | None = None) -> dict:
     """Everything the FINE-TUNED arm depends on (E8).
 
     ``arm`` is "finetune", not "fm", and that single field is what stops this
@@ -403,6 +405,14 @@ def finetune_cache_key(*, fm_tag: str, baseline_tag: str, dataset: str,
         key["clip_grad_norm"] = clip_grad_norm
     if encoder_lr_divisor is not None:
         key["encoder_lr_divisor"] = encoder_lr_divisor
+    # E14's budget, same omit-when-absent rule. The FM arm's floor is its
+    # own field: it is 870 where the comparator's is 1,000, and a key that
+    # recorded only one of them would serve one arm's predictions for the
+    # other's request.
+    if label_patients is not None:
+        key["label_patients"] = label_patients
+    if ft_min_steps is not None:
+        key["ft_min_steps"] = ft_min_steps
     return key
 
 

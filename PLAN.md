@@ -363,6 +363,72 @@ was parameterised. The verdict and every number above are A2's — the run read 
 — and the string is now derived from the stem. Noted rather than quietly fixed, because the
 log it appears in is evidence.*
 
+### A2's estimand, and the two things that must happen before it is read
+
+*Committed 2026-09-29, before E13 and E14 run.*
+
+A2's amended arm reports **Δ = +0.0059 [+0.0003, +0.0116]** against a placebo of **−0.0083
+[−0.0143, −0.0020]**, a difference of **+0.0142**. Nothing collapsed: CODE-15%'s fine-tuned
+macro-AUROC is 0.9837 against the comparator's 0.9905, where the pre-committed recipe gave
+0.6388. The real arm is also strikingly close to the probe arm's +0.0066 — it is the
+*placebo* that moved, from +0.0056 to −0.0083.
+
+**+0.0142 is 14× the probe arm's +0.0010, and it must not be reported as a contamination
+effect on that basis.** Two objections come first, and each gets an arm.
+
+**E13 — the fine-tuned arm's own tolerance.** ±0.0011 was measured on the *comparator* under
+the *probe* pipeline. The fine-tuned arm is five folds of end-to-end training of an
+85M-parameter encoder, and its nondeterminism is unmeasured. Citing +0.0142 against ±0.0011
+would repeat `884a2d0` — "the tolerance was measured on the wrong comparator" — so it is
+measured: three refits at identical settings and identical seed, one fold, of CODE-15% and
+CPSC-Extra. **The divisor differs by arm and that is the whole point:** a move in an
+in-corpus dataset moves Δ by spread/6, but the held-out arm is CODE-15% *alone*, so a move
+there moves Δ by the entire spread. The implied tolerance is the larger of the two. One fold
+is used because five is ~12 GPU-hours; pooling five independently trained models should
+*reduce* spread, so a one-fold figure is expected to be an upper bound — an expectation about
+variance, not a proof, and cited that way.
+
+*Pre-committed reading:* if +0.0142 does not exceed the measured tolerance, it is reported as
+within nondeterminism and **no contamination claim is made from it**. If it does exceed it,
+that licenses only the statement that the difference is larger than noise — not that its
+cause is contamination, which is E14's question.
+
+**E14 — the size confound, at equal budgets.** The per-dataset differences track dataset
+**size**, not corpus membership: Spearman ρ = **−0.786** (p = 0.036), and **60% of the whole
++0.0142 comes from CPSC-Extra alone** (3,453 records, difference +0.0515). Excluding it, the
+in-corpus mean difference falls from +0.0135 to +0.0059 and ρ is still −0.66. The mechanism
+needs no contamination: pretraining helps most where labels are scarcest, random-init
+fine-tuning of an 85M encoder on 3,453 records fails badly (−0.0368), and Δ's in-corpus arm
+holds the small datasets while its held-out arm is the largest by 35×. **Δ is confounding
+"in-corpus vs held-out" with "small vs large"** — the confound the absolute-budget rule
+exists to prevent, reappearing at full labels because the datasets differ in size by 35×.
+
+So the estimand is recomputed at equal absolute budgets of **100, 300 and 1,000 patients**,
+the same three E2's probe sweep used, each with its matched placebo. The comparator is
+unchanged (`xresnet1d101`/strong/batch 128/`--min-steps 1000`), which is both the
+pre-committed comparator and exactly what E2's sweep ran, so its predictions come from cache
+rather than being retrained.
+
+*The FM arm needs its own step floor, and it is not the comparator's 1,000.* At 100 patients
+and batch 32 a fixed 10 epochs is ~40 optimiser steps, which would starve the FM arm and
+manufacture a comparator advantage — the +0.0737 artifact pointing the other way.
+`FT_MIN_STEPS = 870` is derived by the same rule `baseline.py`'s 1,000 was: the step count of
+the smallest full-label arm under *this* recipe (CPSC-Extra, 87 steps/epoch × 10). Borrowing
+the comparator's 1,000 would be borrowing a number from a model trained at batch 128 for 30
+epochs. The floor raises epochs, so it pushes away from A2's divergence, not toward it: 870
+steps is an eighth of the 8,730 the unamended recipe survived.
+
+*Pre-committed reading, written before the numbers exist:* if the real-minus-placebo
+difference **collapses toward the probe arm's ~+0.001** at equal budgets, the +0.0142 was a
+dataset-size effect and the fine-tuning regime carries no contamination signal. If it
+**persists at ~+0.014 across all three budgets**, size does not explain it and the
+regime-dependence finding stands — which `PLAN.md` §10 already calls a result rather than a
+failure. The evidence is the **trend across three budgets**, never a single budget, and a
+non-monotone result is reported as non-monotone rather than resolved by picking a point.
+
+Neither arm may promote itself to headline: the primary estimand remains v1's pre-registered
+probe-arm null, and both of these are confirmatory extensions specified after it.
+
 **Reporting rules, unchanged from the four above and binding here.** The amended arm carries
 its own matched placebo at identical settings. It is reported **as post-hoc**, alongside the
 original run and never in place of it; the original's failure is part of the finding, since a

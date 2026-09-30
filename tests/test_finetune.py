@@ -630,3 +630,107 @@ def test_a2_is_pinned_and_its_plan_prose_matches_its_numbers():
             and "originally read" not in ln]
     assert not live, \
         f"the imprecise gloss survives as live text: {live}"
+
+
+# --------------------------------------------------------------------------
+# 8. E13/E14 -- the tolerance and the size confound (PLAN.md section 6).
+# --------------------------------------------------------------------------
+
+def test_the_budget_applies_to_training_only_and_the_holdout_is_untouched():
+    """baseline.py subsamples train_idx and deliberately leaves test_idx alone.
+    The fine-tuned arm must do the same or the two arms stop measuring the same
+    records, and a budget would change WHAT is measured as well as how much
+    data measures it."""
+    groups = np.repeat(np.arange(40), 2)
+    n = len(groups)
+    rng = np.random.default_rng(0)
+    signals = rng.normal(size=(n, 12, 16)).astype(np.float32)
+    y = np.zeros((n, len(CLASSES)), dtype=np.float32)
+    y[groups < 20, 0] = 1.0
+    kw = dict(encoder_factory=_TinyEncoder, spec=_DummySpec(), device="cpu",
+              epochs=1, batch_size=8, n_splits=4)
+
+    full = finetune.finetune_oof_predictions(signals, y, groups, **kw)
+    budgeted = finetune.finetune_oof_predictions(
+        signals, y, groups, label_patients=5, min_steps=None, **kw)
+
+    scored_full = np.isfinite(full).any(axis=1)
+    scored_budget = np.isfinite(budgeted).any(axis=1)
+    np.testing.assert_array_equal(scored_full, scored_budget)
+    assert scored_budget.sum() == n, "every record must still be predicted once"
+
+
+def test_the_fm_step_floor_raises_epochs_and_is_not_the_comparators():
+    """At 100 patients and batch 32 a fixed 10 epochs is ~40 steps. Without a
+    floor the FM arm would be starved and the comparator -- floored at 1,000 --
+    would look better for a reason that is not the encoder."""
+    assert finetune.FT_MIN_STEPS == 870
+    assert finetune.FT_MIN_STEPS != 1000, \
+        "the comparator's floor is for a model trained at batch 128 for 30 " \
+        "epochs; borrowing it is how 884a2d0 happened"
+
+    groups = np.repeat(np.arange(12), 2)
+    n = len(groups)
+    signals = np.zeros((n, 12, 16), dtype=np.float32)
+    y = np.zeros((n, len(CLASSES)), dtype=np.float32)
+    y[groups < 6, 0] = 1.0
+
+    seen = []
+    finetune.finetune_oof_predictions(
+        signals, y, groups, encoder_factory=_TinyEncoder, spec=_DummySpec(),
+        device="cpu", epochs=1, batch_size=8, n_splits=2, min_steps=40,
+        on_epoch=lambda f, e, l: seen.append((f, e)))
+    epochs_run = max(e for _, e in seen) + 1
+    assert epochs_run > 1, "the floor must raise the epoch count"
+
+
+def test_the_budget_and_the_fm_floor_are_both_in_the_key(monkeypatch, tmp_path):
+    """Two floors exist -- 870 for the FM arm, 1,000 for the comparator -- and a
+    key recording only one of them would serve one arm's predictions for the
+    other's request."""
+    monkeypatch.setattr(run_probes, "embeddings_root", lambda: tmp_path)
+    monkeypatch.setattr(run_probes, "prepared_signals_path",
+                        lambda m, d: tmp_path / m / d / "signals.npy")
+    base = dict(fm_tag="ecg_fm", baseline_tag="ecg_fm", dataset="cpsc_extra",
+                epochs=10, batch_size=32, lr=5e-4, n_splits=5, seed=0)
+
+    full = run_probes.finetune_cache_key(**base)
+    assert "label_patients" not in full and "ft_min_steps" not in full
+
+    paths = {run_probes._cache_path(run_probes.finetune_cache_key(
+        **base, label_patients=n, ft_min_steps=finetune.FT_MIN_STEPS))
+        for n in (100, 300, 1000)}
+    paths.add(run_probes._cache_path(full))
+    assert len(paths) == 4, "each budget must be its own cache entry"
+
+
+def test_e13_refuses_two_repeats_and_weights_the_held_out_arm_undivided():
+    """A spread of two points is a range. And the held-out arm is ONE dataset:
+    a move in code15 moves the estimand by the whole spread, six times as far
+    as the same move in-corpus, so a tolerance measured only in-corpus would
+    understate the estimand's sensitivity by 6x."""
+    diag = _load("diag_finetune_determinism")
+    assert diag.ESTIMAND_WEIGHT["code15"] == 1.0
+    assert diag.ESTIMAND_WEIGHT["cpsc_extra"] == 1 / 6
+    assert set(diag.ESTIMAND_WEIGHT) == {"code15", "ptbxl", "cpsc",
+                                         "cpsc_extra", "chapman", "ningbo",
+                                         "georgia"}
+    src = (pathlib.Path(__file__).resolve().parent.parent
+           / "scripts" / "diag_finetune_determinism.py").read_text()
+    assert "--repeats must be at least 3" in src
+    assert "cached_dataset_predictions(" not in src, \
+        "a repeated refit must never be able to write the prediction cache"
+
+
+def test_e13_and_e14_are_pre_registered_with_their_readings():
+    """Section 6 rule 1: each new arm's estimand, placebo and exclusion rules
+    are committed BEFORE the run. Both readings are pinned here so a later
+    result cannot quietly acquire a different interpretation."""
+    plan = (pathlib.Path(__file__).resolve().parent.parent / "PLAN.md").read_text()
+    assert "E13 — the fine-tuned arm's own tolerance" in plan
+    assert "E14 — the size confound, at equal budgets" in plan
+    # the pre-committed readings, both directions
+    assert "no contamination claim is made from it" in plan
+    assert "collapses toward the probe arm's ~+0.001" in plan
+    assert "persists at ~+0.014 across all three budgets" in plan
+    assert "never a single budget" in plan

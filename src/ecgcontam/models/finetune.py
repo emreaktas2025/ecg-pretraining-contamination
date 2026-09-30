@@ -68,6 +68,7 @@ from sklearn.model_selection import GroupKFold
 from torch import nn
 
 from ..labels import CLASSES
+from ..sampling import subsample_patients
 from .embed import _call_model
 from .registry import ModelSpec, pool_output, to_model_input
 
@@ -120,6 +121,18 @@ CLIP_GRAD_NORM = 1.0
 A2_HEAD_LR = 5e-4
 A2_ENCODER_LR_DIVISOR = 20.0
 
+# E14's floor, and it is NOT the comparator's 1,000. Derived by the same rule
+# baseline.py's was -- the optimiser-step count of the SMALLEST full-label arm
+# under THIS recipe -- which for the fine-tuned arm is cpsc_extra: 3,453 records
+# x 4/5 = 2,762 training records, ceil(2762/32) = 87 steps/epoch, x 10 epochs =
+# 870. Using the comparator's 1,000 would have been a number borrowed from a
+# model trained at batch 128 for 30 epochs, which is how 884a2d0 happened.
+#
+# A floor RAISES epochs at small budgets, so it pushes in the opposite direction
+# from A2's divergence: 870 steps is an eighth of the 8,730 the unamended recipe
+# survived, so no budget point can reach the regime that blew up.
+FT_MIN_STEPS = 870
+
 
 class _Finetunable(nn.Module):
     """Encoder + linear head, pooled exactly as the frozen path pools.
@@ -164,8 +177,10 @@ def finetune_oof_predictions(signals: np.ndarray, y: np.ndarray,
                              on_epoch=None,
                              max_folds: int | None = None,
                              clip_grad_norm: float | None = None,
-                             encoder_lr_divisor: float = ENCODER_LR_DIVISOR
-                             ) -> np.ndarray:
+                             encoder_lr_divisor: float = ENCODER_LR_DIVISOR,
+                             label_fraction: float = 1.0,
+                             label_patients: int | None = None,
+                             min_steps: int | None = None) -> np.ndarray:
     """Out-of-fold predictions from end-to-end fine-tuning.
 
     Returns ``(n_records, n_classes)`` with NaN wherever no prediction exists,
@@ -209,6 +224,15 @@ def finetune_oof_predictions(signals: np.ndarray, y: np.ndarray,
     if max_folds is not None:
         splits = splits[:max_folds]
     for fold, (train, test) in enumerate(splits):
+        # THE BUDGET APPLIES TO THE FIT ONLY, exactly as baseline.py does it --
+        # `test` is untouched, because a holdout that shrank with the budget
+        # would change what is measured at the same time as how much data
+        # measures it, and the two arms would stop being comparable.
+        if label_fraction < 1.0 or label_patients is not None:
+            train = train[subsample_patients(
+                groups[train], label_fraction, seed=seed,
+                n_patients=label_patients)]
+
         torch.manual_seed(seed)
         model = _Finetunable(encoder_factory(), spec, len(CLASSES)).to(device)
 
@@ -221,7 +245,17 @@ def finetune_oof_predictions(signals: np.ndarray, y: np.ndarray,
             {"params": encoder_params, "lr": lr / encoder_lr_divisor},
             {"params": head_params, "lr": lr},
         ])
-        steps = max(1, int(np.ceil(len(train) / batch_size))) * epochs
+        # EPOCHS ARE NOT A TRAINING BUDGET WHEN THE DATA SHRINKS. At 100
+        # patients and batch 32 a fixed 10 epochs gives ~40 optimiser steps,
+        # while the comparator is floored at 1,000 -- which would manufacture a
+        # large comparator advantage that is really an untrained FM arm. The
+        # mirror image of the +0.0737 this study retracted, pointing the other
+        # way.
+        steps_per_epoch = max(1, int(np.ceil(len(train) / batch_size)))
+        fold_epochs = epochs
+        if min_steps is not None:
+            fold_epochs = max(epochs, -(-min_steps // steps_per_epoch))
+        steps = steps_per_epoch * fold_epochs
         sched = torch.optim.lr_scheduler.OneCycleLR(
             opt, max_lr=[lr / encoder_lr_divisor, lr], total_steps=steps)
         loss_fn = nn.BCEWithLogitsLoss(
@@ -229,7 +263,7 @@ def finetune_oof_predictions(signals: np.ndarray, y: np.ndarray,
 
         rng = np.random.default_rng(seed)
         model.train()
-        for epoch in range(epochs):
+        for epoch in range(fold_epochs):
             order = rng.permutation(len(train))
             running, n_batches = 0.0, 0
             for start in range(0, len(order), batch_size):

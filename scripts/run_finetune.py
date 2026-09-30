@@ -74,7 +74,10 @@ def load_finetune_predictions(*, fm_tag: str, baseline_tag: str,
                               ft_epochs: int, ft_batch_size: int, ft_lr: float,
                               seed: int, device: str,
                               clip_grad_norm: float | None = None,
-                              encoder_lr_divisor: float | None = None
+                              encoder_lr_divisor: float | None = None,
+                              label_patients: int | None = None,
+                              ft_min_steps: int | None = None,
+                              baseline_min_steps: int | None = None
                               ) -> dict[str, DatasetPredictions]:
     """Same shape as run_probes.load_dataset_predictions, FM arm fine-tuned."""
     spec = MODELS[baseline_tag.replace("_randinit", "")]
@@ -103,7 +106,9 @@ def load_finetune_predictions(*, fm_tag: str, baseline_tag: str,
                 clip_grad_norm=clip_grad_norm,
                 encoder_lr_divisor=(encoder_lr_divisor
                                     if encoder_lr_divisor is not None
-                                    else ft.ENCODER_LR_DIVISOR))
+                                    else ft.ENCODER_LR_DIVISOR),
+                label_patients=label_patients,
+                min_steps=ft_min_steps)
 
         def _baseline(y, g, ds=ds):
             # baseline_tag, never fm_tag -- the comparator trains on the
@@ -117,7 +122,8 @@ def load_finetune_predictions(*, fm_tag: str, baseline_tag: str,
         cached[ds] = run_probes.cached_dataset_predictions(
             fm_tag=fm_tag, baseline_tag=baseline_tag, dataset=ds,
             arch=arch, recipe=recipe, epochs=epochs, batch_size=batch_size,
-            label_fraction=1.0, label_patients=None, min_steps=None,
+            label_fraction=1.0, label_patients=label_patients,
+            min_steps=baseline_min_steps,
             load_labels=lambda ds=ds: run_probes._labels_and_groups(
                 baseline_tag, ds),
             build_fm=_fm, build_baseline=_baseline,
@@ -127,7 +133,9 @@ def load_finetune_predictions(*, fm_tag: str, baseline_tag: str,
                 epochs=ft_epochs, batch_size=ft_batch_size, lr=ft_lr,
                 n_splits=ft.N_SPLITS, seed=seed,
                 clip_grad_norm=clip_grad_norm,
-                encoder_lr_divisor=encoder_lr_divisor))
+                encoder_lr_divisor=encoder_lr_divisor,
+                label_patients=label_patients,
+                ft_min_steps=ft_min_steps))
     return cached
 
 
@@ -155,6 +163,16 @@ def main() -> None:
     # from cache. Pass --ft-clip 1.0 for the amended arm.
     # A2 (PLAN.md section 6). None = the pre-committed divisor of 10, so an
     # unflagged run keeps hashing to the cached predictions.
+    # E14. --label-patients is an ABSOLUTE patient count and applies to both
+    # arms; the two floors are separate because the two models are.
+    ap.add_argument("--label-patients", type=int, default=None)
+    ap.add_argument("--ft-min-steps", type=int, default=None,
+                    help=f"FM-arm optimiser-step floor; E14 uses "
+                         f"{ft.FT_MIN_STEPS}")
+    ap.add_argument("--min-steps", type=int, default=None,
+                    dest="baseline_min_steps",
+                    help="comparator step floor; E2's sweep used 1000 and "
+                         "reusing that value reuses its cached predictions")
     ap.add_argument("--ft-encoder-div", type=float, default=None,
                     help="encoder LR divisor; amendment A2 is "
                          f"{ft.A2_ENCODER_LR_DIVISOR}. Omitted = "
@@ -184,8 +202,9 @@ def main() -> None:
     default_comparator = (args.arch, args.recipe, args.epochs,
                           args.batch_size) == ("xresnet1d101", "strong", 30, 128)
     default_recipe = (args.ft_epochs, args.ft_batch_size, args.ft_lr,
-                      args.ft_clip, args.ft_encoder_div) == (
-        ft.EPOCHS, ft.BATCH_SIZE, ft.HEAD_LR, None, None)
+                      args.ft_clip, args.ft_encoder_div,
+                      args.label_patients) == (
+        ft.EPOCHS, ft.BATCH_SIZE, ft.HEAD_LR, None, None, None)
     # --cache-only writes NO artifact, so an artifact-name guard cannot apply
     # to it. The smoke test found this in 23 seconds: it refused a one-epoch
     # cache-only run over a filename that run would never have touched. Worse,
@@ -206,7 +225,10 @@ def main() -> None:
         batch_size=args.batch_size, ft_epochs=args.ft_epochs,
         ft_batch_size=args.ft_batch_size, ft_lr=args.ft_lr,
         seed=args.seed, device=args.device, clip_grad_norm=args.ft_clip,
-        encoder_lr_divisor=args.ft_encoder_div)
+        encoder_lr_divisor=args.ft_encoder_div,
+        label_patients=args.label_patients,
+        ft_min_steps=args.ft_min_steps,
+        baseline_min_steps=args.baseline_min_steps)
 
     if args.cache_only:
         logger.info("cache-only: predictions for %s are cached; no estimand "
@@ -238,7 +260,10 @@ def main() -> None:
                                 args.ft_encoder_div
                                 if args.ft_encoder_div is not None
                                 else ft.ENCODER_LR_DIVISOR),
-                            "n_splits": ft.N_SPLITS, "seed": args.seed},
+                            "n_splits": ft.N_SPLITS, "seed": args.seed,
+                            "label_patients": args.label_patients,
+                            "ft_min_steps": args.ft_min_steps,
+                            "baseline_min_steps": args.baseline_min_steps},
         "models": {args.model: result},
         "scores": {"fm": nullify_non_finite(fm_scores),
                    "baseline": nullify_non_finite(baselines)},
