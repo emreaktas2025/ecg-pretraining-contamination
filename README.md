@@ -33,9 +33,11 @@ changes one thing from the row above:
 | SmallResNet1d, strong recipe, batch 128 | +0.0148 | +0.0113 | +0.0034 |
 | xresnet1d101, strong recipe, batch 128 | +0.0066 | +0.0056 | +0.0010 |
 
-Fixing the training recipe, on the same small network, removes most of the effect. Δ
-changes tenfold across the rows. The difference between the real model and its placebo
-stays between +0.001 and +0.003.
+Fixing the training recipe, on the same small network, removes most of the effect: Δ
+falls tenfold. The Difference column barely moves, and that is by construction, not a
+finding. The real model and its placebo are scored against the same baseline, so the
+baseline cancels out of the subtraction. The small changes that remain come from
+retraining the baseline, which does not give exactly the same numbers twice.
 
 ![Δ for the real model and its placebo, under the original and the strong baseline](docs/headline.png)
 
