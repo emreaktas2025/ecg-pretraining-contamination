@@ -113,7 +113,7 @@ None of these need a GPU. Training the models does; see `scripts/slurm/`.
 | | |
 |---|---|
 | `src/ecgcontam/` | the library: datasets, models, scoring, Δ, and its confidence interval |
-| `scripts/` | the experiments, and `scripts/slurm/` for the cluster jobs that ran them |
+| `scripts/` | the experiments and the cluster jobs that ran them; [index](scripts/README.md) |
 | `results/` | the saved output behind every number here |
 | [`RETRACTIONS.md`](RETRACTIONS.md) | every claim in this project that turned out wrong, and how it was caught |
 | [`docs/PREREGISTRATION.md`](docs/PREREGISTRATION.md) | what was committed to before each experiment ran |
