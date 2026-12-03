@@ -1,8 +1,8 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.24 (TeX Live 2022) (preloaded format=pdflatex 2022.9.9)  16 SEP 2026 12:50
+This is pdfTeX, Version 3.141592653-2.6-1.40.24 (TeX Live 2022) (preloaded format=pdflatex 2022.9.9)  3 DEC 2026 15:51
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
-**main.tex
+**main
 (./main.tex
 LaTeX2e <2022-06-01> patch level 5
 L3 programming layer <2022-08-30> (/Users/emreaktas/Library/TinyTeX/texmf-dist/tex/latex/base/article.cls
@@ -397,36 +397,30 @@ File: umsb.fd 2013/01/14 v3.01 AMS symbols B
 <../results/figures/gaps.pdf, id=158, 241.13086pt x 134.35422pt>
 File: ../results/figures/gaps.pdf Graphic file (type pdf)
 <use ../results/figures/gaps.pdf>
-Package pdftex.def Info: ../results/figures/gaps.pdf  used on input line 278.
+Package pdftex.def Info: ../results/figures/gaps.pdf  used on input line 282.
 (pdftex.def)             Requested size: 469.75499pt x 261.74364pt.
-LaTeX Font Info:    Trying to load font information for T1+lmtt on input line 292.
+LaTeX Font Info:    Trying to load font information for T1+lmtt on input line 296.
  (/Users/emreaktas/Library/TinyTeX/texmf-dist/tex/latex/lm/t1lmtt.fd
 File: t1lmtt.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
-Underfull \vbox (badness 10000) has occurred while \output is active []
+Underfull \vbox (badness 7344) has occurred while \output is active []
 
  [3] [4 <../results/figures/gaps.pdf>] [5]
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <9> on input line 437.
+(Font)              <9> on input line 441.
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <6> on input line 437.
- [6] [7]
-Underfull \vbox (badness 1028) has occurred while \output is active []
-
- [8]
-Underfull \vbox (badness 3168) has occurred while \output is active []
-
- [9] [10]
+(Font)              <6> on input line 441.
+ [6] [7] [8] [9] [10]
 <../results/figures/ceiling.pdf, id=275, 403.69757pt x 147.56042pt>
 File: ../results/figures/ceiling.pdf Graphic file (type pdf)
 <use ../results/figures/ceiling.pdf>
-Package pdftex.def Info: ../results/figures/ceiling.pdf  used on input line 877.
+Package pdftex.def Info: ../results/figures/ceiling.pdf  used on input line 881.
 (pdftex.def)             Requested size: 469.75499pt x 171.70831pt.
  [11 <../results/figures/ceiling.pdf>]
 <../results/figures/label_budget.pdf, id=300, 217.74661pt x 164.24695pt>
 File: ../results/figures/label_budget.pdf Graphic file (type pdf)
 <use ../results/figures/label_budget.pdf>
-Package pdftex.def Info: ../results/figures/label_budget.pdf  used on input line 913.
+Package pdftex.def Info: ../results/figures/label_budget.pdf  used on input line 917.
 (pdftex.def)             Requested size: 469.75499pt x 354.37964pt.
 
 Underfull \vbox (badness 1642) has occurred while \output is active []
@@ -435,28 +429,28 @@ Underfull \vbox (badness 1642) has occurred while \output is active []
 <../results/figures/figure2.pdf, id=336, 397.485pt x 231.26399pt>
 File: ../results/figures/figure2.pdf Graphic file (type pdf)
 <use ../results/figures/figure2.pdf>
-Package pdftex.def Info: ../results/figures/figure2.pdf  used on input line 1025.
+Package pdftex.def Info: ../results/figures/figure2.pdf  used on input line 1029.
 (pdftex.def)             Requested size: 469.75499pt x 273.31964pt.
  [14 <../results/figures/figure2.pdf>]
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [15] [16] (./main.bbl
-Underfull \vbox (badness 10000) has occurred while \output is active []
+ [15]
+Underfull \vbox (badness 3460) has occurred while \output is active []
 
- [17] [18]) [19] [20] [21] (./main.aux)
+ [16] (./main.bbl [17] [18]) [19] [20] [21] (./main.aux)
 Package rerunfilecheck Info: File `main.out' has not changed.
 (rerunfilecheck)             Checksum: ECE9AF164070DDC9774F40BE675AD665;4157.
  ) 
 Here is how much of TeX's memory you used:
  10931 strings out of 477035
  169155 string characters out of 5827219
- 517070 words of memory out of 5000000
+ 516070 words of memory out of 5000000
  31790 multiletter control sequences out of 15000+600000
  543521 words of font info for 74 fonts, out of 8000000 for 9000
  14 hyphenation exceptions out of 8191
- 72i,13n,77p,747b,565s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 72i,13n,77p,743b,565s stack positions out of 10000i,1000n,20000p,200000b,200000s
 {/Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-ec.enc}{/Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathsy.enc}{/Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathit.enc}{/Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-rm.enc}{/Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/enc/dvips/lm/lm-mathex.enc}</Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbx9.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmbxi10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmcsc10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmex10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmmi9.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr6.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr7.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmr9.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmri10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmssbx10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy7.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmsy9.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtt10.pfb></Users/emreaktas/Library/TinyTeX/texmf-dist/fonts/type1/public/lm/lmtt9.pfb>
-Output written on main.pdf (21 pages, 553979 bytes).
+Output written on main.pdf (21 pages, 554198 bytes).
 PDF statistics:
  635 PDF objects out of 1000 (max. 8388607)
  500 compressed objects within 5 object streams
