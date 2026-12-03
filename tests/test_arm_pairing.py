@@ -1,31 +1,4 @@
-"""Every real arm in the SLURM corpus has a matched random-init placebo.
-
-WHY THIS FILE EXISTS. The placebo, not the estimand, is the load-bearing part
-of this study: under the weak comparator the real arm reports Delta = +0.0737
-with a CI excluding zero and an encoder that has never seen an ECG reproduces
-97% of it. A real arm read without its own control is therefore not a weak
-result, it is the specific error this project exists to name.
-
-Until now that discipline was enforced in exactly one place --
-``test_label_budget.py`` parses ``label_budget_sweep.sh`` and checks its pairs.
-Every other job script was covered by nothing but the habit of writing the two
-invocations next to each other. ``e6_st_mem.sh`` is the case that exposed the
-gap: it introduces a SECOND model, and a placebo that silently kept
-``run_placebo.py``'s ``--model ecg_fm`` default would have produced a file
-named ``placebo_st_mem_*.json`` containing ecg_fm's control. Nothing
-downstream would have noticed -- the two artifacts are separate files with no
-shared field to disagree on.
-
-TWO RULES, AND WHY THE FIRST ONE IS CORPUS-WIDE RATHER THAN PER-FILE. A real
-arm and its placebo do not have to live in the same script and historically do
-not: ``baseline2.sh`` produced ``probes_xresnet1d101.json`` and
-``rerun_strong.sh`` produced its placebo. Requiring them to share a file would
-have meant exempting the scripts that produced the paper's reference arms,
-and an invariant whose exemption list contains the important cases is not an
-invariant. So the check is over the directory: every comparator configuration
-that any script runs a real arm at must be run as a placebo somewhere, by a
-model that arm actually covers.
-"""
+"""Protects: every real run in the cluster job scripts has a random-weights placebo at identical settings."""
 from __future__ import annotations
 
 import pathlib

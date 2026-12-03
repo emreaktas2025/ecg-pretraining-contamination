@@ -1,3 +1,4 @@
+"""Protects: the contamination map: which model was pretrained on which dataset."""
 import pytest
 
 from ecgcontam.corpora import (

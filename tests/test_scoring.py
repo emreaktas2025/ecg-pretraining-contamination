@@ -1,15 +1,4 @@
-"""Tests for ``ecgcontam.scoring``, in particular ``mean_over_seeds_auroc`` --
-the R19 revert of the supervised baseline's seed aggregation.
-
-R19 background: an earlier fix wave made the baseline pool its 5 seeds' raw
-per-record logits into one matrix (elementwise mean across whichever seeds
-covered a record) and scored a single AUROC from the pooled values. A
-reviewer judged that unsound -- uncalibrated logits from independently
-trained models are not on a shared scale, and records are covered by a
-varying number of seeds -- and the owner ruled to revert to mean-over-seeds:
-each seed's own AUROC, averaged. See ``mean_over_seeds_auroc``'s docstring
-for the full reasoning.
-"""
+"""Protects: macro-AUROC scoring."""
 import warnings
 
 import numpy as np

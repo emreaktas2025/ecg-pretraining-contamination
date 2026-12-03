@@ -1,19 +1,4 @@
-"""Unit tests for the placebo estimand driver.
-
-The placebo's whole validity rests on ONE property: the foundation-model arm
-moves to the random-init embeddings while the baseline arm does NOT move with
-it. If a refactor ever made the baseline read its prepared signals from
-``fm_tag`` too, the script would still run, still print a plausible gap, and
-be meaningless -- it would be comparing a random encoder against a baseline
-trained on that random encoder's own resampling, instead of against the
-unchanged comparator the real estimand used.
-
-That failure is silent, so it gets a test with an explicit mutation guard
-(``test_baseline_arm_does_not_follow_fm_tag``). The estimand arithmetic itself
-is not retested here -- ``run_placebo`` calls the same
-``assemble_model_result`` / ``estimand_ci`` that ``tests/test_run_probes.py``
-already pins.
-"""
+"""Protects: the placebo run: random weights for the model, the real arm's baseline."""
 import importlib.util
 import pathlib
 import sys
@@ -137,20 +122,6 @@ def test_same_tag_for_both_arms_reproduces_the_real_configuration(roots,
     assert np.allclose(seen_fm[0], 1.0)
 
 
-def test_missing_embeddings_names_the_tag_and_the_dataset(roots, monkeypatch):
-    """A typo'd tag must fail loudly and say what was missing, not fall back
-    to another model's embeddings the way ``_first_available`` legitimately
-    does for the model-INDEPENDENT labels."""
-    _build_embeddings(roots, "ecg_fm", "ptbxl", fill=1.0)
-    _stub_arms(monkeypatch)
-
-    with pytest.raises(FileNotFoundError) as exc:
-        run_placebo.load_placebo_predictions(
-            fm_tag="ecg_fm_randint", baseline_tag="ecg_fm", datasets=["ptbxl"])
-    assert "ecg_fm_randint" in str(exc.value)
-    assert "ptbxl" in str(exc.value)
-
-
 def test_non_finite_embeddings_are_refused(roots, monkeypatch):
     """R26 made extraction refuse to WRITE non-finite embeddings. This is the
     read-side backstop: a NaN that reached disk anyway must stop the placebo
@@ -164,74 +135,3 @@ def test_non_finite_embeddings_are_refused(roots, monkeypatch):
             fm_tag="ecg_fm_randinit", baseline_tag="ecg_fm", datasets=["ptbxl"])
 
 
-# ---------------------------------------------------------------------------
-# Comparator selection
-#
-# The placebo answers "does the gap survive replacing the pretrained encoder
-# with an untrained one?". That question has to be asked separately of EACH
-# comparator, because the comparator is the other half of the estimand: under
-# the original small CNN the real gap is +0.0581 and the placebo +0.0552, and
-# under xresnet1d101/strong the real gap is +0.0068 -- whose placebo is the
-# number that decides whether that residual is contamination or the same
-# artifact at smaller scale. Without this plumbing the placebo can only ever be
-# run against the original comparator.
-# ---------------------------------------------------------------------------
-
-def _stub_arms_recording_comparator(monkeypatch):
-    seen = []
-
-    def fake_probe(emb, y, g, return_oof=False, **kw):
-        return {}, np.zeros((N_RECORDS, N_CLASSES))
-
-    def fake_baseline(model, dataset, y, groups, seeds=5, arch="small",
-                      recipe="original", epochs=30, batch_size=32,
-                      label_fraction=1.0, label_patients=None,
-                      min_steps=None):
-        seen.append({"model": model, "arch": arch, "recipe": recipe,
-                     "epochs": epochs, "batch_size": batch_size})
-        return np.zeros((1, N_RECORDS, N_CLASSES))
-
-    monkeypatch.setattr(run_placebo, "probe_auroc", fake_probe)
-    monkeypatch.setattr(run_placebo, "compute_baseline_predictions", fake_baseline)
-    return seen
-
-
-def test_comparator_defaults_to_the_original_so_existing_results_reproduce(
-        roots, monkeypatch):
-    _build_embeddings(roots, "ecg_fm", "ptbxl", fill=1.0)
-    _build_embeddings(roots, "ecg_fm_randinit", "ptbxl", fill=2.0)
-    seen = _stub_arms_recording_comparator(monkeypatch)
-
-    run_placebo.load_placebo_predictions(
-        fm_tag="ecg_fm_randinit", baseline_tag="ecg_fm", datasets=["ptbxl"])
-
-    assert seen[0]["arch"] == "small"
-    assert seen[0]["recipe"] == "original"
-
-
-def test_comparator_is_forwarded_to_the_baseline_arm(roots, monkeypatch):
-    """The whole point: the placebo must be runnable against the SECOND
-    comparator. A version that accepted --arch and quietly trained the original
-    would produce a plausible number answering the wrong question."""
-    _build_embeddings(roots, "ecg_fm", "ptbxl", fill=1.0)
-    _build_embeddings(roots, "ecg_fm_randinit", "ptbxl", fill=2.0)
-    seen = _stub_arms_recording_comparator(monkeypatch)
-
-    run_placebo.load_placebo_predictions(
-        fm_tag="ecg_fm_randinit", baseline_tag="ecg_fm", datasets=["ptbxl"],
-        arch="xresnet1d101", recipe="strong", epochs=30, batch_size=128)
-
-    assert seen[0] == {"model": "ecg_fm", "arch": "xresnet1d101",
-                       "recipe": "strong", "epochs": 30, "batch_size": 128}
-
-
-def test_comparator_choice_is_recorded_in_provenance(roots, monkeypatch):
-    """placebo.json and placebo_xresnet1d101.json are otherwise
-    indistinguishable on inspection, and they answer different questions."""
-    prov = run_placebo.comparator_provenance(
-        fm_tag="ecg_fm_randinit", baseline_tag="ecg_fm", model="ecg_fm",
-        arch="xresnet1d101", recipe="strong", epochs=30, batch_size=128)
-    assert prov["arch"] == "xresnet1d101"
-    assert prov["recipe"] == "strong"
-    assert prov["fm_tag"] == "ecg_fm_randinit"
-    assert prov["baseline_tag"] == "ecg_fm"

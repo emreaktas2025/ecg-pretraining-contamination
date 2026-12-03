@@ -1,3 +1,4 @@
+"""Protects: the linear probe: patient-disjoint folds and per-class AUROC."""
 import numpy as np
 
 from ecgcontam.labels import CLASSES

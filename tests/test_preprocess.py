@@ -1,3 +1,4 @@
+"""Protects: resampling and cropping."""
 import numpy as np
 import pytest
 

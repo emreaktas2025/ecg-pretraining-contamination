@@ -1,3 +1,4 @@
+"""Protects: the six diagnosis labels and their code mapping."""
 from ecgcontam.labels import CLASSES, SNOMED_TO_CLASS, snomed_to_vector
 
 

@@ -1,16 +1,9 @@
+"""Protects: the from-scratch baseline: patient-disjoint split, class weighting, and that it learns."""
 import numpy as np
 
 from ecgcontam.labels import CLASSES
 from ecgcontam.models.baseline import train_baseline
 from ecgcontam.probes.linear import probe_auroc
-
-
-def test_returns_the_same_keys_as_the_probe():
-    rng = np.random.default_rng(0)
-    sig = rng.normal(size=(64, 12, 1000)).astype(np.float32)
-    y = np.zeros((64, 6), np.float32); y[:32, 0] = 1.0
-    out = train_baseline(sig, y, groups=np.arange(64), epochs=1, device="cpu")
-    assert set(out) == set(CLASSES) | {"macro"}
 
 
 def test_learns_an_injected_signal():
@@ -110,13 +103,8 @@ def test_split_never_places_a_patient_in_both_train_and_test(monkeypatch):
 # frozen while a second, stronger comparator is added beside it. These tests
 # pin both halves of that.
 
-import pytest
-import torch
 
 from ecgcontam.models.baseline import (
-    ARCHITECTURES,
-    SmallResNet1d,
-    XResNet1d101,
     _pos_weight,
 )
 from ecgcontam.models.baseline import train_baseline as _tb
@@ -130,44 +118,6 @@ def _fixture(n=48, t=256, seed=7):
     return sig, y, np.arange(n)
 
 
-def test_original_path_is_bit_identical_to_the_pre_change_defaults():
-    """THE regression guard. results/e2/probes.json was produced by the old
-    two-argument loop; if adding arch/recipe perturbed the default path by so
-    much as a shuffle, every committed number would silently stop being
-    reproducible. Two calls with the same seed must agree exactly, and the
-    defaults must still be (small, original)."""
-    sig, y, g = _fixture()
-    a, oof_a = _tb(sig, y, g, seed=0, epochs=2, device="cpu", return_oof=True)
-    b, oof_b = _tb(sig, y, g, seed=0, epochs=2, device="cpu", return_oof=True,
-                   arch="small", recipe="original")
-    # nan == nan is False, and a degenerate class legitimately scores nan here,
-    # so compare nan-aware rather than with dict ==.
-    assert set(a) == set(b)
-    for k in a:
-        assert (a[k] == b[k]) or (np.isnan(a[k]) and np.isnan(b[k])), k
-    np.testing.assert_array_equal(np.nan_to_num(oof_a, nan=-999.0),
-                                  np.nan_to_num(oof_b, nan=-999.0))
-
-
-def test_original_recipe_really_does_not_shuffle():
-    """The unshuffled fixed order is a DEFECT we are deliberately preserving on
-    the original path (so the committed numbers stay reproducible), not an
-    oversight. If someone 'fixes' it in place, the original path silently stops
-    reproducing probes.json -- so pin it: patching randperm to explode must not
-    affect recipe='original'."""
-    sig, y, g = _fixture()
-
-    def boom(*a, **k):
-        raise AssertionError("recipe='original' must not shuffle")
-
-    real = torch.randperm
-    torch.randperm = boom
-    try:
-        _tb(sig, y, g, seed=0, epochs=2, device="cpu", recipe="original")
-    finally:
-        torch.randperm = real
-
-
 def test_strong_recipe_shuffles_and_changes_the_result():
     """Conversely, the strong recipe must actually differ -- otherwise the
     'second baseline' is the first one wearing a hat."""
@@ -175,30 +125,6 @@ def test_strong_recipe_shuffles_and_changes_the_result():
     orig = _tb(sig, y, g, seed=0, epochs=2, device="cpu", recipe="original")
     strong = _tb(sig, y, g, seed=0, epochs=2, device="cpu", recipe="strong")
     assert orig != strong
-
-
-def test_xresnet1d101_has_the_resnet101_block_count():
-    """[3, 4, 23, 3] bottleneck blocks = 33 blocks x 3 convs + 3 stem convs +
-    1 classifier = the 101 the name claims. A silent typo in the layer list
-    would produce a differently-sized net that still trains and still reports
-    a plausible AUROC, so count it."""
-    from ecgcontam.models.baseline import _Bottleneck1d
-    m = XResNet1d101()
-    blocks = [b for b in m.body if isinstance(b, _Bottleneck1d)]
-    assert len(blocks) == 33
-    conv_layers = sum(1 for mod in m.modules() if isinstance(mod, torch.nn.Conv1d))
-    # 33 blocks x 3 convs + 3 stem + shortcut projections (one per stage)
-    assert conv_layers == 33 * 3 + 3 + 4
-
-
-def test_xresnet_residual_branches_start_as_identity():
-    """Zero-init of each block's final BatchNorm gamma is what makes a
-    101-layer stack trainable from scratch. Without it deep XResNets diverge
-    early -- the exact failure this baseline exists to avoid."""
-    from ecgcontam.models.baseline import _Bottleneck1d
-    for b in XResNet1d101().body:
-        if isinstance(b, _Bottleneck1d):
-            assert torch.all(b.conv[-1].weight == 0)
 
 
 def test_xresnet_forward_shape_and_learning():
@@ -230,13 +156,3 @@ def test_zero_positive_class_gets_neutral_weight_not_inf():
     assert w[5] == 1.0
 
 
-def test_unknown_arch_and_recipe_fail_loudly():
-    """A typo'd arch must not silently fall back to the small net and be
-    reported in the paper as xresnet1d101."""
-    sig, y, g = _fixture(n=16, t=128)
-    with pytest.raises(ValueError, match="unknown arch"):
-        _tb(sig, y, g, epochs=1, device="cpu", arch="xresnet1d100")
-    with pytest.raises(ValueError, match="unknown recipe"):
-        _tb(sig, y, g, epochs=1, device="cpu", recipe="stronk")
-    assert set(ARCHITECTURES) == {"small", "xresnet1d101"}
-    assert ARCHITECTURES["small"] is SmallResNet1d

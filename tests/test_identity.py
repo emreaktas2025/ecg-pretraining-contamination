@@ -1,3 +1,4 @@
+"""Protects: the dataset-identity probe."""
 import numpy as np
 
 from ecgcontam.probes.identity import identity_auroc

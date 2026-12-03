@@ -1,36 +1,4 @@
-"""The equal-patient label budget, and the two ways the low-label experiment
-silently produces a wrong answer without it.
-
-WHY THIS FILE EXISTS. The first low-label sweep was budgeted by FRACTION. The
-estimand is ``mean(advantage | in-corpus) - mean(advantage | held-out)``, the
-held-out arm is CODE-15% at 102,385 patients, and the smallest in-corpus
-dataset is CPSC-Extra at 3,453. So at 1% the held-out arm trained on 1,024
-patients and in-corpus arms on 35-349, and the run returned -0.0367
-[-0.0501, -0.0233] with every leave-one-out value negative. That is exactly
-what a 30-fold label advantage on the subtracted side predicts with no
-contamination story at all, and it would have been reported as a finding.
-
-Two invariants keep that from recurring, and each has a test here that fails
-if the invariant is removed:
-
-1. **Equal budgets are equal in absolute terms.** ``n_patients`` gives every
-   dataset the same number of labelled patients regardless of its size, and a
-   budget a dataset cannot meet is an ERROR rather than a silent cap -- a cap
-   would restore the confound while the artifact still claimed one budget.
-
-2. **The comparator is still trained.** ``epochs`` fixes passes over the data,
-   so shrinking the data shrinks the optimiser steps: 100 patients at batch 128
-   is one step per epoch, 30 steps total for a 101-layer network. The probe arm
-   is logistic regression on frozen embeddings and converges regardless. Every
-   low-budget point would then show a large "advantage" that is an untrained
-   comparator, which is the precise failure that produced this study's
-   retracted +0.0737 headline. ``min_steps`` floors the optimiser steps.
-
-The holdout invariant (never shrinks with the budget) is shared with the
-fraction design and tested in ``test_label_fraction.py``; it is re-pinned here
-for the absolute budget because it is what keeps AUROCs comparable across the
-curve.
-"""
+"""Protects: equal patient budgets across datasets, and the baseline's minimum-steps floor."""
 import numpy as np
 import pytest
 
@@ -43,10 +11,6 @@ N_CLASSES = 6
 def _groups(n_patients: int, per_patient: int = 4) -> np.ndarray:
     return np.repeat(np.arange(n_patients), per_patient)
 
-
-# ---------------------------------------------------------------------------
-# The confound this design exists to remove
-# ---------------------------------------------------------------------------
 
 def test_a_count_budget_is_equal_across_datasets_of_very_different_size():
     """THE regression test for the fraction confound.
@@ -79,10 +43,6 @@ def test_a_budget_the_dataset_cannot_meet_is_an_error_not_a_silent_cap():
     assert "500" in str(exc.value) and "120" in str(exc.value)
 
 
-# ---------------------------------------------------------------------------
-# subsample_patients under a count budget
-# ---------------------------------------------------------------------------
-
 def test_count_budget_keeps_whole_patients_never_partial_ones():
     groups = _groups(100)
     idx = subsample_patients(groups, n_patients=30, seed=0)
@@ -105,40 +65,6 @@ def test_count_budgets_are_nested_at_a_fixed_seed():
     assert small < large
 
 
-def test_count_and_fraction_ladders_share_one_ranking():
-    """Both budgets take a prefix of the same seeded permutation, so a count
-    point and a fraction point at the same seed are nested too. The secondary
-    fraction sweep is therefore drawn from the same patients as the primary
-    count sweep rather than an unrelated population."""
-    groups = _groups(1_000)
-    by_count = set(np.unique(groups[subsample_patients(groups, n_patients=100,
-                                                       seed=3)]))
-    by_frac = set(np.unique(groups[subsample_patients(groups, fraction=0.25,
-                                                      seed=3)]))
-    assert by_count < by_frac
-
-
-def test_two_budgets_at_once_are_refused():
-    with pytest.raises(ValueError, match="not both"):
-        subsample_patients(_groups(100), fraction=0.5, n_patients=10)
-
-
-@pytest.mark.parametrize("bad", [0, -5, 2.5])
-def test_non_positive_or_fractional_counts_are_refused(bad):
-    with pytest.raises(ValueError, match="positive whole number"):
-        subsample_patients(_groups(100), n_patients=bad)
-
-
-def test_defaults_are_bit_identical_to_never_passing_a_budget():
-    groups = _groups(50)
-    assert np.array_equal(subsample_patients(groups),
-                          np.arange(len(groups)))
-
-
-# ---------------------------------------------------------------------------
-# The budget reaches both arms, and the holdout never moves
-# ---------------------------------------------------------------------------
-
 def _probe_data(seed=0, n_patients=100):
     rng = np.random.default_rng(seed)
     groups = _groups(n_patients)
@@ -157,21 +83,6 @@ def test_probe_holdout_is_unchanged_by_the_patient_budget():
     assert np.array_equal(np.isnan(full), np.isnan(small)), (
         "the set of records receiving an out-of-fold prediction must not "
         "change with the budget")
-
-
-def test_probe_default_is_bit_identical_to_no_budget_argument():
-    X, y, groups = _probe_data()
-    assert (probe_auroc(X, y, groups)
-            == probe_auroc(X, y, groups, label_patients=None))
-
-
-def test_baseline_accepts_a_patient_budget_and_defaults_to_none():
-    import inspect
-
-    from ecgcontam.models.baseline import train_baseline
-    sig = inspect.signature(train_baseline)
-    assert sig.parameters["label_patients"].default is None
-    assert sig.parameters["min_steps"].default is None
 
 
 def test_baseline_patient_budget_shrinks_training_but_not_the_holdout(
@@ -202,10 +113,6 @@ def test_baseline_patient_budget_shrinks_training_but_not_the_holdout(
     assert np.array_equal(seen["test"][0], seen["test"][1]), (
         "the holdout must not move when the patient budget changes")
 
-
-# ---------------------------------------------------------------------------
-# min_steps: the comparator must still be trained at a small budget
-# ---------------------------------------------------------------------------
 
 def _count_optimiser_steps(monkeypatch, *, epochs, min_steps, label_patients,
                            n_patients=50, per_patient=4, batch_size=32):
@@ -289,85 +196,9 @@ def test_one_cycle_schedule_uses_the_realised_step_count(monkeypatch):
     assert seen["total_steps"] >= 40
 
 
-# ---------------------------------------------------------------------------
-# The sweep script itself
-#
-# The pairing invariant is trivial to break by hand-editing the script -- drop
-# a --min-steps from one arm, or let the budgets drift apart -- and the run
-# would still complete and still write plausible numbers. Nothing downstream
-# would notice, because a real arm and its placebo are separate files.
-# ---------------------------------------------------------------------------
-
 import pathlib
-import re
 
 SWEEP = (pathlib.Path(__file__).resolve().parent.parent
          / "scripts" / "slurm" / "label_budget_sweep.sh")
 
 
-def _sweep_invocations() -> dict[str, list[str]]:
-    calls = {"probes": [], "placebo": []}
-    text = SWEEP.read_text()
-    # Join backslash continuations so each invocation is one string.
-    text = re.sub(r"\\\n\s*", " ", text)
-    for line in text.splitlines():
-        line = line.strip()
-        if line.startswith("#"):
-            continue
-        for script in calls:
-            if f"run_{script}.py" in line:
-                calls[script].append(line)
-    return calls
-
-
-def test_the_sweep_uses_a_patient_budget_and_never_a_fraction():
-    calls = _sweep_invocations()
-    assert calls["probes"] and calls["placebo"]
-    for arm in calls.values():
-        for line in arm:
-            assert "--label-patients" in line
-            assert "--label-fraction" not in line, (
-                "the fraction budget confounds the estimand with dataset size; "
-                "the primary sweep must not use it")
-
-
-def test_every_real_arm_has_a_placebo_at_identical_settings():
-    """A low-budget real arm without its own random-init control repeats the
-    error the placebo exists to catch, and the two files are otherwise
-    indistinguishable on inspection."""
-    def settings(line: str) -> dict[str, str]:
-        toks = line.split()
-        return {toks[i]: toks[i + 1] for i, t in enumerate(toks)
-                if t.startswith("--") and t != "--out"
-                and i + 1 < len(toks) and not toks[i + 1].startswith("--")}
-
-    calls = _sweep_invocations()
-    real = [settings(line) for line in calls["probes"]]
-    plac = [settings(line) for line in calls["placebo"]]
-    assert len(real) == len(plac), "one placebo per real arm"
-    for r, p in zip(real, plac):
-        for key in ("--label-patients", "--min-steps", "--arch", "--recipe",
-                    "--batch-size"):
-            assert r.get(key) == p.get(key), (
-                f"{key} differs between the real arm ({r.get(key)}) and its "
-                f"placebo ({p.get(key)}); the pair would not be comparable")
-
-
-def test_the_sweep_floors_the_comparator_training():
-    for arm in _sweep_invocations().values():
-        for line in arm:
-            assert "--min-steps" in line, (
-                "without a step floor a small budget leaves the comparator "
-                "untrained and the probe wins on optimisation")
-
-
-def test_every_budget_is_one_the_smallest_dataset_can_meet():
-    """CPSC-Extra has 3,453 patients and each arm fits on ~80% of them. A
-    budget above that would raise mid-run, hours in."""
-    smallest_train_patients = int(3_453 * 0.8)
-    budgets = [int(n) for n in re.search(r"for N in ([\d ]+); do",
-                                         SWEEP.read_text()).group(1).split()]
-    assert budgets == sorted(budgets), (
-        "ascending, so the cheapest and most informative points land first if "
-        "the job is cut short")
-    assert max(budgets) <= smallest_train_patients

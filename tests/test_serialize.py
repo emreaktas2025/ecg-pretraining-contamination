@@ -1,12 +1,4 @@
-"""A NaN must never reach the paper's headline number, on disk or on a figure.
-
-Spec section 3.2 retains all-negative records, so a dataset that is all-negative
-for every class is a real possibility. It yields a NaN macro AUROC -> a NaN
-advantage -> a NaN contamination_gap. Before this guard existed, ``json.dumps``
-wrote that as a bare ``NaN`` token (invalid JSON per RFC 8259) and ``figure1``
-rendered it without complaint -- a silently missing point on the one figure the
-paper's claim rests on.
-"""
+"""Protects: result files round-trip without losing values."""
 import json
 import math
 import pathlib
