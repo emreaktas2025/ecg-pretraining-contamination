@@ -52,22 +52,47 @@ A second model, ST-MEM, was measured against two unseen datasets instead of one.
 −0.0062, with a confidence interval that includes zero. Its placebo gave +0.0389, with an
 interval that excludes zero, so a gap of this size can appear with no pretraining at all.
 
-I found no evidence that contamination inflates these benchmarks. The practical lesson is
+I found no evidence that contamination inflates these benchmarks, for frozen or fine-tuned
+models. The practical lesson is
 that a contamination measurement should not be trusted without a random-weights placebo.
 Here the placebo explained away one false effect and exposed a second.
 
 ## Fine-tuning
 
-Everything above uses frozen models, where only a small classifier is trained on top.
-When all of ECG-FM is fine-tuned instead, the first training recipe diverged, and a
-corrected one gave a real-minus-placebo difference of +0.0142. That number cannot be
-interpreted yet. It tracks dataset size, and its run-to-run variation has not been
-measured. The two runs that test those explanations are specified in
-[docs/PREREGISTRATION.md](docs/PREREGISTRATION.md).
+Everything above uses frozen models, where only a small classifier is trained on top. I
+also fine-tuned all of ECG-FM. The first training recipe diverged on the largest dataset.
+A corrected one trained stably and gave Δ = +0.0059 for the real model and −0.0083 for
+its placebo, a difference of +0.0142.
+
+Two checks decide how to read that number. Both were written down before they ran
+([docs/PREREGISTRATION.md](docs/PREREGISTRATION.md)).
+
+**Is it noise?** No. Retraining three times moved Δ by at most ±0.0016, about a ninth of
+the difference.
+
+**Is it dataset size?** The unseen dataset is 35 times larger than the smallest seen one,
+and pretraining helps most where training data is scarce. With every dataset cut to the
+same number of patients, the difference is no longer positive:
+
+| Patients per dataset | Real model | Placebo | Difference |
+|---|---|---|---|
+| 100 | +0.0535 | +0.1372 | −0.0837 |
+| 300 | +0.0576 | +0.1415 | −0.0839 |
+| 1,000 | +0.0302 | +0.0779 | −0.0477 |
+| all of them (unequal) | +0.0059 | −0.0083 | +0.0142 |
+
+Neither outcome written down beforehand happened exactly. The difference did not shrink to
+about +0.001, and it did not stay near +0.014. It reversed. I read it this way: the
+positive difference does not survive equal dataset sizes, so it is not evidence of
+contamination. The frozen models show the same pattern at the same three sizes (−0.0913,
+−0.0876, −0.0814).
+
+The numbers are in `results/e8/` and `results/diagnostics/finetune_determinism*.json`.
 
 ## Open questions
 
-- Is the fine-tuning difference real, noise, or an effect of dataset size?
+- At equal dataset sizes the placebo's Δ is larger than the real model's, for frozen and
+  fine-tuned models alike. Why was not investigated.
 - Only two models could be measured. The others were trained on private data or on data
   this project did not download.
 - The unseen datasets come from different countries and hospitals than the seen ones, so

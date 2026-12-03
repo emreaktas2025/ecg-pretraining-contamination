@@ -1,0 +1,177 @@
+{
+  "diagnostic": "finetune_collapse",
+  "explains": "results/e8/finetune.json: code15 advantage -0.3517",
+  "model": "ecg_fm",
+  "arm": "placebo",
+  "recipe": {
+    "epochs": 10,
+    "batch_size": 32,
+    "lr": 0.0005,
+    "clip_grad_norm": 1.0,
+    "amendment": "A2",
+    "encoder_lr_divisor": 20.0,
+    "n_splits": 5,
+    "folds_run": 1,
+    "seed": 0
+  },
+  "datasets": [
+    {
+      "dataset": "ningbo",
+      "arm": "placebo",
+      "n_records": 34889,
+      "n_patients": 34889,
+      "fold0_records_scored": 6978,
+      "approx_steps_per_epoch": 873,
+      "approx_total_steps": 8730,
+      "epochs": 10,
+      "losses": [
+        {
+          "fold": 0,
+          "epoch": 0,
+          "mean_loss": 0.6591198807592927
+        },
+        {
+          "fold": 0,
+          "epoch": 1,
+          "mean_loss": 0.48077634014487947
+        },
+        {
+          "fold": 0,
+          "epoch": 2,
+          "mean_loss": 0.4364466337915958
+        },
+        {
+          "fold": 0,
+          "epoch": 3,
+          "mean_loss": 0.30478810640169307
+        },
+        {
+          "fold": 0,
+          "epoch": 4,
+          "mean_loss": 0.21587843480034552
+        },
+        {
+          "fold": 0,
+          "epoch": 5,
+          "mean_loss": 0.16678718848949786
+        },
+        {
+          "fold": 0,
+          "epoch": 6,
+          "mean_loss": 0.10819176248324616
+        },
+        {
+          "fold": 0,
+          "epoch": 7,
+          "mean_loss": 0.07599174852532581
+        },
+        {
+          "fold": 0,
+          "epoch": 8,
+          "mean_loss": 0.043624489290403995
+        },
+        {
+          "fold": 0,
+          "epoch": 9,
+          "mean_loss": 0.0315929912272062
+        }
+      ],
+      "loss_first": 0.6591198807592927,
+      "loss_last": 0.0315929912272062,
+      "loss_min": 0.0315929912272062,
+      "any_non_finite_loss": false,
+      "clip_grad_norm": 1.0,
+      "encoder_lr_divisor": 20.0,
+      "gate_a1": {
+        "peak_epoch_index": 3,
+        "min_loss": 0.0315929912272062,
+        "worst_rise_ratio": 0.9077955742582401,
+        "worst_rise_epoch": 2,
+        "final_loss": 0.0315929912272062,
+        "final_over_min": 1.0,
+        "no_blowup": true,
+        "settled": true,
+        "passes": true
+      }
+    },
+    {
+      "dataset": "code15",
+      "arm": "placebo",
+      "n_records": 120000,
+      "n_patients": 102385,
+      "fold0_records_scored": 24000,
+      "approx_steps_per_epoch": 3000,
+      "approx_total_steps": 30000,
+      "epochs": 10,
+      "losses": [
+        {
+          "fold": 0,
+          "epoch": 0,
+          "mean_loss": 0.9593076251521706
+        },
+        {
+          "fold": 0,
+          "epoch": 1,
+          "mean_loss": 0.7390226070024073
+        },
+        {
+          "fold": 0,
+          "epoch": 2,
+          "mean_loss": 0.5046674045479546
+        },
+        {
+          "fold": 0,
+          "epoch": 3,
+          "mean_loss": 0.3933508199757586
+        },
+        {
+          "fold": 0,
+          "epoch": 4,
+          "mean_loss": 0.33504459872868997
+        },
+        {
+          "fold": 0,
+          "epoch": 5,
+          "mean_loss": 0.27984135883743877
+        },
+        {
+          "fold": 0,
+          "epoch": 6,
+          "mean_loss": 0.23990087742905597
+        },
+        {
+          "fold": 0,
+          "epoch": 7,
+          "mean_loss": 0.18617299283085353
+        },
+        {
+          "fold": 0,
+          "epoch": 8,
+          "mean_loss": 0.14589848328043203
+        },
+        {
+          "fold": 0,
+          "epoch": 9,
+          "mean_loss": 0.11888403216438989
+        }
+      ],
+      "loss_first": 0.9593076251521706,
+      "loss_last": 0.11888403216438989,
+      "loss_min": 0.11888403216438989,
+      "any_non_finite_loss": false,
+      "clip_grad_norm": 1.0,
+      "encoder_lr_divisor": 20.0,
+      "gate_a1": {
+        "peak_epoch_index": 3,
+        "min_loss": 0.11888403216438989,
+        "worst_rise_ratio": 0.8572745587917745,
+        "worst_rise_epoch": 6,
+        "final_loss": 0.11888403216438989,
+        "final_over_min": 1.0,
+        "no_blowup": true,
+        "settled": true,
+        "passes": true
+      }
+    }
+  ]
+}

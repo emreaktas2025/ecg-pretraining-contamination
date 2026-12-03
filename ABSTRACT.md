@@ -21,10 +21,11 @@ baseline, Δ was +0.0066 for ECG-FM and +0.0056 for its placebo. The difference 
 was within the pipeline's run-to-run variation of ±0.0011. For ST-MEM, measured against
 two unseen datasets, Δ was −0.0062 (95% CI −0.0213 to +0.0089), while its placebo gave
 +0.0389 (95% CI +0.0185 to +0.0595). When ECG-FM was fine-tuned rather than frozen, the
-real-minus-placebo difference was +0.0142. This remains unresolved because it tracks
-dataset size and its variation has not been measured.
+real-minus-placebo difference was +0.0142, larger than run-to-run variation (±0.0016).
+At equal budgets of 100, 300 and 1,000 patients per dataset it was −0.0837, −0.0839 and
+−0.0477, so the positive difference did not survive equal dataset sizes.
 
 **Conclusion.** We found no evidence that pretraining contamination inflates the measured
-advantage of frozen ECG foundation models. A naive analysis reported a confident effect
+advantage of ECG foundation models, frozen or fine-tuned. A naive analysis reported a confident effect
 that a random-weights placebo fully explained. A contamination measurement should not be
 interpreted without one.

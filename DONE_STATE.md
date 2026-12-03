@@ -6,7 +6,7 @@
 
 <!-- done-state-sync
 docs/superpowers/specs/2026-12-03-portfolio-finish-design.md 2e0df29f4317ec13
-PLAN.md 458de301520186b1
+PLAN.md 3bbc537f616f56cc
 -->
 
 **Evidence tags.** `[observed]` = computed in this repository, source named. `[expected]` =
@@ -69,14 +69,17 @@ runs on a laptop.
 | Run-to-run tolerance of Δ | ±0.0011 `[observed]` | `results/e4/determinism_diag_strong.json` |
 | ST-MEM | Δ = −0.0062, CI −0.0213 to +0.0089 `[observed]` | `results/e2/probes_st_mem_xresnet1d101.json` |
 | Its placebo | +0.0389, CI +0.0185 to +0.0595 `[observed]` | `results/e4/placebo_st_mem_xresnet1d101.json` |
-| Fine-tuned ECG-FM, real minus placebo | +0.0142 `[observed]`, result files on the cluster, not yet in the repo | `docs/PREREGISTRATION.md` |
+| Fine-tuned ECG-FM, real minus placebo, full data | +0.0142 `[observed]` | `results/e8/finetune_a2.json`, `finetune_a2_placebo.json` |
+| Fine-tuning run-to-run tolerance (E13) | ±0.0012 real, ±0.0016 placebo `[observed]` | `results/diagnostics/finetune_determinism*.json` |
+| Same difference at 100 / 300 / 1,000 patients per dataset (E14) | −0.0837 / −0.0839 / −0.0477 `[observed]` | `results/e8/finetune_a2_n*.json` |
 
 `scripts/headline.py` rebuilds the four-row table in the README from these files, and
 `tests/test_headline.py` fails if they stop matching.
 
-**Fine-tuning.** The +0.0142 is not called a contamination effect. The README states one of
-five outcomes written before E13 and E14 ran: within noise, a dataset-size effect, a
-regime-dependent result, mixed, or unresolved `[hypothesis]`.
+**Fine-tuning.** The +0.0142 is larger than noise but does not survive equal dataset
+sizes: at every equal budget the real model's gap is smaller than its placebo's. It is
+reported as not being evidence of contamination, with the note that neither outcome
+written down beforehand (shrink to about +0.001, or stay near +0.014) happened exactly.
 
 ## 5. Decisions that shaped it
 
@@ -123,8 +126,11 @@ figure; an honest retractions page and fine-tuning paragraph; merged, tagged, an
 
 ## Plan divergence
 
-- `results/e8/` is not in this checkout. The cluster was unreachable on 2026-12-03, so
-  milestone M0's copy and the E13/E14 submission are still pending.
+- E13 and E14 were not submitted by this plan. They had already run on 2026-09-30
+  (jobs 2016254 to 2016260) and their results were never copied down. They were copied
+  on 2026-12-03 and read by the rules in `docs/PREREGISTRATION.md`.
+- The cluster wrote E14's results into `results/e8/` and E13's into
+  `results/diagnostics/`, so there are no `results/e13/` or `results/e14/` folders.
 - Scripts and job files still cite "PLAN.md section 6" in comments. That text now lives in
   `docs/PREREGISTRATION.md`. The comments were left as written because they describe runs
   that already happened.

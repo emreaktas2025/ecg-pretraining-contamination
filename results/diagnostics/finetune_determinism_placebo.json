@@ -1,0 +1,46 @@
+{
+  "diagnostic": "finetune_determinism",
+  "explains": "the tolerance A2's +0.0142 must be read against",
+  "model": "ecg_fm",
+  "arm": "placebo",
+  "recipe": {
+    "amendment": "A2",
+    "epochs": 10,
+    "batch_size": 32,
+    "lr": 0.0005,
+    "clip_grad_norm": 1.0,
+    "encoder_lr_divisor": 20.0,
+    "folds_run": 1,
+    "repeats": 3,
+    "seed": 0
+  },
+  "caveat": "measured on one fold; the five-fold OOF pools five independently trained models, so this is expected to be an upper bound on the estimand's true spread -- an expectation about variance, not a proof",
+  "datasets": {
+    "code15": {
+      "macro_aurocs": [
+        0.9843333831339879,
+        0.984747387656595,
+        0.9859334423906124
+      ],
+      "macro_auroc_spread": 0.001600059256624542,
+      "bit_reproducible": false,
+      "estimand_weight": 1.0,
+      "implied_estimand_spread": 0.001600059256624542,
+      "arm_in_estimand": "held_out"
+    },
+    "cpsc_extra": {
+      "macro_aurocs": [
+        0.8583942550345499,
+        0.8583942550345499,
+        0.8583942550345499
+      ],
+      "macro_auroc_spread": 0.0,
+      "bit_reproducible": true,
+      "estimand_weight": 0.16666666666666666,
+      "implied_estimand_spread": 0.0,
+      "arm_in_estimand": "in_corpus"
+    }
+  },
+  "implied_estimand_tolerance": 0.001600059256624542,
+  "n_classes": 6
+}

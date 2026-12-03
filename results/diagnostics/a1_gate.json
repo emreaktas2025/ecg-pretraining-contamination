@@ -1,0 +1,175 @@
+{
+  "diagnostic": "finetune_collapse",
+  "explains": "results/e8/finetune.json: code15 advantage -0.3517",
+  "model": "ecg_fm",
+  "arm": "real",
+  "recipe": {
+    "epochs": 10,
+    "batch_size": 32,
+    "lr": 0.001,
+    "clip_grad_norm": 1.0,
+    "amendment": "A1",
+    "encoder_lr_divisor": 10.0,
+    "n_splits": 5,
+    "folds_run": 1,
+    "seed": 0
+  },
+  "datasets": [
+    {
+      "dataset": "ningbo",
+      "arm": "real",
+      "n_records": 34889,
+      "n_patients": 34889,
+      "fold0_records_scored": 6978,
+      "approx_steps_per_epoch": 873,
+      "approx_total_steps": 8730,
+      "epochs": 10,
+      "losses": [
+        {
+          "fold": 0,
+          "epoch": 0,
+          "mean_loss": 0.4995746597308822
+        },
+        {
+          "fold": 0,
+          "epoch": 1,
+          "mean_loss": 0.39380267973582395
+        },
+        {
+          "fold": 0,
+          "epoch": 2,
+          "mean_loss": 0.3624761811099394
+        },
+        {
+          "fold": 0,
+          "epoch": 3,
+          "mean_loss": 0.3461238660143938
+        },
+        {
+          "fold": 0,
+          "epoch": 4,
+          "mean_loss": 0.3082815899292233
+        },
+        {
+          "fold": 0,
+          "epoch": 5,
+          "mean_loss": 0.2444454083718703
+        },
+        {
+          "fold": 0,
+          "epoch": 6,
+          "mean_loss": 0.21211650790941378
+        },
+        {
+          "fold": 0,
+          "epoch": 7,
+          "mean_loss": 0.13955512176735732
+        },
+        {
+          "fold": 0,
+          "epoch": 8,
+          "mean_loss": 0.09576223157602283
+        },
+        {
+          "fold": 0,
+          "epoch": 9,
+          "mean_loss": 0.06948750769466581
+        }
+      ],
+      "loss_first": 0.4995746597308822,
+      "loss_last": 0.06948750769466581,
+      "loss_min": 0.06948750769466581,
+      "any_non_finite_loss": false,
+      "clip_grad_norm": 1.0,
+      "gate_a1": {
+        "peak_epoch_index": 3,
+        "min_loss": 0.06948750769466581,
+        "worst_rise_ratio": 0.9548872010142209,
+        "worst_rise_epoch": 3,
+        "final_loss": 0.06948750769466581,
+        "final_over_min": 1.0,
+        "no_blowup": true,
+        "settled": true,
+        "passes": true
+      }
+    },
+    {
+      "dataset": "code15",
+      "arm": "real",
+      "n_records": 120000,
+      "n_patients": 102385,
+      "fold0_records_scored": 24000,
+      "approx_steps_per_epoch": 3000,
+      "approx_total_steps": 30000,
+      "epochs": 10,
+      "losses": [
+        {
+          "fold": 0,
+          "epoch": 0,
+          "mean_loss": 0.5595284426195043
+        },
+        {
+          "fold": 0,
+          "epoch": 1,
+          "mean_loss": 0.5582362975636109
+        },
+        {
+          "fold": 0,
+          "epoch": 2,
+          "mean_loss": 0.9790358167042335
+        },
+        {
+          "fold": 0,
+          "epoch": 3,
+          "mean_loss": 1.4669312163392703
+        },
+        {
+          "fold": 0,
+          "epoch": 4,
+          "mean_loss": 1.446434686501821
+        },
+        {
+          "fold": 0,
+          "epoch": 5,
+          "mean_loss": 1.426580434123675
+        },
+        {
+          "fold": 0,
+          "epoch": 6,
+          "mean_loss": 1.4045636736651261
+        },
+        {
+          "fold": 0,
+          "epoch": 7,
+          "mean_loss": 1.3832048903107643
+        },
+        {
+          "fold": 0,
+          "epoch": 8,
+          "mean_loss": 1.3715773410201073
+        },
+        {
+          "fold": 0,
+          "epoch": 9,
+          "mean_loss": 1.3642015037139257
+        }
+      ],
+      "loss_first": 0.5595284426195043,
+      "loss_last": 1.3642015037139257,
+      "loss_min": 0.5582362975636109,
+      "any_non_finite_loss": false,
+      "clip_grad_norm": 1.0,
+      "gate_a1": {
+        "peak_epoch_index": 3,
+        "min_loss": 0.5582362975636109,
+        "worst_rise_ratio": 2.6277961908632674,
+        "worst_rise_epoch": 3,
+        "final_loss": 1.3642015037139257,
+        "final_over_min": 2.4437706929268157,
+        "no_blowup": false,
+        "settled": false,
+        "passes": false
+      }
+    }
+  ]
+}

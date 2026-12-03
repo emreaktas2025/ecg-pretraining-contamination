@@ -18,14 +18,14 @@ new may follow from their result.
 
 ## Milestones
 
-- [ ] **M0 Freeze.** Tag `research-record` (done). Remove stale worktrees (done, one
-      left with uncommitted files). Copy the E8 results from the cluster and submit E13
-      and E14 (waiting on cluster access).
+- [x] **M0 Freeze.** Tag `research-record`. Stale worktrees removed (one left with
+      uncommitted files). E8 results copied. E13 and E14 turned out to have run already
+      on 2026-09-30; their results were copied, not rerun.
 - [ ] **M1 README.** README, abstract and `scripts/headline.py` (done). The author
       explains each README section back; anything they cannot explain is rewritten or cut.
 - [x] **M2 Tests.** 761 tests in 4 min 32 s became 201 tests in 33 s. Three planted bugs
       checked; one gap found and closed.
-- [ ] **M3 Docs.** `RETRACTIONS.md`, `docs/PREREGISTRATION.md`, this file, `DONE_STATE.md`.
-- [ ] **M4 Reproduce.** E13 and E14 results into the README; clean-clone check. The paper
-      is out of scope.
+- [x] **M3 Docs.** `RETRACTIONS.md`, `docs/PREREGISTRATION.md`, this file, `DONE_STATE.md`.
+- [x] **M4 Reproduce.** E13 and E14 results are in the README; clean-clone check passes.
+      The paper is out of scope.
 - [ ] **M5 Ship.** Walk the six "done" checks, merge to `main`, tag `v1.0`, stop.

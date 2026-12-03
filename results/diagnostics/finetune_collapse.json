@@ -1,0 +1,281 @@
+{
+  "diagnostic": "finetune_collapse",
+  "explains": "results/e8/finetune.json: code15 advantage -0.3517",
+  "model": "ecg_fm",
+  "arm": "real",
+  "recipe": {
+    "epochs": 10,
+    "batch_size": 32,
+    "lr": 0.001,
+    "encoder_lr_divisor": 10.0,
+    "n_splits": 5,
+    "folds_run": 1,
+    "seed": 0
+  },
+  "datasets": [
+    {
+      "dataset": "cpsc",
+      "arm": "real",
+      "n_records": 6877,
+      "n_patients": 6877,
+      "fold0_records_scored": 1376,
+      "approx_steps_per_epoch": 172,
+      "approx_total_steps": 1720,
+      "epochs": 10,
+      "losses": [
+        {
+          "fold": 0,
+          "epoch": 0,
+          "mean_loss": 0.884839064268352
+        },
+        {
+          "fold": 0,
+          "epoch": 1,
+          "mean_loss": 0.2444418904609805
+        },
+        {
+          "fold": 0,
+          "epoch": 2,
+          "mean_loss": 0.2140493649707804
+        },
+        {
+          "fold": 0,
+          "epoch": 3,
+          "mean_loss": 0.22977685219023464
+        },
+        {
+          "fold": 0,
+          "epoch": 4,
+          "mean_loss": 0.12717101153874294
+        },
+        {
+          "fold": 0,
+          "epoch": 5,
+          "mean_loss": 0.09150059477880944
+        },
+        {
+          "fold": 0,
+          "epoch": 6,
+          "mean_loss": 0.0619839972770383
+        },
+        {
+          "fold": 0,
+          "epoch": 7,
+          "mean_loss": 0.03459636358203107
+        },
+        {
+          "fold": 0,
+          "epoch": 8,
+          "mean_loss": 0.02364941525711613
+        },
+        {
+          "fold": 0,
+          "epoch": 9,
+          "mean_loss": 0.01921770848377153
+        }
+      ],
+      "loss_first": 0.884839064268352,
+      "loss_last": 0.01921770848377153,
+      "loss_min": 0.01921770848377153,
+      "any_non_finite_loss": false
+    },
+    {
+      "dataset": "chapman",
+      "arm": "real",
+      "n_records": 10247,
+      "n_patients": 10247,
+      "fold0_records_scored": 2050,
+      "approx_steps_per_epoch": 257,
+      "approx_total_steps": 2570,
+      "epochs": 10,
+      "losses": [
+        {
+          "fold": 0,
+          "epoch": 0,
+          "mean_loss": 1.0199315445316441
+        },
+        {
+          "fold": 0,
+          "epoch": 1,
+          "mean_loss": 0.4482886407502604
+        },
+        {
+          "fold": 0,
+          "epoch": 2,
+          "mean_loss": 0.39806108559383957
+        },
+        {
+          "fold": 0,
+          "epoch": 3,
+          "mean_loss": 0.27438483385419915
+        },
+        {
+          "fold": 0,
+          "epoch": 4,
+          "mean_loss": 0.22343660466343976
+        },
+        {
+          "fold": 0,
+          "epoch": 5,
+          "mean_loss": 0.14082898610137431
+        },
+        {
+          "fold": 0,
+          "epoch": 6,
+          "mean_loss": 0.09709658540861413
+        },
+        {
+          "fold": 0,
+          "epoch": 7,
+          "mean_loss": 0.053846822987701964
+        },
+        {
+          "fold": 0,
+          "epoch": 8,
+          "mean_loss": 0.03366119170729941
+        },
+        {
+          "fold": 0,
+          "epoch": 9,
+          "mean_loss": 0.02693349079956873
+        }
+      ],
+      "loss_first": 1.0199315445316441,
+      "loss_last": 0.02693349079956873,
+      "loss_min": 0.02693349079956873,
+      "any_non_finite_loss": false
+    },
+    {
+      "dataset": "ningbo",
+      "arm": "real",
+      "n_records": 34889,
+      "n_patients": 34889,
+      "fold0_records_scored": 6978,
+      "approx_steps_per_epoch": 873,
+      "approx_total_steps": 8730,
+      "epochs": 10,
+      "losses": [
+        {
+          "fold": 0,
+          "epoch": 0,
+          "mean_loss": 0.4512943878336751
+        },
+        {
+          "fold": 0,
+          "epoch": 1,
+          "mean_loss": 0.2819335311475207
+        },
+        {
+          "fold": 0,
+          "epoch": 2,
+          "mean_loss": 0.30125979685735593
+        },
+        {
+          "fold": 0,
+          "epoch": 3,
+          "mean_loss": 0.20148225492325197
+        },
+        {
+          "fold": 0,
+          "epoch": 4,
+          "mean_loss": 0.1568638085910916
+        },
+        {
+          "fold": 0,
+          "epoch": 5,
+          "mean_loss": 0.1650107057993423
+        },
+        {
+          "fold": 0,
+          "epoch": 6,
+          "mean_loss": 0.10022328566719287
+        },
+        {
+          "fold": 0,
+          "epoch": 7,
+          "mean_loss": 0.0788737602137458
+        },
+        {
+          "fold": 0,
+          "epoch": 8,
+          "mean_loss": 0.05235515362295063
+        },
+        {
+          "fold": 0,
+          "epoch": 9,
+          "mean_loss": 0.039203829900721646
+        }
+      ],
+      "loss_first": 0.4512943878336751,
+      "loss_last": 0.039203829900721646,
+      "loss_min": 0.039203829900721646,
+      "any_non_finite_loss": false
+    },
+    {
+      "dataset": "code15",
+      "arm": "real",
+      "n_records": 120000,
+      "n_patients": 102385,
+      "fold0_records_scored": 24000,
+      "approx_steps_per_epoch": 3000,
+      "approx_total_steps": 30000,
+      "epochs": 10,
+      "losses": [
+        {
+          "fold": 0,
+          "epoch": 0,
+          "mean_loss": 0.4044065877549971
+        },
+        {
+          "fold": 0,
+          "epoch": 1,
+          "mean_loss": 0.3693207951594765
+        },
+        {
+          "fold": 0,
+          "epoch": 2,
+          "mean_loss": 0.42649083098210394
+        },
+        {
+          "fold": 0,
+          "epoch": 3,
+          "mean_loss": 1.4793409991761048
+        },
+        {
+          "fold": 0,
+          "epoch": 4,
+          "mean_loss": 1.4408739300767581
+        },
+        {
+          "fold": 0,
+          "epoch": 5,
+          "mean_loss": 1.4194536491831145
+        },
+        {
+          "fold": 0,
+          "epoch": 6,
+          "mean_loss": 1.397940454363823
+        },
+        {
+          "fold": 0,
+          "epoch": 7,
+          "mean_loss": 1.3775578750570616
+        },
+        {
+          "fold": 0,
+          "epoch": 8,
+          "mean_loss": 1.3677031055490176
+        },
+        {
+          "fold": 0,
+          "epoch": 9,
+          "mean_loss": 1.3602734900712967
+        }
+      ],
+      "loss_first": 0.4044065877549971,
+      "loss_last": 1.3602734900712967,
+      "loss_min": 0.3693207951594765,
+      "any_non_finite_loss": false
+    }
+  ]
+}
