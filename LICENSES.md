@@ -6,22 +6,15 @@ the same licence.
 | What | Licence | Where |
 |---|---|---|
 | Code — `scripts/`, `src/`, `tests/` | MIT | `LICENSE` |
-| Paper and result artifacts — `paper/`, `results/` | CC BY 4.0 | this file |
+| Result files — `results/` | CC BY 4.0 | this file |
 | Data | not ours to license | see below |
 
-## Why permissive, on a paper about auditability
+## Why permissive
 
-This study's argument is that a benchmark number cannot be trusted unless the
-partition behind it, the comparator it was measured against, and the control
-that says whether the effect survives can all be inspected. A restrictive
-licence on the code implementing that argument would be self-defeating: the
-point of releasing it is that a reader can rerun the estimand against their own
-partition, their own comparator, and disagree with us in detail.
-
-MIT rather than Apache-2.0 for the code, because there is no patent surface
-here worth a grant clause and MIT is what reusers of research code expect.
-CC BY 4.0 for the paper and artifacts, which matches TMLR's open access terms
-and matches the licence the underlying datasets already carry.
+The point of releasing this is that a reader can rerun the measurement with their own
+datasets and their own baseline, and disagree in detail. MIT for the code, because that is
+what reusers of research code expect. CC BY 4.0 for the result files, which matches the
+licence the underlying datasets already carry.
 
 ## Data are not covered by either
 
@@ -35,10 +28,3 @@ of them are de-identified secondary data needing no credentialed access:
 
 Model checkpoints (ECG-FM, HuBERT-ECG, ST-MEM) are obtained from their authors
 under their own terms and are not redistributed.
-
-## Anonymity, until acceptance
-
-This repository is private and the submission is anonymous. This file names a
-copyright holder, so **publishing the repository before the paper is accepted
-would deanonymize the submission**. The paper's availability statement says
-"code and artifacts follow on acceptance" for exactly this reason.

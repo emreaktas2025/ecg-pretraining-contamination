@@ -34,7 +34,6 @@ was fully explained by a random-weights placebo.
 | `scripts/` | one script per experiment; `scripts/slurm/` holds the cluster jobs that ran them |
 | `results/` | the saved output behind every number quoted anywhere in the repo |
 | `tests/` | tests that fail if a core calculation gives a wrong answer |
-| `paper/main.pdf` | an earlier long write-up; out of scope and not maintained |
 
 The branch is merged to `main` and tagged `v1.0`. Tag `research-record` holds everything
 that was cut.
