@@ -155,8 +155,11 @@ def _gap_ci(path: str, key: str):
     return obj["gap"], ci["lo"], ci["hi"]
 
 
-def gaps() -> None:
-    """The estimand under both comparators, real encoder vs placebo."""
+def gaps(out=None) -> None:
+    """The estimand under both comparators, real encoder vs placebo.
+
+    `out` overrides the default `<results>/figures/gaps.pdf`; the extension
+    picks the format."""
     rows = [
         ("original comparator", "real",
          _gap_ci("e2/probes.json", "models")),
@@ -206,9 +209,10 @@ def gaps() -> None:
 
     ax.set_xlabel("in-corpus $-$ held-out advantage")
     ax.set_ylim(min(ypos) - 0.45, max(ypos) + 0.85)
-    fig.savefig(_out_dir() / "gaps.pdf")
+    out = out or _out_dir() / "gaps.pdf"
+    fig.savefig(out, dpi=300)
     plt.close(fig)
-    print(f"wrote {_out_dir() / 'gaps.pdf'}  ({len(rows)} of 4 cells)")
+    print(f"wrote {out}  ({len(rows)} of 4 cells)")
 
 
 def _series(pattern: str, key: str, budgets):
