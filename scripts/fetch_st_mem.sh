@@ -86,5 +86,5 @@ echo "=== done. Export these before running any ST-MEM job: ==="
 echo "  export ECGCONTAM_STMEM_REPO=$REPO_DIR"
 echo "  export ECGCONTAM_STMEM_CHECKPOINT=$CKPT"
 echo
-echo "Then run PLAN.md gate G1 -- the encoder must load AND pass the"
+echo "Then run gate G1 of the original plan -- the encoder must load AND pass the"
 echo "permutation control before any ST-MEM number may be reported."

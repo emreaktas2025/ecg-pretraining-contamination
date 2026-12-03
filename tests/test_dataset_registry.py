@@ -12,8 +12,6 @@ from ecgcontam.datasets.registry import (
 
 # "sph" is registered (loadable) but deliberately absent from the E2/E3/E4
 # drivers' pinned dataset lists -- it is the post-hoc replication corpus.
-ALL_NAMES = {"ptbxl", "cpsc", "cpsc_extra", "chapman", "ningbo", "georgia",
-             "code15", "sph"}
 
 
 def test_all_seven_datasets_resolve_under_the_env_var_root(monkeypatch, tmp_path):

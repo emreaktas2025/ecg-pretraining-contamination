@@ -85,6 +85,26 @@ def test_probe_holdout_is_unchanged_by_the_patient_budget():
         "change with the budget")
 
 
+def test_the_probe_is_fitted_on_exactly_the_budgeted_number_of_patients(monkeypatch):
+    """The equal-budget result means nothing if the budget is not applied to
+    the fit. Records which rows every fold is fitted on."""
+    import ecgcontam.probes.linear as linear_module
+
+    X, y, groups = _probe_data()
+    fitted_patients = []
+    real_fit = linear_module._fit_predict_fold
+
+    def spy(X_, target, train, test, seed, n_components):
+        fitted_patients.append(len(np.unique(groups[train])))
+        return real_fit(X_, target, train, test, seed, n_components)
+
+    monkeypatch.setattr(linear_module, "_fit_predict_fold", spy)
+    probe_auroc(X, y, groups, label_patients=20)
+
+    assert fitted_patients, "no fold was fitted"
+    assert set(fitted_patients) == {20}
+
+
 def test_baseline_patient_budget_shrinks_training_but_not_the_holdout(
         monkeypatch):
     from ecgcontam.models import baseline as bl
@@ -194,11 +214,3 @@ def test_one_cycle_schedule_uses_the_realised_step_count(monkeypatch):
                       min_steps=40)
 
     assert seen["total_steps"] >= 40
-
-
-import pathlib
-
-SWEEP = (pathlib.Path(__file__).resolve().parent.parent
-         / "scripts" / "slurm" / "label_budget_sweep.sh")
-
-

@@ -1,6 +1,6 @@
 # Retractions
 
-Twelve claims in this project turned out to be wrong. Each is listed with what caught it
+Thirteen claims in this project turned out to be wrong. Each is listed with what caught it
 and the commit that corrected it. The full text of each correction is in the git history
 and at tag `research-record`.
 
@@ -39,33 +39,43 @@ exists, not why.
 Caught by rereading the diagnostic script, whose own notes called it a hypothesis. Fixed
 in `8cc9901`. The experiment was then run, and it supported the explanation (`b4732ff`).
 
+**7. "The real-minus-placebo difference, +0.0010, is smaller than the pipeline's run-to-run variation (±0.0011), and that is the null result."**
+Wrong because the two numbers were scored in separate runs against separately trained
+baselines, so +0.0010 is partly retraining noise, and the tolerance is the wrong yardstick
+for a quantity the baseline cancels out of. Scored through one shared baseline the
+difference is +0.0028 (95% CI −0.0021 to +0.0079), an interval that includes zero.
+Caught by the correction to claim 3: once the difference was understood as
+baseline-free, it needed its own interval (`results/e12/corrected_ci.json`). Fixed in
+`4e5d67f`. It came back once: the README written for this repository restated the old
+comparison, and an independent review before publishing caught it.
+
 ## About the sources
 
-**7. "Half the cells in the contamination map are undisclosed."**
+**8. "Half the cells in the contamination map are undisclosed."**
 Wrong because all five models state their pretraining data. One paper had only failed to
 download automatically.
 Caught by reading the paper by hand. Fixed in `6da04ca`.
 
-**8. "A contamination map for the two models we can probe."**
+**9. "A contamination map for the two models we can probe."**
 Wrong because the map covers five models. Two is the number whose weights could be loaded.
 Caught on rereading the contributions list. Fixed in `828ce57`, and again in `7d0c127`
 when it reappeared.
 
-**9. "PhysioNet/CinC 2021 pools nine databases."**
+**10. "PhysioNet/CinC 2021 pools nine databases."**
 Wrong because it pools eight.
 Caught by counting them in the downloaded data. Fixed in `789fda0`.
 
-**10. "PhysioNet 2021 totals 131,149 recordings."**
+**11. "PhysioNet 2021 totals 131,149 recordings."**
 Wrong because the figure came from a paper about an earlier version of the dataset and
 was never checked against the version used here. It is no longer quoted.
 Fixed in `789fda0`.
 
-**11. "The EEG study's clinical task scored 0.528."**
+**12. "The EEG study's clinical task scored 0.528."**
 Wrong because that number does not appear in the cited paper. The real figures are 0.527
 to 0.568.
 Caught by checking the citation. Fixed in `9330f05`.
 
-**12. "HuBERT-ECG's checkpoint is `Edoardo-BS/hubert-ecg-base`."**
+**13. "HuBERT-ECG's checkpoint is `Edoardo-BS/hubert-ecg-base`."**
 Wrong because that address redirects and was never the one loaded. The one used is
 `Edoardo-Coppola/hubert-ecg-base`.
 Caught by checking the address against the code. Fixed in `789fda0`.
@@ -79,3 +89,11 @@ test written for that bug only checked that one interval was wider than another,
 passed by chance. The check now requires it to be at least twice as wide; the correct
 code gives about five times, the bug gives about one. The bootstrap code itself was
 correct throughout.
+
+The same clean-up deleted three tests that were each the only guard on a calculation: the
+average over unseen datasets when there is more than one, the rule that decides whether an
+interval includes zero, and the settings that make ECG-FM's output repeatable. An
+independent review found that breaking any of the three left the suite passing. All three
+guards were restored, and four calculations that had never had one (the interval's 95%
+level, the patient budget actually being applied in both training paths, and patients
+staying separate between fine-tuning folds) now do.

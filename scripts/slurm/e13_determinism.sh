@@ -10,7 +10,7 @@
 #SBATCH --time=10:00:00
 #
 # E13 -- the fine-tuned arm's own nondeterminism, and the tolerance A2's
-# +0.0142 must be read against (PLAN.md section 6).
+# +0.0142 must be read against (docs/PREREGISTRATION.md).
 #
 # BOTH ARMS, which is more than the pre-registration's literal text asked for.
 # It committed three refits of code15 and cpsc_extra; it did not say which arm.

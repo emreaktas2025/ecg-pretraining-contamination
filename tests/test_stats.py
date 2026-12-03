@@ -421,3 +421,55 @@ def test_the_paired_point_estimate_is_the_algebraic_difference():
     plac = contamination_gap_ci(ip, op, b=200, seed=0, keep_replicates=True)
     paired = paired_gap_ci(real, plac)
     assert paired["point"] == real["point"] - plac["point"]
+
+
+# --- guards restored or added after the pre-publication review ----------------
+
+def test_the_gap_averages_each_side_when_a_side_has_two_datasets():
+    """ST-MEM and the widened SPH arm both have two unseen datasets. Summing
+    them instead of averaging would double the unseen side."""
+    assert contamination_gap({"a": 0.10}, {"b": 0.05, "c": 0.15}) == pytest.approx(0.0)
+    assert contamination_gap({"a": 0.10, "b": 0.30},
+                             {"c": 0.05, "d": 0.15}) == pytest.approx(0.10)
+
+
+def test_covers_zero_is_true_exactly_when_the_interval_contains_zero():
+    """The pre-registered rule for reporting a null."""
+    null = contamination_gap_ci({"a": _predictions(advantage=0.0, seed=11)},
+                                {"b": _predictions(advantage=0.0, seed=12)},
+                                b=300, seed=0)
+    assert null["lo"] <= 0.0 <= null["hi"]
+    assert null["covers_zero"] is True
+
+    effect = contamination_gap_ci(
+        {"a": _predictions(n_patients=200, advantage=0.3, seed=11)},
+        {"b": _predictions(n_patients=200, advantage=0.0, seed=12)},
+        b=300, seed=0)
+    assert effect["lo"] > 0.0
+    assert effect["covers_zero"] is False
+
+
+def test_the_interval_is_the_central_95_percent_of_the_replicates():
+    out = contamination_gap_ci({"a": _predictions(advantage=0.1, seed=13)},
+                               {"b": _predictions(advantage=0.0, seed=14)},
+                               b=400, seed=0, keep_replicates=True)
+    valid = [r for r in out["replicates"] if r is not None]
+    lo, hi = np.percentile(valid, [2.5, 97.5])
+    assert out["lo"] == pytest.approx(lo)
+    assert out["hi"] == pytest.approx(hi)
+    assert out["level"] == 0.95
+
+
+def test_the_paired_interval_is_the_central_95_percent_and_flags_zero_correctly():
+    """This is the interval behind the corrected real-minus-placebo difference."""
+    (ir, orr), (ip, op) = _arms(0.15, 0.12)
+    real = contamination_gap_ci(ir, orr, b=300, seed=0, keep_replicates=True)
+    plac = contamination_gap_ci(ip, op, b=300, seed=0, keep_replicates=True)
+    paired = paired_gap_ci(real, plac)
+
+    diffs = [x - y for x, y in zip(real["replicates"], plac["replicates"])
+             if x is not None and y is not None]
+    lo, hi = np.percentile(diffs, [2.5, 97.5])
+    assert paired["lo"] == pytest.approx(lo)
+    assert paired["hi"] == pytest.approx(hi)
+    assert paired["covers_zero"] is bool(lo <= 0.0 <= hi)

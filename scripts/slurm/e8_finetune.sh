@@ -30,7 +30,7 @@
 # between them leaves a complete real arm rather than a placebo with no
 # partner -- and tests/test_arm_pairing.py can see an unpartnered real arm.
 #
-# THE COMPARATOR IS NOT TRAINED HERE. PLAN.md section 6 pre-commits it as
+# THE COMPARATOR IS NOT TRAINED HERE. docs/PREREGISTRATION.md pre-commits it as
 # xresnet1d101/strong/128, which E2 already cached, so the fine-tuned arm is
 # scored against literally the same comparator predictions the probe arm was.
 # If a comparator entry is missing the driver will train it, which is why this
@@ -67,7 +67,7 @@ case "$ARM" in
     *) echo "ECGCONTAM_E8_ARM must be both, real or placebo (got '$ARM')" >&2
        exit 1 ;;
 esac
-# AMENDMENT A1 (PLAN.md section 6), off unless asked for. Empty means the
+# AMENDMENT A1 (docs/PREREGISTRATION.md), off unless asked for. Empty means the
 # pre-committed recipe, which is what results/e8/finetune.json was produced
 # under and must stay reproducible from cache; ECGCONTAM_E8_CLIP=1.0 selects the
 # amended arm, which lands in DIFFERENT cache keys because the clip setting

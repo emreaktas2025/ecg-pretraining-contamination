@@ -56,7 +56,7 @@ logger = logging.getLogger("diag_finetune_collapse")
 
 
 def gate_a1(losses: list[float], epochs: int) -> dict:
-    """PLAN.md section 6, amendment A1's gate, as code rather than as a
+    """docs/PREREGISTRATION.md, amendment A1's gate, as code rather than as a
     judgement: no post-peak epoch above 1.25x the run's minimum, and a final
     epoch within 1.10x it. Post-peak starts at OneCycleLR's pct_start=0.3,
     which is where every divergence in the unamended run began.

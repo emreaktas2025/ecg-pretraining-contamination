@@ -56,7 +56,7 @@
 # to ask, because the entire headline turns on the comparator: one comparator
 # earlier, the same pipeline reported Delta = +0.0737 with a CI excluding zero.
 #
-# WHY TWO BATCH SIZES AND NOT ONE. PLAN.md specifies E9 as one run of
+# WHY TWO BATCH SIZES AND NOT ONE. The original plan specifies E9 as one run of
 # SmallResNet1d under the strong recipe. One run does isolate the recipe
 # (against the reference arm, only the recipe differs) but leaves batch size
 # confounded with architecture on the other side, so the path from weak to

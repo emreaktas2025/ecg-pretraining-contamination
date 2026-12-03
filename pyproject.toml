@@ -1,5 +1,5 @@
 [project]
-name = "ml4h-contamination"
+name = "ecg-pretraining-contamination"
 version = "0.1.0"
 description = "Measuring pretraining contamination in ECG foundation models"
 readme = "README.md"

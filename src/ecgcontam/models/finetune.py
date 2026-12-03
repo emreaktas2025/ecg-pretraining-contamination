@@ -10,7 +10,7 @@ about pretraining contamination rather than about linear probes.
 WHAT IS HELD FIXED, so that the only thing that changes is the regime:
 
   * the partition (``corpora.partition_side``),
-  * the comparator -- PRE-COMMITTED in PLAN.md section 6 as the same
+  * the comparator -- PRE-COMMITTED in docs/PREREGISTRATION.md as the same
     ``xresnet1d101`` under the strong recipe at the same budget, already
     cached, not retrained here,
   * the folds -- the probe's own ``GroupKFold(5)`` over patient ids, which is
@@ -80,7 +80,7 @@ HEAD_LR = 1e-3
 ENCODER_LR_DIVISOR = 10.0
 N_SPLITS = 5
 
-# THE AMENDED RECIPE (PLAN.md section 6, amendment A1). Separate constants, not
+# THE AMENDED RECIPE (docs/PREREGISTRATION.md, amendment A1). Separate constants, not
 # an edit to the five above, because the pre-committed recipe's artifact exists
 # and must stay reproducible: results/e8/finetune.json and its placebo were
 # produced by the values above and are reported as what a pre-registered recipe
@@ -104,7 +104,7 @@ N_SPLITS = 5
 # whole experiment is trying to remove.
 CLIP_GRAD_NORM = 1.0
 
-# A1 FAILED ITS OWN GATE, so A2 (PLAN.md section 6). Clipping at 1.0 rescued
+# A1 FAILED ITS OWN GATE, so A2 (docs/PREREGISTRATION.md). Clipping at 1.0 rescued
 # Ningbo's 8,730-step schedule -- its placebo went from diverging at 0.360 ->
 # 0.873 to settling at 0.0654 -- and did not rescue CODE-15%'s 30,000. code15
 # still blows up at epoch 3, rise ratio 2.63 real and 2.40 placebo against the
@@ -114,7 +114,7 @@ CLIP_GRAD_NORM = 1.0
 #
 # A2 KEEPS THE CLIPPING AND LOWERS THE PEAK the schedule spends thousands of
 # updates near. Head 1e-3 -> 5e-4, encoder divisor 10 -> 20, so the encoder's
-# peak goes 1e-4 -> 2.5e-5. PLAN.md's prose called this "halves the peak
+# peak goes 1e-4 -> 2.5e-5. The pre-registration's prose called this "halves the peak
 # learning rates", which is true of the head and wrong about the encoder; the
 # numbers are the specification and the sentence has been corrected rather than
 # reinterpreted after the gate failed.

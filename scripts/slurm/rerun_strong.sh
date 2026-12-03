@@ -18,7 +18,7 @@
 #
 #   placebo_strong ~= +0.0068  -> the residual is not contamination either, and
 #                                 the paper reports the pre-registered null and
-#                                 leads with E1 + E3 (PLAN.md section 6).
+#                                 leads with E1 + E3 (docs/PREREGISTRATION.md).
 #   placebo_strong ~= 0        -> +0.0068 is a real, small, honestly-measured
 #                                 contamination effect.
 #

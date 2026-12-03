@@ -258,6 +258,54 @@ def test_the_budget_applies_to_training_only_and_the_holdout_is_untouched():
     assert scored_budget.sum() == n, "every record must still be predicted once"
 
 
+def test_fine_tuning_trains_on_exactly_the_budgeted_number_of_patients(monkeypatch):
+    """The holdout test above passes even if the budget is never applied.
+    ``_pos_weight`` is handed the training labels of each fold, so its input
+    length is the number of records actually trained on."""
+    signals, y, groups = _trainable_fixture()            # 20 patients, 2 records each
+    trained_records = []
+    real = finetune._pos_weight
+
+    def spy(target, device):
+        trained_records.append(len(target))
+        return real(target, device)
+
+    monkeypatch.setattr(finetune, "_pos_weight", spy)
+    finetune.finetune_oof_predictions(
+        signals, y, groups, encoder_factory=_TinyEncoder, spec=_DummySpec(),
+        device="cpu", epochs=1, batch_size=8, n_splits=4,
+        label_patients=5, min_steps=None)
+
+    assert trained_records == [10, 10, 10, 10]           # 5 patients x 2 records, per fold
+
+
+def test_fine_tuning_folds_never_split_a_patient(monkeypatch):
+    """Same guard the linear probe has. A patient on both sides of a fold
+    leaks their test records into training."""
+    signals, y, groups = _trainable_fixture()
+    captured = []
+    real_splitter = finetune.GroupKFold
+
+    class Spy:
+        def __init__(self, n_splits):
+            self._inner = real_splitter(n_splits=n_splits)
+
+        def split(self, X, y=None, groups=None):
+            for train, test in self._inner.split(X, y, groups):
+                captured.append((train, test, np.asarray(groups)))
+                yield train, test
+
+    monkeypatch.setattr(finetune, "GroupKFold", Spy)
+    oof = finetune.finetune_oof_predictions(
+        signals, y, groups, encoder_factory=_TinyEncoder, spec=_DummySpec(),
+        device="cpu", epochs=1, batch_size=8, n_splits=4)
+
+    assert len(captured) == 4, "the fold splitter was bypassed"
+    for train, test, g in captured:
+        assert set(g[train]).isdisjoint(set(g[test]))
+    assert np.isfinite(oof[:, 0]).all()
+
+
 def test_the_fm_step_floor_raises_epochs_and_is_not_the_comparators():
     """At 100 patients and batch 32 a fixed 10 epochs is ~40 steps. Without a
     floor the FM arm would be starved and the comparator -- floored at 1,000 --

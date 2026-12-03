@@ -59,3 +59,11 @@ The cluster job files. Names follow the work they ran:
 
 Paths inside them point at the author's storage on that cluster and will need changing to
 run anywhere else.
+
+## Labels in code comments
+
+Comments cite a few documents by short names. `docs/PREREGISTRATION.md` is in the
+repository. "The original plan" is `PLAN.md` at tag `research-record`
+(`git show research-record:PLAN.md`). "Spec section N" and "R21", "R22" and similar
+refer to working notes that were never committed; each comment states its reasoning in
+full, so those labels can be ignored.

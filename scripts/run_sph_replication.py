@@ -296,10 +296,10 @@ def main() -> None:
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--batch-size", type=int, default=32)
     # THE WIDENED ARM. Default is sph alone -- the replication proper. Passing
-    # more than one corpus produces the secondary sensitivity estimand whose
-    # purpose is the interval's WIDTH, not its centre: with two held-out
-    # corpora the patient-level bootstrap resamples across them and can show
-    # between-dataset variability that an arm of size one structurally hides.
+    # more than one corpus produces the secondary sensitivity estimand, whose
+    # held-out side is the average over those corpora. The bootstrap still
+    # resamples patients inside each corpus and never resamples corpora, so
+    # this does not measure between-dataset variability (RETRACTIONS.md, 5).
     ap.add_argument("--held-out", nargs="+", default=[REPLICATION_DATASET],
                     help="held-out corpora for this arm. Every one must be "
                          "NEITHER for the model in the E1 map.")

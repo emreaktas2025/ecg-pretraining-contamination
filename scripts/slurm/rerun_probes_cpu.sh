@@ -2,7 +2,7 @@
 #SBATCH --job-name=rerun-e3e4-cpu
 #SBATCH --partition=interactive
 #SBATCH --nodes=1
-# 24 cores, NOT 32: PLAN.md section 9 records that requesting 32 on
+# 24 cores, NOT 32: section 9 of the original plan records that requesting 32 on
 # `interactive` parks the job as QOSMaxCpuPerUserLimit with no error message.
 #SBATCH --cpus-per-task=24
 #SBATCH --mem=96G
@@ -16,7 +16,7 @@
 # after the probes in pipeline order.
 #
 # That bundling is expensive here, because the h100 QOS caps this account at
-# ONE node (PLAN.md section 9, confirmed live as QOSMaxNodePerUserLimit). While
+# ONE node (section 9 of the original plan, confirmed live as QOSMaxNodePerUserLimit). While
 # rerun_original.sh holds that node to run sklearn, rerun_strong.sh -- which
 # carries the placebo cell that decides the paper's claim -- cannot start.
 #

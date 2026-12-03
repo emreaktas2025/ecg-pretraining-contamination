@@ -14,7 +14,6 @@ from ecgcontam.models.registry import (
 )
 
 ECG_FM_SPEC = MODELS["ecg_fm"]
-HUBERT_SPEC = MODELS["hubert_ecg"]
 
 
 # --- pool_output: features vs. x -------------------------------------------

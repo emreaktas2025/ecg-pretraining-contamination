@@ -1,6 +1,6 @@
 # Third-party models, data and licences
 
-A paper that audits other people's corpus disclosure should get its own provenance right.
+A project that audits other people's data disclosure should get its own provenance right.
 This file records what this project uses, under what terms, and what that permits.
 
 Verified 2026-09-08 against each source's own licence declaration.
@@ -32,28 +32,28 @@ are already enforced in code:
 | PhysioNet/CinC Challenge 2021 v1.0.3 | [10.13026/34va-7q14](https://doi.org/10.13026/34va-7q14) | CC BY 4.0 | Open |
 | PTB-XL (canonical release) | [10.13026/kfzx-aw45](https://doi.org/10.13026/kfzx-aw45) | CC BY 4.0 | Open |
 | CODE-15% | [10.5281/zenodo.4916206](https://doi.org/10.5281/zenodo.4916206) | CC BY 4.0 | Open |
+| SPH (Shandong Provincial Hospital) | figshare collection 5779802; Liu et al., *Sci Data* 9:272 (2022) | CC BY 4.0 | Open |
 | MIMIC-IV-ECG | [10.13026/4nqg-sb35](https://doi.org/10.13026/4nqg-sb35) | ODbL v1.0 | Open — **map only, never downloaded** |
 
-**No credentialed access is required anywhere in this project.** Earlier drafts of the paper
-said MIMIC-IV-ECG was "accessed under PhysioNet terms" and described the data as
+`data/dx_mapping_scored.csv` is the scored-diagnosis table published with the PhysioNet/CinC
+Challenge 2021 evaluation code. It is included unchanged and is used to check label codes.
+
+**No credentialed access is required anywhere in this project.** Earlier drafts of the
+write-up said MIMIC-IV-ECG was "accessed under PhysioNet terms" and described the data as
 "credentialed-access". Both were wrong: MIMIC-IV-ECG is headed *Database Open Access* on its
 landing page, and it was never downloaded — it appears only as a corpus that ECG-FM and MERL
 pretrained on.
 
 ## This repository's own licence
 
-**Not yet chosen.** This is an open decision for the author, not an oversight to be quietly
-resolved: a licence grants rights to other people and is not something a tool should pick.
+Code is MIT and result files are CC BY 4.0; see [`LICENSES.md`](../LICENSES.md).
 
-Two things worth knowing before choosing:
-
-- The project's own code is independent of the NonCommercial models — it contains none of
-  their source and redistributes none of their weights — so it *can* carry a permissive
+- The project's own code is independent of the NonCommercial models. It contains none of
+  their source and redistributes none of their weights, so it can carry a permissive
   licence without conflict.
-- What cannot be made permissive is the *result of running it with those checkpoints*. Anyone
+- What cannot be made permissive is the result of running it with those checkpoints. Anyone
   reproducing the ST-MEM or HuBERT-ECG arms is bound by CC BY-NC 4.0 for that use,
-  regardless of what this repository says. Worth stating in the paper's code-availability
-  note so a reader is not surprised.
+  regardless of what this repository says.
 
 ## Software
 

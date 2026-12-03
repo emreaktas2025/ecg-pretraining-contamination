@@ -49,7 +49,8 @@
 # over an arm of size one captures within-dataset sampling error and no
 # between-dataset variability at all, so a narrow interval there is partly
 # structural. The reviewer question it cannot answer is "how would you have
-# detected an effect if there were one?"
+# detected an effect if there were one?" (A second held-out dataset does not
+# fix the bootstrap: it still never resamples datasets. RETRACTIONS.md, 5.)
 #
 # ST-MEM answers it with no new data. corpora.py records it, from its own paper:
 #
@@ -57,7 +58,7 @@
 #     held-out   cpsc_extra, georgia          (verified absent)
 #
 # Two datasets on the held-out side, and a second model, from a checkpoint and
-# five embedding runs. That is gate G2 in PLAN.md -- the submission bar.
+# five embedding runs. That is gate G2 in the original plan -- the submission bar.
 #
 # WHY --only-model st_mem. run_probes.py iterates every mapped, eligible,
 # runnable model, so without this it would recompute ecg_fm's full-label arm:

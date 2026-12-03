@@ -6,7 +6,7 @@ logistic regression on frozen embeddings. The partition, the comparator, the
 folds, the like-for-like class intersection, the estimand and the
 patient-level bootstrap are the same objects the probe arm uses, unmodified.
 
-THE COMPARATOR IS PRE-COMMITTED and is not retrained here. PLAN.md section 6
+THE COMPARATOR IS PRE-COMMITTED and is not retrained here. docs/PREREGISTRATION.md
 fixes it as ``xresnet1d101`` under the strong recipe at the same budget, which
 is already cached from E2 -- so the fine-tuned arm is compared against
 literally the same comparator predictions the probe arm was, and
@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
-import json
 import logging
 import pathlib
 import sys
@@ -158,10 +157,10 @@ def main() -> None:
     ap.add_argument("--ft-epochs", type=int, default=ft.EPOCHS)
     ap.add_argument("--ft-batch-size", type=int, default=ft.BATCH_SIZE)
     ap.add_argument("--ft-lr", type=float, default=ft.HEAD_LR)
-    # Amendment A1 (PLAN.md section 6). Default None = the pre-committed
+    # Amendment A1 (docs/PREREGISTRATION.md). Default None = the pre-committed
     # recipe, so an unflagged run still reproduces results/e8/finetune.json
     # from cache. Pass --ft-clip 1.0 for the amended arm.
-    # A2 (PLAN.md section 6). None = the pre-committed divisor of 10, so an
+    # A2 (docs/PREREGISTRATION.md). None = the pre-committed divisor of 10, so an
     # unflagged run keeps hashing to the cached predictions.
     # E14. --label-patients is an ABSOLUTE patient count and applies to both
     # arms; the two floors are separate because the two models are.

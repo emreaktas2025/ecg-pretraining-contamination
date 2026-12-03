@@ -10,7 +10,7 @@
 #SBATCH --time=12:00:00
 #
 # E14 -- the estimand at ONE equal absolute budget, both arms, all seven
-# datasets, cache-only (PLAN.md section 6). Budget selected by
+# datasets, cache-only (docs/PREREGISTRATION.md). Budget selected by
 # ECGCONTAM_E14_BUDGET; submit once per budget in {100, 300, 1000}.
 #
 # ONE JOB PER BUDGET, not per dataset, because a budgeted fit is cheap: the FM

@@ -42,12 +42,12 @@ difference and analyses it as an arm in its own right. Running the distance
 test only on comparator-bearing advantages, when the claim under test is
 comparator-free, would answer a question nobody asked.
 
-Two corrected arms built from different comparators are not bit-identical in
-general: ``like_for_like_advantage`` averages over the classes scorable by BOTH
-of its arms, so the comparator still chooses which classes the mean runs over
-even after it cancels from each class. That residual is reported, not asserted
-away -- it is the honest size of the effect I once mistook for comparator
-robustness.
+Two corrected arms built from different comparators agree exactly when the real
+and placebo runs share one comparator fit, because the comparator cancels. In
+saved results they can differ slightly, because each run retrained the
+comparator and it does not reproduce exactly. The cause is NOT which classes
+are scorable: that was measured and is the same under every comparator
+(RETRACTIONS.md, claims 3 and 4). The residual is reported, not asserted away.
 
 SPH. The post-hoc replication corpus (E7) is analysed the same way. Its pairwise
 identity rows live inside ``results/sph/replication.json`` rather than in

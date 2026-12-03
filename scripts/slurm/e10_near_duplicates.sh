@@ -7,7 +7,7 @@
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=48G
-# PLAN.md budgets E10 at ~2 days of CPU, on the assumption of an approximate
+# The original plan budgets E10 at ~2 days of CPU, on the assumption of an approximate
 # nearest-neighbour index over 208,000 records. It does not need one. Every
 # cross-dataset pair is ~1.4e10 comparisons at 768 dimensions, which is ~1e13
 # FLOPs -- under a minute of BLAS on 8 cores -- so the search is EXHAUSTIVE and

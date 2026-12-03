@@ -382,7 +382,7 @@ def finetune_cache_key(*, fm_tag: str, baseline_tag: str, dataset: str,
     unconditionally would change every existing digest -- which would orphan
     the 70 fine-tuning runs behind results/e8/finetune.json, make that artifact
     unreproducible from cache, and silently re-spend ~14 GPU-hours to rebuild
-    predictions that already exist. The amended recipe (PLAN.md section 6, A1)
+    predictions that already exist. The amended recipe (docs/PREREGISTRATION.md, A1)
     must therefore be a NEW key, not a changed one, and the unamended key must
     hash exactly as it did before the amendment existed. Pinned in
     tests/test_finetune.py.

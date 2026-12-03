@@ -57,7 +57,7 @@ CORPORA: dict[str, dict[str, Overlap]] = {
     # instead. That reconstruction was CORRECT to refuse the repository's
     # reproducibility/ listing, which is fine-tuning splits and not the SSL
     # corpus. What it could not do was read the pretraining section, and
-    # PLAN.md section 3 said to pull the PDF manually for exactly that reason.
+    # section 3 of the original plan said to pull the PDF manually for exactly that reason.
     # That step was skipped. Retrieved manually (v3, posted 2025-07-31), the
     # paper states the corpus outright, in "Methods -- Data and Preprocessing":
     #

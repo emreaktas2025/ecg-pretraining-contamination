@@ -47,7 +47,7 @@ CORRECT, VERIFIED CONTRACT:
 consequential defect caught in this project: had it shipped, every ECG-FM
 number in the paper would have been stochastic noise off the wrong layer,
 with no error raised anywhere. See
-`tests/test_embed.py::test_ecg_fm_extraction_is_deterministic_across_repeated_calls`
+`tests/test_embed.py::test_ecg_fm_extraction_is_repeatable`
 for the regression guard.
 """
 import os
@@ -146,7 +146,7 @@ MODELS: dict[str, ModelSpec] = {
                         forward_kwargs=(("mask", False), ("features_only", True))),
     # NOT YET VERIFIED against real weights -- the checkpoint is Google-Drive
     # hosted and was unavailable when this was written. Written to the authors'
-    # published contract; PLAN.md gate G1 is what promotes it from written to
+    # published contract; gate G1 of the original plan is what promotes it from written to
     # working, and until G1 passes no ST-MEM number may be reported.
     #
     # seconds=9 because 2250 samples / 250 Hz. embed_dim=768 is READ from their
@@ -488,7 +488,7 @@ def load_model(spec: ModelSpec, random_init: bool = False, seed: int = 0):
                 "https://github.com/Jwoo5/fairseq-signals && cd fairseq-signals "
                 "&& pip install --editable ./`. Do not attempt to install it "
                 "on a machine without a CUDA toolchain matched to the "
-                "cluster's; see progress.md R21."
+                "cluster's."
             ) from e
 
         checkpoint_path = pathlib.Path(

@@ -102,8 +102,5 @@ def test_the_reported_finding_is_what_the_committed_artifact_says():
         p["abs_advantage_diff"] for p in r["pairs"])
 
 
-WEAK = {"arch": "small", "recipe": "original", "epochs": 30, "batch_size": 32}
-STRONG = {"arch": "xresnet1d101", "recipe": "strong", "epochs": 30,
-          "batch_size": 128}
 
 

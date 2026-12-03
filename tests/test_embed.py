@@ -4,7 +4,7 @@ import pytest
 import torch
 
 from ecgcontam.models.embed import extract_embeddings
-from ecgcontam.models.registry import ModelSpec
+from ecgcontam.models.registry import MODELS, ModelSpec
 
 # A stand-in spec for these unit tests: leads are NOT flattened (flatten_leads
 # =False), matching the stub encoders below, which expect (b, 12, t) input.
@@ -178,3 +178,33 @@ def test_extract_embeddings_raises_on_non_finite_embedding_row_naming_model_and_
     assert "1/3" in msg        # how many rows are affected, out of how many
 
 
+
+
+class NoiseUnlessMaskFalseStub(torch.nn.Module):
+    """Behaves like the real ECG-FM checkpoint: it adds fresh random noise on
+    every call unless called with ``mask=False``, and its output only means
+    the 768-wide layer under ``features_only=True``."""
+
+    def forward(self, source, mask=True, features_only=False):
+        assert features_only is True, "ECG-FM must be called with features_only=True"
+        b = source.shape[0]
+        base = torch.arange(4 * 768, dtype=torch.float32).reshape(1, 4, 768)
+        base = base.expand(b, 4, 768).clone()
+        if mask is not False:
+            base = base + torch.randn(b, 4, 768) * 100.0
+        return {"x": base, "features": torch.zeros(b, 4, 256)}
+
+
+def test_ecg_fm_extraction_is_repeatable():
+    """Uses the real ECG-FM entry from the registry, so it fails if
+    ``mask=False`` or ``features_only=True`` is ever dropped from it. Without
+    ``mask=False`` the real checkpoint gave different embeddings on identical
+    input (max difference 68.6)."""
+    spec = MODELS["ecg_fm"]
+    model = NoiseUnlessMaskFalseStub()
+    sig = np.random.randn(3, 12, 2500).astype(np.float32)
+
+    a = extract_embeddings(model, spec, sig, dataset="stub", batch_size=3, device="cpu")
+    b = extract_embeddings(model, spec, sig, dataset="stub", batch_size=3, device="cpu")
+
+    assert np.array_equal(a, b)

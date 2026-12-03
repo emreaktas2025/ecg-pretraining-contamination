@@ -11,7 +11,7 @@
 # ran, including one whose loss diverged exactly as before.
 #
 # GATES ON CODE-15% ONLY, both arms, because that is the criterion committed in
-# PLAN.md section 6 before any of this ran. Ningbo is reported and deliberately
+# docs/PREREGISTRATION.md before any of this ran. Ningbo is reported and deliberately
 # not gated on: its placebo diverged under the unamended recipe and its real arm
 # did not, so it is evidence, not the pre-registered bar. Widening the gate here
 # after the fact would be exactly the move the pre-registration exists to stop.
@@ -56,8 +56,8 @@ if missing:
 
 failed = [k for k in required if not verdicts[k].get("passes")]
 if failed:
-    print(f"GATE FAIL: {failed} still diverge under {stem}. PLAN.md "
-          f"section 6's escalation rule decides what follows -- this "
+    print(f"GATE FAIL: {failed} still diverge under {stem}. The "
+          f"escalation rule in docs/PREREGISTRATION.md decides what follows -- this "
           f"script does not choose it. The amended fleet will NOT run.")
     sys.exit(1)
 
