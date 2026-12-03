@@ -2,6 +2,9 @@
 
 **Date:** 2026-12-03 · **Status:** awaiting approval · **Replaces:** the TMLR plan in `PLAN.md`
 
+> **Amended 2026-12-03:** the paper is out of scope, by the author's decision. No further
+> work happens on `paper/`. Lines below about rebuilding or keeping it buildable no longer apply.
+
 ## Why
 
 This is no longer a TMLR submission. It is a portfolio piece first, and it may later

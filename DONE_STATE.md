@@ -5,8 +5,8 @@
 > (superpowers - external, read-only) · `PLAN.md` (a short pointer to it)
 
 <!-- done-state-sync
-docs/superpowers/specs/2026-12-03-portfolio-finish-design.md 63944a7c070ffbcf
-PLAN.md 8dd8852d763b6a5f
+docs/superpowers/specs/2026-12-03-portfolio-finish-design.md 2e0df29f4317ec13
+PLAN.md 458de301520186b1
 -->
 
 **Evidence tags.** `[observed]` = computed in this repository, source named. `[expected]` =
@@ -34,7 +34,7 @@ was fully explained by a random-weights placebo.
 | `scripts/` | one script per experiment; `scripts/slurm/` holds the cluster jobs that ran them |
 | `results/` | the saved output behind every number quoted anywhere in the repo |
 | `tests/` | tests that fail if a core calculation gives a wrong answer |
-| `paper/main.pdf` | the full write-up, built from `paper/main.tex` |
+| `paper/main.pdf` | an earlier long write-up; out of scope and not maintained |
 
 The branch is merged to `main` and tagged `v1.0`. Tag `research-record` holds everything
 that was cut.

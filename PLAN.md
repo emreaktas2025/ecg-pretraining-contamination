@@ -26,6 +26,6 @@ new may follow from their result.
 - [x] **M2 Tests.** 761 tests in 4 min 32 s became 201 tests in 33 s. Three planted bugs
       checked; one gap found and closed.
 - [ ] **M3 Docs.** `RETRACTIONS.md`, `docs/PREREGISTRATION.md`, this file, `DONE_STATE.md`.
-- [ ] **M4 Reproduce.** E13 and E14 results into the README; clean-clone check; rebuild
-      the paper PDF once.
+- [ ] **M4 Reproduce.** E13 and E14 results into the README; clean-clone check. The paper
+      is out of scope.
 - [ ] **M5 Ship.** Walk the six "done" checks, merge to `main`, tag `v1.0`, stop.

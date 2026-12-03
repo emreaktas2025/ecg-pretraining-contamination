@@ -10,6 +10,9 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-03-portfolio-finish-design.md`. Read it first; its six "Done means" checks are the acceptance test for this plan.
 
+> **Amended 2026-12-03:** the paper is out of scope, by the author's decision. No further
+> work happens on `paper/`. Lines below about rebuilding or keeping it buildable no longer apply.
+
 ## Global Constraints
 
 - **The science is frozen.** The only experiments allowed are E13 and E14, submitted once. A failed job gets one fix attempt, then is reported as unresolved.
