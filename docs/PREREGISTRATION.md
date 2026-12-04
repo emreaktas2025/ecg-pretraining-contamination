@@ -1,6 +1,8 @@
 # Pre-registration record
 
 This is section 6 of the project plan, copied without edits from `PLAN.md` at tag `research-record`.
+The one commit hash it cites was updated when the history was cleaned for publication
+(see the note at the top of `RETRACTIONS.md`); nothing else differs.
 It records what was committed to before each experiment ran, and what happened when a commitment failed.
 
 ## 6. Pre-registration
@@ -177,7 +179,7 @@ effect on that basis.** Two objections come first, and each gets an arm.
 **E13 — the fine-tuned arm's own tolerance.** ±0.0011 was measured on the *comparator* under
 the *probe* pipeline. The fine-tuned arm is five folds of end-to-end training of an
 85M-parameter encoder, and its nondeterminism is unmeasured. Citing +0.0142 against ±0.0011
-would repeat `884a2d0` — "the tolerance was measured on the wrong comparator" — so it is
+would repeat `4754756` — "the tolerance was measured on the wrong comparator" — so it is
 measured: three refits at identical settings and identical seed, one fold, of CODE-15% and
 CPSC-Extra. **The divisor differs by arm and that is the whole point:** a move in an
 in-corpus dataset moves Δ by spread/6, but the held-out arm is CODE-15% *alone*, so a move

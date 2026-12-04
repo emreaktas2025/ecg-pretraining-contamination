@@ -313,7 +313,7 @@ def test_the_fm_step_floor_raises_epochs_and_is_not_the_comparators():
     assert finetune.FT_MIN_STEPS == 870
     assert finetune.FT_MIN_STEPS != 1000, \
         "the comparator's floor is for a model trained at batch 128 for 30 " \
-        "epochs; borrowing it is how 884a2d0 happened"
+        "epochs; borrowing it is how 4754756 happened"
 
     groups = np.repeat(np.arange(12), 2)
     n = len(groups)

@@ -107,7 +107,7 @@ def test_sph_is_neither_for_ecgfm_and_pretrained_for_hubert():
 
     The version of this test that arrived with the SPH work asserted
     ``hubert_ecg`` sph is UNSTATED. That was correct WHEN IT WAS WRITTEN and is
-    wrong now: it predates 6da04ca, when the entire hubert_ecg row was UNSTATED
+    wrong now: it predates e6f9238, when the entire hubert_ecg row was UNSTATED
     because the preprint 403s to automated retrieval. Retrieved by hand, its
     Methods section lists "Shandong Provincial Hospital" among the datasets
     self-supervised pre-training leverages, alongside CPSC and Ningbo.

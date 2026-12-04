@@ -6,7 +6,7 @@ difference of +0.0142. The paper's stated tolerance is +/-0.0011, and that
 number was measured on the COMPARATOR under the probe pipeline -- five folds of
 logistic regression on cached embeddings. The fine-tuned arm is five folds of
 end-to-end training of an 85M-parameter encoder. Quoting +0.0142 against
-+/-0.0011 would repeat 884a2d0 exactly: "The tolerance was measured on the wrong
++/-0.0011 would repeat 4754756 exactly: "The tolerance was measured on the wrong
 comparator." So it is measured here instead, before any reading of A2 is written
 down.
 

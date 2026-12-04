@@ -126,7 +126,7 @@ A2_ENCODER_LR_DIVISOR = 20.0
 # under THIS recipe -- which for the fine-tuned arm is cpsc_extra: 3,453 records
 # x 4/5 = 2,762 training records, ceil(2762/32) = 87 steps/epoch, x 10 epochs =
 # 870. Using the comparator's 1,000 would have been a number borrowed from a
-# model trained at batch 128 for 30 epochs, which is how 884a2d0 happened.
+# model trained at batch 128 for 30 epochs, which is how 4754756 happened.
 #
 # A floor RAISES epochs at small budgets, so it pushes in the opposite direction
 # from A2's divergence: 870 steps is an eighth of the 8,730 the unamended recipe

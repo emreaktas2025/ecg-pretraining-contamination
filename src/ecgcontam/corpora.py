@@ -104,7 +104,7 @@ CORPORA: dict[str, dict[str, Overlap]] = {
     #
     # THIS DIFFERS FROM /scratch/maktas2/ml4h-sph-replication, which records
     # sph as UNSTATED for this model, and the difference is not a judgement
-    # call -- that tree predates 6da04ca. Its whole hubert_ecg row is UNSTATED,
+    # call -- that tree predates e6f9238. Its whole hubert_ecg row is UNSTATED,
     # which is the RETRACTED state: the one that produced the false 0.5
     # non-disclosure rate before the preprint was retrieved by hand. Once the
     # corpus is read, every cell in this row including sph resolves, and its
