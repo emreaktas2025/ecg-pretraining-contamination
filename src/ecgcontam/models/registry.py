@@ -81,7 +81,7 @@ ECGFM_DEFAULT_CHECKPOINT = (
 # bundle. So the encoder is imported from a SEPARATE clone the user provides via
 # ECGCONTAM_STMEM_REPO, and this repository distributes none of their code.
 # (HuBERT-ECG's checkpoint is CC BY-NC 4.0 too; ECG-FM's is MIT. See
-# docs/THIRD_PARTY.md.)
+# the licence notes in README.md.)
 #
 # INPUT CONTRACT, read off the authors' own configs rather than guessed
 # (configs/pretrain/st_mem.yaml and configs/downstream/st_mem.yaml):

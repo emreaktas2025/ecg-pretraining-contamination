@@ -50,7 +50,7 @@
 # between-dataset variability at all, so a narrow interval there is partly
 # structural. The reviewer question it cannot answer is "how would you have
 # detected an effect if there were one?" (A second held-out dataset does not
-# fix the bootstrap: it still never resamples datasets. RETRACTIONS.md, 5.)
+# fix the bootstrap: it still never resamples datasets. The retraction record, 5.)
 #
 # ST-MEM answers it with no new data. corpora.py records it, from its own paper:
 #

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Amendment A2's gate (docs/PREREGISTRATION.md): head LR 5e-4, encoder divisor 20 so
+# Amendment A2's gate (the pre-registration): head LR 5e-4, encoder divisor 20 so
 # the encoder peak is 2.5e-5, clipping at 1.0 RETAINED because it fixed ningbo.
 # One fold, both arms, same two coded criteria as A1 faced.
 set -euo pipefail

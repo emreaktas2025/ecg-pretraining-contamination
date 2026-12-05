@@ -41,7 +41,7 @@ def main() -> None:
     for r in headline_rows():
         print(f"| {r['comparator']} | {r['delta']:+.4f} | {r['placebo']:+.4f} "
               f"| {r['difference']:+.4f} |")
-    gaps(out=pathlib.Path("docs") / "headline.png")
+    gaps(out=pathlib.Path("results") / "figures" / "headline.png")
 
 
 if __name__ == "__main__":

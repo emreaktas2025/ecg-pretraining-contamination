@@ -67,3 +67,4 @@ results/cache/
 !results/sph/replication*.json
 
 build/
+!results/figures/headline.png

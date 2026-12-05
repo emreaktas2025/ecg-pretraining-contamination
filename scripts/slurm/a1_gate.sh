@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Amendment A1's gate (docs/PREREGISTRATION.md). One fold, BOTH arms, clipping at 1.0.
+# Amendment A1's gate (the pre-registration). One fold, BOTH arms, clipping at 1.0.
 # gate_a1 decides pass/fail mechanically from the loss curve -- not by eye.
 #
 # ningbo as well as code15: its placebo diverged too and it is ~3x cheaper, so a

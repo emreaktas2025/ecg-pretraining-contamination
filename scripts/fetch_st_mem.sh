@@ -7,7 +7,7 @@
 # repository is not, because this project releases its code and copying CC BY-NC
 # source in would encumber the whole release. So the encoder is imported from a
 # clone that lives OUTSIDE this repo, and ECGCONTAM_STMEM_REPO points at it.
-# See docs/THIRD_PARTY.md.
+# See the licence notes in README.md.
 #
 # WHICH CHECKPOINT. The authors publish two. Take the ENCODER-ONLY one. The
 # other bundles the masked-autoencoder decoder, which is the reconstruction head

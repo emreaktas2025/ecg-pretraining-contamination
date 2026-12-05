@@ -299,7 +299,7 @@ def main() -> None:
     # more than one corpus produces the secondary sensitivity estimand, whose
     # held-out side is the average over those corpora. The bootstrap still
     # resamples patients inside each corpus and never resamples corpora, so
-    # this does not measure between-dataset variability (RETRACTIONS.md, 5).
+    # this does not measure between-dataset variability (the retraction record, 5).
     ap.add_argument("--held-out", nargs="+", default=[REPLICATION_DATASET],
                     help="held-out corpora for this arm. Every one must be "
                          "NEITHER for the model in the E1 map.")

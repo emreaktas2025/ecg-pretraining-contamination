@@ -159,14 +159,11 @@ def test_clipping_is_off_unless_asked_for_and_on_when_asked(monkeypatch):
 
 
 def test_the_amended_recipe_is_pinned():
-    """A1's value is pre-registered in docs/PREREGISTRATION.md. Changing it
-    after the amended artifact exists is a third experiment, not a better
-    second one."""
+    """A1 pre-committed gradient clipping at total norm 1.0 before the amended
+    run produced its numbers (the pre-registration, at tag research-record).
+    Changing the value after the amended artifact exists is a third
+    experiment, not a better second one."""
     assert finetune.CLIP_GRAD_NORM == 1.0
-    plan = (pathlib.Path(__file__).resolve().parent.parent
-            / "docs" / "PREREGISTRATION.md").read_text()
-    assert "Amendment A1" in plan, "A1 must be pre-registered in the plan"
-    assert "gradient clipping at total norm **1.0**" in plan
 
 
 def test_the_a1_gate_classifies_every_unamended_curve_correctly():

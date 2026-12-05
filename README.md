@@ -39,7 +39,7 @@ finding. The real model and its placebo are scored against the same baseline, so
 baseline cancels out of the subtraction. The small changes that remain come from
 retraining the baseline, which does not give exactly the same numbers twice.
 
-![Δ for the real model and its placebo, under the original and the strong baseline](docs/headline.png)
+![Δ for the real model and its placebo, under the original and the strong baseline](results/figures/headline.png)
 
 *Bars are 95% confidence intervals. "Original" is the first row of the table, "strong" the last.*
 
@@ -79,8 +79,8 @@ down with a pass/fail check before it ran. The first failed its check. The secon
 and gave Δ = +0.0059 for the real model and −0.0083 for its placebo, a difference of
 +0.0142. Because the recipe was changed after seeing a result, that number is post-hoc.
 
-Two checks decide how to read it. Both were written down before they ran
-([docs/PREREGISTRATION.md](docs/PREREGISTRATION.md)).
+Two checks decide how to read it. Both were written down, and committed, before they
+ran; the pre-registration text is in the git history at tag `research-record`.
 
 **Is it noise?** No. Retraining three times moved Δ by at most ±0.0016, about a ninth of
 the difference.
@@ -138,11 +138,37 @@ None of these need a GPU. Training the models does; see `scripts/slurm/`.
 | | |
 |---|---|
 | `src/ecgcontam/` | the library: datasets, models, scoring, Δ, and its confidence interval |
-| `scripts/` | the experiments and the cluster jobs that ran them; [index](scripts/README.md) |
+| `scripts/` | the experiments, and the cluster jobs in `scripts/slurm/` that ran them |
 | `results/` | the saved output behind every number here |
-| [`RETRACTIONS.md`](RETRACTIONS.md) | every claim in this project that turned out wrong, and how it was caught |
-| [`docs/PREREGISTRATION.md`](docs/PREREGISTRATION.md) | what was committed to before each experiment ran |
-| [`ABSTRACT.md`](ABSTRACT.md) | a 300-word summary |
+| `tests/` | the suite that pins the claims above to the code |
 
-Data: PhysioNet/CinC Challenge 2021, PTB-XL, CODE-15% and SPH, all public and CC BY 4.0.
-Licenses are in [`LICENSES.md`](LICENSES.md).
+The project's own record — the pre-registration written before each experiment, and the
+thirteen claims that turned out wrong with the commit that corrected each — is in the git
+history at tag `research-record`.
+
+## Data, models and licensing
+
+This repository's code (`src/`, `scripts/`, `tests/`) is MIT, in [`LICENSE`](LICENSE). The
+result files in `results/` are CC BY 4.0, matching the datasets they derive from.
+
+No ECG data and no model weights are redistributed here. Both keep their own terms:
+
+| | Source | Licence |
+|---|---|---|
+| PhysioNet/CinC Challenge 2021 v1.0.3 | [10.13026/34va-7q14](https://doi.org/10.13026/34va-7q14) | CC BY 4.0 |
+| PTB-XL | [10.13026/kfzx-aw45](https://doi.org/10.13026/kfzx-aw45) | CC BY 4.0 |
+| CODE-15% | [10.5281/zenodo.4916206](https://doi.org/10.5281/zenodo.4916206) | CC BY 4.0 |
+| SPH | figshare collection 5779802 | CC BY 4.0 |
+| MIMIC-IV-ECG | [10.13026/4nqg-sb35](https://doi.org/10.13026/4nqg-sb35) | ODbL v1.0 — named in the map only, never downloaded |
+| ECG-FM checkpoint | `wanglab/ecg-fm` | MIT |
+| HuBERT-ECG checkpoint | `Edoardo-Coppola/hubert-ecg-base` | **CC BY-NC 4.0** |
+| ST-MEM checkpoint and source | [bakqui/ST-MEM](https://github.com/bakqui/ST-MEM) | **CC BY-NC 4.0** |
+
+All datasets are open and de-identified; none needs credentialed access. Two of the three
+checkpoints are NonCommercial, so anyone reproducing the ST-MEM or HuBERT-ECG arms is bound
+by CC BY-NC 4.0 for that use regardless of this repository's own licence. ST-MEM's source is
+not vendored for the same reason: it is imported from a clone supplied through
+`ECGCONTAM_STMEM_REPO`, and the loader raises with instructions when that is unset.
+
+`data/dx_mapping_scored.csv` is the scored-diagnosis table published with the
+PhysioNet/CinC Challenge 2021 evaluation code, included unchanged to check label codes.

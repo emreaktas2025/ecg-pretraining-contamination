@@ -47,7 +47,7 @@ and placebo runs share one comparator fit, because the comparator cancels. In
 saved results they can differ slightly, because each run retrained the
 comparator and it does not reproduce exactly. The cause is NOT which classes
 are scorable: that was measured and is the same under every comparator
-(RETRACTIONS.md, claims 3 and 4). The residual is reported, not asserted away.
+(the retraction record, claims 3 and 4). The residual is reported, not asserted away.
 
 SPH. The post-hoc replication corpus (E7) is analysed the same way. Its pairwise
 identity rows live inside ``results/sph/replication.json`` rather than in
